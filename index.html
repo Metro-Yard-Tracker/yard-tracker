@@ -8,7 +8,7 @@
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  
+
   <!-- SheetJS for Active Tracker Excel Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
@@ -126,7 +126,7 @@
     }));
 
     // =========================================================================
-    // HANDOVER STAFF POOLS, SHIFT OPTIONS, COLOR CODING & 11 CATEGORY BOXES
+    // HANDOVER STAFF POOLS, SHIFT OPTIONS, COLOR CODING & CATEGORY BOXES
     // =========================================================================
 
     const TL_STAFF_NAMES = [
@@ -172,8 +172,8 @@
     const TL_AREA_OPTIONS = ["TL", "Trains", "TL / Trains", "TL Meeting", "Course", "Off / Leave"];
     const GATE_AREA_OPTIONS = ["Gate", "Reefers", "Gate / Reefers", "Course", "Off / Leave"];
 
+    // 10 standard handover boxes + Late Receivals at top + Injuries / Incidents at bottom
     const HANDOVER_CATEGORIES = [
-      { id: "injuries_incidents", label: "Injuries / Incidents", priority: true },
       { id: "reefers", label: "Reefers" },
       { id: "return_to_shippers", label: "Return to Shippers" },
       { id: "acfs", label: "ACFS" },
@@ -183,7 +183,8 @@
       { id: "ruakura", label: "Ruakura" },
       { id: "container_connect", label: "Container Connect" },
       { id: "gens", label: "Gens" },
-      { id: "other", label: "Other" }
+      { id: "other", label: "Other" },
+      { id: "injuries_incidents", label: "Injuries / Incidents", bottomPriority: true }
     ];
 
     const TASK_STATUS_OPTIONS = [
@@ -204,35 +205,82 @@
       }
     ];
 
-    const DEFAULT_14_DAY_PATTERN_TL_A = [
-      "0600 - 1800", "0600 - 1800", "RDO", "RDO",
-      "1800 - 0600", "1800 - 0600", "RDO",
-      "0600 - 1800", "0600 - 1800", "RDO", "RDO",
-      "1800 - 0600", "1800 - 0600", "RDO"
-    ];
-
-    const DEFAULT_14_DAY_PATTERN_TL_B = [
-      "1800 - 0600", "1800 - 0600", "RDO", "RDO",
-      "0600 - 1800", "0600 - 1800", "RDO",
-      "1800 - 0600", "1800 - 0600", "RDO", "RDO",
-      "0600 - 1800", "0600 - 1800", "RDO"
-    ];
-
-    const DEFAULT_14_DAY_PATTERN_GATE_A = [
-      "0600 - 1400", "0600 - 1400", "1400 - 2200", "1400 - 2200",
-      "RDO", "RDO", "RDO",
-      "0600 - 1400", "0600 - 1400", "1400 - 2200", "1400 - 2200",
-      "RDO", "RDO", "RDO"
-    ];
-
-    const DEFAULT_14_DAY_PATTERN_GATE_B = [
-      "1000 - 2200", "1000 - 2200", "1400 - 0200", "1400 - 0200",
-      "RDO", "RDO", "RDO",
-      "1000 - 2200", "1000 - 2200", "1400 - 0200", "1400 - 0200",
-      "RDO", "RDO", "RDO"
+    // Pre-populated Tauranga (TCT) vessels & voyages from schedule
+    const INITIAL_TCT_VESSELS = [
+      { id: "v-1", vessel: "MAERSK RIO BRAVO (BRO)", voyage: "648N", arriveDate: "29-Nov-26 22:15", tctCutoff: "27-Nov-26 15:00", sailDate: "" },
+      { id: "v-2", vessel: "CMA CGM RED (SRD)", voyage: "6544", arriveDate: "29-Nov-26 12:22", tctCutoff: "26-Nov-26 15:00", sailDate: "" },
+      { id: "v-3", vessel: "SC MONTREUX (TRE)", voyage: "479N", arriveDate: "30-Nov-26 05:40", tctCutoff: "28-Nov-26 10:00", sailDate: "" },
+      { id: "v-4", vessel: "CNC JAWA (JWA)", voyage: "2622", arriveDate: "30-Nov-26 14:41", tctCutoff: "29-Nov-26 10:00", sailDate: "" },
+      { id: "v-5", vessel: "MSC DAVAO III (MDV)", voyage: "KJ647R", arriveDate: "01-Dec-26 00:11", tctCutoff: "30-Nov-26 10:00", sailDate: "" },
+      { id: "v-6", vessel: "NAVIOS MIAMI (AMI)", voyage: "204N", arriveDate: "02-Dec-26 01:10", tctCutoff: "29-Nov-26 10:00", sailDate: "" },
+      { id: "v-7", vessel: "MSC AUGUSTA III (GUS)", voyage: "FE647A", arriveDate: "01-Dec-26 13:18", tctCutoff: "30-Nov-26 10:00", sailDate: "" },
+      { id: "v-8", vessel: "CAPE BONAVISTA (VIS)", voyage: "041W", arriveDate: "01-Dec-26 19:30", tctCutoff: "30-Nov-26 15:00", sailDate: "02-Dec-26 03:05" },
+      { id: "v-9", vessel: "MATE (CAB)", voyage: "645N", arriveDate: "02-Dec-26 02:10", tctCutoff: "01-Dec-26 15:00", sailDate: "02-Dec-26 23:00" },
+      { id: "v-10", vessel: "MAERSK BUTON (TON)", voyage: "647N", arriveDate: "02-Dec-26 07:10", tctCutoff: "01-Dec-26 12:00", sailDate: "02-Dec-26 22:00" },
+      { id: "v-11", vessel: "TW VIJAY (BAG)", voyage: "645S", arriveDate: "03-Dec-26 10:30", tctCutoff: "02-Dec-26 12:00", sailDate: "03-Dec-26 20:15" },
+      { id: "v-12", vessel: "MAERSK INNOSHIMA (MNN)", voyage: "646N", arriveDate: "03-Dec-26 22:00", tctCutoff: "03-Dec-26 10:00", sailDate: "04-Dec-26 13:30" },
+      { id: "v-13", vessel: "VOLANS (VOL)", voyage: "051N", arriveDate: "04-Dec-26 05:30", tctCutoff: "02-Dec-26 15:00", sailDate: "04-Dec-26 21:30" },
+      { id: "v-14", vessel: "ANL KIWI TRADER (AKT)", voyage: "2644", arriveDate: "04-Dec-26 08:15", tctCutoff: "03-Dec-26 12:00", sailDate: "04-Dec-26 20:20" },
+      { id: "v-15", vessel: "NEPTUNE MATUA (MTA)", voyage: "2645N", arriveDate: "04-Dec-26 14:25", tctCutoff: "02-Dec-26 10:00", sailDate: "05-Dec-26 09:25" },
+      { id: "v-16", vessel: "CMA CGM GREEN (STG)", voyage: "6545", arriveDate: "05-Dec-26 04:30", tctCutoff: "03-Dec-26 15:00", sailDate: "06-Dec-26 05:00" },
+      { id: "v-17", vessel: "MAERSK RIO INDIA (RIO)", voyage: "649N", arriveDate: "05-Dec-26 15:00", tctCutoff: "04-Dec-26 15:00", sailDate: "07-Dec-26 01:00" },
+      { id: "v-18", vessel: "KOTA LESTARI (KTL)", voyage: "287N", arriveDate: "06-Dec-26 06:00", tctCutoff: "05-Dec-26 15:00", sailDate: "06-Dec-26 22:00" },
+      { id: "v-19", vessel: "SAN GIORGIO (SGO)", voyage: "2622", arriveDate: "07-Dec-26 02:00", tctCutoff: "05-Dec-26 12:00", sailDate: "07-Dec-26 19:00" },
+      { id: "v-20", vessel: "NORFOLK (NFK)", voyage: "158", arriveDate: "07-Dec-26 03:00", tctCutoff: "05-Dec-26 12:00", sailDate: "07-Dec-26 22:00" },
+      { id: "v-21", vessel: "CAPITAINE TUPAIA (CTP)", voyage: "2646N", arriveDate: "08-Dec-26 02:00", tctCutoff: "06-Dec-26 12:00", sailDate: "08-Dec-26 19:00" },
+      { id: "v-22", vessel: "MSC RINI III (SEU)", voyage: "KJ648R", arriveDate: "08-Dec-26 08:45", tctCutoff: "07-Dec-26 10:00", sailDate: "08-Dec-26 18:00" },
+      { id: "v-23", vessel: "MARTI CROWN (OWN)", voyage: "067W", arriveDate: "08-Dec-26 20:00", tctCutoff: "07-Dec-26 15:00", sailDate: "09-Dec-26 04:00" },
+      { id: "v-24", vessel: "MSC NIMISHA III (MSN)", voyage: "FE648A", arriveDate: "09-Dec-26 07:30", tctCutoff: "07-Dec-26 10:00", sailDate: "09-Dec-26 16:30" },
+      { id: "v-25", vessel: "OLUF MAERSK (OLU)", voyage: "648N", arriveDate: "09-Dec-26 08:00", tctCutoff: "08-Dec-26 12:00", sailDate: "10-Dec-26 07:00" },
+      { id: "v-26", vessel: "LONG BEACH EXPRESS (LBE)", voyage: "647N", arriveDate: "09-Dec-26 17:31", tctCutoff: "08-Dec-26 15:00", sailDate: "10-Dec-26 14:30" },
+      { id: "v-27", vessel: "MAERSK WELLINGTON (MWE)", voyage: "646S", arriveDate: "10-Dec-26 08:00", tctCutoff: "09-Dec-26 15:00", sailDate: "11-Dec-26 02:00" },
+      { id: "v-28", vessel: "BF GIANT (BFG)", voyage: "014N", arriveDate: "10-Dec-26 23:00", tctCutoff: "08-Dec-26 15:00", sailDate: "11-Dec-26 23:59" },
+      { id: "v-29", vessel: "JPO AQUARIUS (AQU)", voyage: "647N", arriveDate: "11-Dec-26 04:20", tctCutoff: "10-Dec-26 12:00", sailDate: "11-Dec-26 21:20" },
+      { id: "v-30", vessel: "ANL TASMAN TRADER (ACE)", voyage: "2646", arriveDate: "11-Dec-26 11:00", tctCutoff: "10-Dec-26 12:00", sailDate: "12-Dec-26 02:00" },
+      { id: "v-31", vessel: "UBENA (ENA)", voyage: "6546", arriveDate: "12-Dec-26 05:00", tctCutoff: "10-Dec-26 15:00", sailDate: "13-Dec-26 05:00" },
+      { id: "v-32", vessel: "MAERSK MONTE LASCAR (CON)", voyage: "650N", arriveDate: "12-Dec-26 15:00", tctCutoff: "11-Dec-26 15:00", sailDate: "14-Dec-26 03:00" },
+      { id: "v-33", vessel: "XIN ZHANG ZHOU (ZOU)", voyage: "080N", arriveDate: "13-Dec-26 07:00", tctCutoff: "12-Dec-26 12:00", sailDate: "13-Dec-26 23:00" },
+      { id: "v-34", vessel: "CMA CGM LEKKI (LEK)", voyage: "276", arriveDate: "14-Dec-26 03:00", tctCutoff: "12-Dec-26 12:00", sailDate: "14-Dec-26 22:00" },
+      { id: "v-35", vessel: "GREEN WAVE (GWV)", voyage: "2624", arriveDate: "14-Dec-26 05:00", tctCutoff: "13-Dec-26 12:00", sailDate: "14-Dec-26 23:59" },
+      { id: "v-36", vessel: "MSC DAVAO III (MDV)", voyage: "KJ649R", arriveDate: "15-Dec-26 02:00", tctCutoff: "11-Dec-26 10:00", sailDate: "15-Dec-26 14:00" },
+      { id: "v-37", vessel: "CAPITAINE TASMAN (PIS)", voyage: "2647N", arriveDate: "15-Dec-26 02:30", tctCutoff: "13-Dec-26 12:00", sailDate: "15-Dec-26 19:30" },
+      { id: "v-38", vessel: "PRIDE C (PRC)", voyage: "036W", arriveDate: "15-Dec-26 18:00", tctCutoff: "14-Dec-26 15:00", sailDate: "16-Dec-26 02:00" },
+      { id: "v-39", vessel: "MSC SHEFFIELD III (ADR)", voyage: "FE649A", arriveDate: "15-Dec-26 22:30", tctCutoff: "14-Dec-26 10:00", sailDate: "16-Dec-26 14:30" },
+      { id: "v-40", vessel: "MAERSK BRATAN (BRN)", voyage: "649N", arriveDate: "16-Dec-26 10:00", tctCutoff: "15-Dec-26 12:00", sailDate: "17-Dec-26 00:00" },
+      { id: "v-41", vessel: "ANL WARRNAMBOOL (WAR)", voyage: "648N", arriveDate: "16-Dec-26 16:01", tctCutoff: "15-Dec-26 15:00", sailDate: "17-Dec-26 13:00" },
+      { id: "v-42", vessel: "MAERSK INVERNESS (MNV)", voyage: "647S", arriveDate: "17-Dec-26 13:00", tctCutoff: "16-Dec-26 12:00", sailDate: "18-Dec-26 07:00" },
+      { id: "v-43", vessel: "GSL KITHIRA (KIT)", voyage: "647N", arriveDate: "17-Dec-26 23:00", tctCutoff: "16-Dec-26 15:00", sailDate: "18-Dec-26 23:59" },
+      { id: "v-44", vessel: "ANL KIWI TRADER (AKT)", voyage: "2646", arriveDate: "18-Dec-26 11:00", tctCutoff: "17-Dec-26 12:00", sailDate: "19-Dec-26 02:00" },
+      { id: "v-45", vessel: "MAERSK NEWBURY (MNW)", voyage: "648N", arriveDate: "18-Dec-26 11:00", tctCutoff: "17-Dec-26 12:00", sailDate: "19-Dec-26 03:20" },
+      { id: "v-46", vessel: "CMA CGM NEVA (EVA)", voyage: "6547", arriveDate: "19-Dec-26 05:00", tctCutoff: "17-Dec-26 15:00", sailDate: "20-Dec-26 05:00" },
+      { id: "v-47", vessel: "MAERSK RIO NEGRO (NEG)", voyage: "651N", arriveDate: "19-Dec-26 15:00", tctCutoff: "18-Dec-26 15:00", sailDate: "21-Dec-26 03:00" },
+      { id: "v-48", vessel: "NEOKASTRO (NEO)", voyage: "481N", arriveDate: "20-Dec-26 07:00", tctCutoff: "19-Dec-26 12:00", sailDate: "20-Dec-26 23:00" },
+      { id: "v-49", vessel: "CMA CGM KAURI (KAU)", voyage: "230", arriveDate: "21-Dec-26 03:00", tctCutoff: "19-Dec-26 12:00", sailDate: "21-Dec-26 22:00" },
+      { id: "v-50", vessel: "ANDROKLIS (DOK)", voyage: "2624", arriveDate: "21-Dec-26 05:00", tctCutoff: "19-Dec-26 15:00", sailDate: "21-Dec-26 23:59" },
+      { id: "v-51", vessel: "MSC RINI III (SEU)", voyage: "KJ650R", arriveDate: "22-Dec-26 02:00", tctCutoff: "21-Dec-26 10:00", sailDate: "22-Dec-26 14:00" },
+      { id: "v-52", vessel: "NEPTUNE MATUA (MTA)", voyage: "2648N", arriveDate: "22-Dec-26 02:00", tctCutoff: "20-Dec-26 12:00", sailDate: "22-Dec-26 19:00" },
+      { id: "v-53", vessel: "MSC CAPUCINE R (APU)", voyage: "FE650A", arriveDate: "22-Dec-26 12:00", tctCutoff: "21-Dec-26 10:00", sailDate: "23-Dec-26 04:00" },
+      { id: "v-54", vessel: "CAPE BONAVISTA (VIS)", voyage: "042W", arriveDate: "22-Dec-26 18:00", tctCutoff: "21-Dec-26 15:00", sailDate: "23-Dec-26 02:30" },
+      { id: "v-55", vessel: "TO BE ADVISED (TBA)", voyage: "1", arriveDate: "23-Dec-26 06:00", tctCutoff: "", sailDate: "24-Dec-26 06:01" },
+      { id: "v-56", vessel: "TW VIJAY (BAG)", voyage: "650N", arriveDate: "23-Dec-26 10:00", tctCutoff: "22-Dec-26 12:00", sailDate: "24-Dec-26 09:00" },
+      { id: "v-57", vessel: "CMA CGM DUTCH HARBOR (GUC)", voyage: "649N", arriveDate: "23-Dec-26 17:00", tctCutoff: "22-Dec-26 15:00", sailDate: "24-Dec-26 18:00" },
+      { id: "v-58", vessel: "NYK FUSHIMI (FUS)", voyage: "141N", arriveDate: "25-Dec-26 23:00", tctCutoff: "23-Dec-26 12:00", sailDate: "26-Dec-26 23:59" },
+      { id: "v-59", vessel: "HANSA AUSTRALIA (HAU)", voyage: "649N", arriveDate: "26-Dec-26 02:30", tctCutoff: "23-Dec-26 12:00", sailDate: "27-Dec-26 02:30" },
+      { id: "v-60", vessel: "ANL TASMAN TRADER (ACE)", voyage: "2648", arriveDate: "26-Dec-26 02:50", tctCutoff: "23-Dec-26 12:00", sailDate: "26-Dec-26 17:50" },
+      { id: "v-61", vessel: "NORDPACIFIC (NPC)", voyage: "6548", arriveDate: "27-Dec-26 04:00", tctCutoff: "23-Dec-26 12:00", sailDate: "28-Dec-26 04:00" },
+      { id: "v-62", vessel: "MAERSK RIO BLANCO (RIB)", voyage: "652N", arriveDate: "27-Dec-26 04:40", tctCutoff: "23-Dec-26 12:00", sailDate: "28-Dec-26 16:40" },
+      { id: "v-63", vessel: "ANL WAIKATO (WAI)", voyage: "478N", arriveDate: "28-Dec-26 04:40", tctCutoff: "26-Dec-26 12:00", sailDate: "28-Dec-26 20:40" },
+      { id: "v-64", vessel: "KOTA LEMBAH (KLE)", voyage: "271", arriveDate: "28-Dec-26 17:30", tctCutoff: "27-Dec-26 12:00", sailDate: "29-Dec-26 12:30" },
+      { id: "v-65", vessel: "CNC JAWA (JWA)", voyage: "2624", arriveDate: "28-Dec-26 22:05", tctCutoff: "27-Dec-26 12:00", sailDate: "29-Dec-26 17:05" },
+      { id: "v-66", vessel: "MSC DAVAO III (MDV)", voyage: "KJ651R", arriveDate: "29-Dec-26 02:00", tctCutoff: "28-Dec-26 10:00", sailDate: "29-Dec-26 14:00" },
+      { id: "v-67", vessel: "ETOILE (LET)", voyage: "FE651A", arriveDate: "29-Dec-26 12:00", tctCutoff: "28-Dec-26 10:00", sailDate: "30-Dec-26 04:00" },
+      { id: "v-68", vessel: "CAPITAINE TUPAIA (CTP)", voyage: "2649N", arriveDate: "29-Dec-26 14:40", tctCutoff: "28-Dec-26 12:00", sailDate: "30-Dec-26 07:40" },
+      { id: "v-69", vessel: "MARTI CROWN (OWN)", voyage: "068W", arriveDate: "29-Dec-26 20:00", tctCutoff: "28-Dec-26 12:00", sailDate: "30-Dec-26 04:00" }
     ];
 
     const normRosterKey = (val) => String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const makeVesselVoyageKey = (vessel, voyage) =>
+      `${String(vessel || "").trim().toUpperCase()}||${String(voyage || "").trim().toUpperCase()}`;
 
     function normalizeShiftToken(raw) {
       const s = String(raw || "").trim();
@@ -242,7 +290,6 @@
       if (/tl\s*meeting|1000\s*-\s*1400/i.test(s)) return "1000 - 1400 (TL Meeting)";
       if (/course|train/i.test(s)) return s;
 
-      // Normalize 06:00-18:00 or 0600-1800 -> 0600 - 1800
       const rangeMatch = s.match(/^(\d{1,2}):?(\d{2})\s*[-–to]+\s*(\d{1,2}):?(\d{2})$/i);
       if (rangeMatch) {
         const h1 = rangeMatch[1].padStart(2, "0");
@@ -255,40 +302,6 @@
       }
       return s;
     }
-
-    const ensure14DayPattern = (arr, fallbackPattern = DEFAULT_14_DAY_PATTERN_TL_A) => {
-      const src = Array.isArray(arr) ? arr : [];
-      return Array.from({ length: 14 }, (_, idx) => {
-        const val = src[idx];
-        if (val !== undefined && val !== null && String(val).trim() !== "") {
-          return normalizeShiftToken(val);
-        }
-        return fallbackPattern[idx] || "RDO";
-      });
-    };
-
-    const DEFAULT_HANDOVER_MASTER = [
-      ...TL_STAFF_NAMES.map((name, idx) => ({
-        id: `tl-${idx + 1}`,
-        name,
-        track: "TL",
-        area: idx % 3 === 2 ? "Trains" : "TL",
-        lineNumber: idx + 1,
-        sequence: idx + 1,
-        linkLabel: `TL Link ${idx + 1}`,
-        days: [...(idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_TL_B)]
-      })),
-      ...GATE_STAFF_NAMES.map((name, idx) => ({
-        id: `gt-${idx + 1}`,
-        name,
-        track: "Gate",
-        area: idx % 3 === 1 ? "Reefers" : "Gate",
-        lineNumber: idx + 1,
-        sequence: idx + 1,
-        linkLabel: `Gate Link ${idx + 1}`,
-        days: [...(idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_GATE_A : DEFAULT_14_DAY_PATTERN_GATE_B)]
-      }))
-    ];
 
     // Shift Color Rules:
     // - Light Yellow: Starting at 0600 (0600 - 1400, 0600 - 1800)
@@ -305,32 +318,24 @@
 
       if (!raw || upper === "RDO" || upper === "OFF") {
         return {
-          category: "RDO",
-          badgeLabel: "RDO",
           pillClass: "bg-white text-slate-950 border border-slate-300 font-bold"
         };
       }
 
       if (/leave|sick|absent/i.test(raw)) {
         return {
-          category: "LEAVE",
-          badgeLabel: raw,
           pillClass: "bg-rose-600 text-white border border-rose-400 font-bold"
         };
       }
 
       if (/course/i.test(raw)) {
         return {
-          category: "COURSE",
-          badgeLabel: "Course",
           pillClass: "bg-teal-200 text-slate-950 border border-teal-400 font-bold"
         };
       }
 
       if (/tl\s*meeting/i.test(raw)) {
         return {
-          category: "TL_MEETING",
-          badgeLabel: "TL Meeting",
           pillClass: "bg-purple-200 text-slate-950 border border-purple-400 font-bold"
         };
       }
@@ -341,55 +346,41 @@
 
       if (startPart === "1000" && endPart === "1400") {
         return {
-          category: "TL_MEETING",
-          badgeLabel: "TL Meeting",
           pillClass: "bg-purple-200 text-slate-950 border border-purple-400 font-bold"
         };
       }
 
       if (startPart === "1400" && endPart === "2200") {
         return {
-          category: "ORANGE_1400_2200",
-          badgeLabel: "1400–2200",
           pillClass: "bg-orange-300 text-slate-950 border border-orange-500 font-bold"
         };
       }
 
       if (startPart === "1000" && endPart === "2200") {
         return {
-          category: "GREEN_1000_2200",
-          badgeLabel: "1000–2200",
           pillClass: "bg-emerald-300 text-slate-950 border border-emerald-500 font-bold"
         };
       }
 
       if (endPart === "0200") {
         return {
-          category: "PINK_FINISH_0200",
-          badgeLabel: "2am Finish",
           pillClass: "bg-pink-200 text-slate-950 border border-pink-400 font-bold"
         };
       }
 
       if (endPart === "0600") {
         return {
-          category: "BLUE_FINISH_0600",
-          badgeLabel: "6am Finish",
           pillClass: "bg-sky-200 text-slate-950 border border-sky-400 font-bold"
         };
       }
 
       if (startPart === "0600") {
         return {
-          category: "YELLOW_START_0600",
-          badgeLabel: "0600 Start",
           pillClass: "bg-amber-200 text-slate-950 border border-amber-400 font-bold"
         };
       }
 
       return {
-        category: "CUSTOM",
-        badgeLabel: "Custom",
         pillClass: "bg-slate-200 text-slate-950 border border-slate-400 font-bold"
       };
     }
@@ -414,15 +405,6 @@
       return formatDateISO(base);
     };
 
-    const diffDaysISO = (startIso, targetIso) => {
-      const a = parseDateISO(startIso);
-      const b = parseDateISO(targetIso);
-      if (!a || !b) return 0;
-      const utcA = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
-      const utcB = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
-      return Math.floor((utcB - utcA) / (1000 * 60 * 60 * 24));
-    };
-
     const getOperationalHandoverDateISO = (nowDate = new Date()) => {
       const adjusted = new Date(nowDate.getTime());
       if (adjusted.getHours() < 6) {
@@ -437,42 +419,10 @@
       return "Night Window (18:00–06:00)";
     };
 
-    const formatShortDayLabel = (isoStr) => {
-      const d = parseDateISO(isoStr);
-      if (!d) return isoStr;
-      return d.toLocaleDateString("en-NZ", { weekday: "short", day: "numeric", month: "short" });
-    };
-
-    function normalizeMasterSequences(list) {
-      const tracks = ["TL", "Gate"];
-      const result = [];
-      tracks.forEach((trk) => {
-        const group = (Array.isArray(list) ? list : [])
-          .filter((item) => item && item.track === trk)
-          .sort((a, b) => (a.sequence ?? 9999) - (b.sequence ?? 9999));
-        group.forEach((person, idx) => {
-          const lineNum = idx + 1;
-          const defaultPat = trk === "TL"
-            ? (idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_TL_B)
-            : (idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_GATE_A : DEFAULT_14_DAY_PATTERN_GATE_B);
-          result.push({
-            ...person,
-            track: trk,
-            area: person.area || person.role || (trk === "TL" ? "TL" : "Gate"),
-            sequence: lineNum,
-            lineNumber: lineNum,
-            linkLabel: person.linkLabel || `${trk} Link ${lineNum}`,
-            days: ensure14DayPattern(person.days, defaultPat)
-          });
-        });
-      });
-      return result;
-    }
-
     const getAssignedPPark = (gridStr, zones, customGrids = []) => {
       if (!gridStr) return null;
       const g = gridStr.trim().toUpperCase();
-      
+
       const customMatch = customGrids.find(cg => cg.grid.trim().toUpperCase() === g);
       if (customMatch && customMatch.pPark) {
         return customMatch.pPark;
@@ -580,7 +530,7 @@
     const formatTo24Hour = (timeStr) => {
       if (!timeStr) return "--";
       if (/^[A-Za-z]{3}\s+\d{1,2},\s+\d{4}$/.test(timeStr)) return timeStr;
-      
+
       const legacyMatch = timeStr.match(/^([A-Za-z]+\s+\d+),\s+(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
       if (legacyMatch) {
         const [, datePart, rawH, min, ampm] = legacyMatch;
@@ -1144,39 +1094,30 @@
       });
 
       const [handoverDate, setHandoverDate] = useState(() => getOperationalHandoverDateISO(new Date()));
-      const [handoverSubTab, setHandoverSubTab] = useState("daily"); // "daily" | "master"
       const [showWorkingOnly, setShowWorkingOnly] = useState(false);
-      const [handoverMaster, setHandoverMaster] = useState(() =>
-        normalizeMasterSequences(DEFAULT_HANDOVER_MASTER)
-      );
 
-      // Locked load-out date range (anchors Day 1 of the 14-day Master Roster pattern)
-      const [lockedRange, setLockedRange] = useState(() => {
-        const todayOp = getOperationalHandoverDateISO(new Date());
-        return {
-          startDate: todayOp,
-          endDate: addDaysISO(todayOp, 13),
-          lockedAt: ""
-        };
-      });
-      const [lockRangeFeedback, setLockRangeFeedback] = useState("");
+      // Staff pools for "Who Is Working" (TLs / Trains & Gate / Reefers)
+      const [staffPool, setStaffPool] = useState(() => [
+        ...TL_STAFF_NAMES.map((name, idx) => ({
+          id: `tl-${idx + 1}`,
+          name,
+          track: "TL",
+          area: idx % 3 === 2 ? "Trains" : "TL",
+          defaultShift: idx % 2 === 0 ? "0600 - 1800" : "1800 - 0600"
+        })),
+        ...GATE_STAFF_NAMES.map((name, idx) => ({
+          id: `gt-${idx + 1}`,
+          name,
+          track: "Gate",
+          area: idx % 3 === 1 ? "Reefers" : "Gate",
+          defaultShift: idx % 2 === 0 ? "0600 - 1400" : "1400 - 2200"
+        }))
+      ]);
 
-      // Multi-day off/leave entries
-      const [multiDayOffList, setMultiDayOffList] = useState([]);
-      const [newLeaveEntry, setNewLeaveEntry] = useState(() => {
-        const todayOp = getOperationalHandoverDateISO(new Date());
-        return {
-          personKey: normRosterKey(TL_STAFF_NAMES[0]),
-          startDate: todayOp,
-          endDate: addDaysISO(todayOp, 2),
-          status: "Leave",
-          notes: ""
-        };
-      });
-
-      // Daily Shift Assignments & Handover Category Tasks (stored by 06:00-06:00 dateISO)
+      // Daily Shift Assignments & Category Tasks & Late Receivals (stored by 06:00-06:00 dateISO)
       const [handoverDailyMap, setHandoverDailyMap] = useState({});
       const [handoverTasksByDate, setHandoverTasksByDate] = useState({});
+      const [lateReceivalsByDate, setLateReceivalsByDate] = useState({});
       const [savedHandovers, setSavedHandovers] = useState({});
       const [selectedArchiveDate, setSelectedArchiveDate] = useState("");
       const [handoverSearchQuery, setHandoverSearchQuery] = useState("");
@@ -1184,12 +1125,37 @@
       const [taskDrafts, setTaskDrafts] = useState({});
       const [carryOverFeedback, setCarryOverFeedback] = useState("");
 
-      const [newRosterPerson, setNewRosterPerson] = useState({
-        name: "",
-        track: "Gate",
-        area: "Gate",
-        presetPattern: "GATE_A"
+      // Vessels & Voyages Schedule State (with Vessel Arrive Date, TCT Cutoff, Vessel Sail Date)
+      const [vesselsSchedule, setVesselsSchedule] = useState(INITIAL_TCT_VESSELS);
+      const [showVesselManager, setShowVesselManager] = useState(false);
+      const [newVesselForm, setNewVesselForm] = useState({
+        vessel: "",
+        voyage: "",
+        arriveDate: "",
+        tctCutoff: "",
+        sailDate: ""
       });
+
+      // Late Receival Batch Entry Form State
+      const defaultFirstVessel = INITIAL_TCT_VESSELS[7]; // CAPE BONAVISTA (VIS)
+      const [lateBatchForm, setLateBatchForm] = useState({
+        vessel: defaultFirstVessel.vessel,
+        voyage: defaultFirstVessel.voyage,
+        arriveDate: defaultFirstVessel.arriveDate,
+        tctCutoff: defaultFirstVessel.tctCutoff,
+        sailDate: defaultFirstVessel.sailDate,
+        bookingNo: "",
+        potCode: "",
+        containerArrival: "",
+        hazardous: "No",
+        reefer: "No",
+        offPower: "No",
+        containersText: "",
+        status: "Follow Up",
+        notes: ""
+      });
+      const [lateStatusFilter, setLateStatusFilter] = useState("all");
+      const [lateFilterQuery, setLateFilterQuery] = useState("");
 
       const dropdownRef = useRef(null);
       const filterDropdownRef = useRef(null);
@@ -1318,35 +1284,11 @@
           setNotificationText(snapshot.val() || "");
         });
 
-        const hoMasterRef = db.ref("handover_master");
-        hoMasterRef.on("value", (snapshot) => {
+        const hoStaffRef = db.ref("handover_staff_pool");
+        hoStaffRef.on("value", (snapshot) => {
           const data = snapshot.val();
-          if (data && Array.isArray(data) && data.length > 0) {
-            setHandoverMaster(normalizeMasterSequences(data));
-          }
-        });
-
-        const hoLockedRangeRef = db.ref("handover_locked_range");
-        hoLockedRangeRef.on("value", (snapshot) => {
-          const data = snapshot.val();
-          if (data && data.startDate) {
-            setLockedRange({
-              startDate: data.startDate,
-              endDate: data.endDate || addDaysISO(data.startDate, 13),
-              lockedAt: data.lockedAt || ""
-            });
-          }
-        });
-
-        const hoMultiOffRef = db.ref("handover_multiday_off");
-        hoMultiOffRef.on("value", (snapshot) => {
-          const data = snapshot.val();
-          if (Array.isArray(data)) {
-            setMultiDayOffList(data);
-          } else if (data && typeof data === "object") {
-            setMultiDayOffList(Object.values(data));
-          } else {
-            setMultiDayOffList([]);
+          if (Array.isArray(data) && data.length > 0) {
+            setStaffPool(data);
           }
         });
 
@@ -1378,6 +1320,24 @@
           }
         });
 
+        const hoLateRef = db.ref("handover_late_receivals");
+        hoLateRef.on("value", (snapshot) => {
+          const data = snapshot.val();
+          if (data && typeof data === "object") {
+            setLateReceivalsByDate(data);
+          } else {
+            setLateReceivalsByDate({});
+          }
+        });
+
+        const hoVesselsRef = db.ref("handover_vessels_schedule");
+        hoVesselsRef.on("value", (snapshot) => {
+          const data = snapshot.val();
+          if (Array.isArray(data) && data.length > 0) {
+            setVesselsSchedule(data);
+          }
+        });
+
         return () => {
           rowsRef.off();
           servicesRef.off();
@@ -1389,12 +1349,12 @@
           timedNotifRef.off();
           historyRef.off();
           notificationRef.off();
-          hoMasterRef.off();
-          hoLockedRangeRef.off();
-          hoMultiOffRef.off();
+          hoStaffRef.off();
           hoSavedRecordsRef.off();
           hoDailyOverridesRef.off();
           hoTasksRef.off();
+          hoLateRef.off();
+          hoVesselsRef.off();
           snoozeTimersRef.current.forEach(clearTimeout);
         };
       }, []);
@@ -1821,7 +1781,7 @@
           service: targetRow.service,
           size: targetRow.size,
           grid: targetRow.grid,
-          action: blockState 
+          action: blockState
             ? `Blocked Line ${id} Grid for train (Temp: ${tempGridVal || "N/A"})`
             : `Unblocked Line ${id} Grid`
         };
@@ -1846,7 +1806,7 @@
           trainBlocked: false,
           tempGrid: "N/A"
         } : row);
-        
+
         const logEntry = {
           id: Date.now(),
           timestamp: now,
@@ -2187,234 +2147,46 @@
       });
 
       // =========================================================================
-      // HANDOVER ROSTER ENGINE (06:00-06:00 CYCLE + LOCKED START DATE ROTATION)
+      // HANDOVER: WHO IS WORKING (TLs / TRAINS & GATE / REEFERS)
       // =========================================================================
-      const getRosterStateForDate = useMemo(() => {
-        return (targetDateIso) => {
-          const anchor = lockedRange?.startDate || opWindowInfo.opDate;
-          const dayDelta = diffDaysISO(anchor, targetDateIso);
-          const blockIndex = Math.floor(dayDelta / 14);
-          const dayInBlock = ((dayDelta % 14) + 14) % 14;
-
-          const buildTrackSchedule = (trackName) => {
-            const group = handoverMaster
-              .filter((p) => p.track === trackName)
-              .sort((a, b) => (a.sequence ?? 9999) - (b.sequence ?? 9999));
-            if (!group.length) return [];
-            const len = group.length;
-            const step = ((blockIndex % len) + len) % len;
-
-            return group.map((lineSlot, idx) => {
-              const assignedPerson = group[(idx - step + len * 64) % len];
-              const pKey = normRosterKey(assignedPerson.name);
-
-              const pattern14 = ensure14DayPattern(
-                lineSlot.days,
-                trackName === "TL" ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_GATE_A
-              );
-              const scheduledShift = pattern14[dayInBlock] || "RDO";
-
-              const leaveMatch = multiDayOffList.find((lv) => {
-                if (lv.personKey !== pKey) return false;
-                const s = lv.startDate || "";
-                const e = lv.endDate || s;
-                return targetDateIso >= s && targetDateIso <= e;
-              });
-
-              const dailyOverride = handoverDailyMap[`${targetDateIso}::${pKey}`];
-              const area = dailyOverride?.area || assignedPerson.area || (trackName === "TL" ? "TL" : "Gate");
-              const shift = leaveMatch
-                ? (leaveMatch.status || "Leave")
-                : (dailyOverride?.shift || scheduledShift);
-
-              const notes = [
-                leaveMatch ? `${leaveMatch.status || "Off"} (${leaveMatch.startDate} to ${leaveMatch.endDate})` : "",
-                leaveMatch?.notes || "",
-                dailyOverride?.notes || ""
-              ].filter(Boolean).join(" • ");
-
-              const isRdo = String(shift || "").trim().toUpperCase() === "RDO";
-              const isOff = isRdo || /off|leave|sick|absent/i.test(shift) || Boolean(leaveMatch);
-              const isChanged = Boolean(leaveMatch || dailyOverride);
-
-              return {
-                lineSlotId: lineSlot.id,
-                sequence: idx + 1,
-                lineNumber: lineSlot.lineNumber || idx + 1,
-                linkLabel: lineSlot.linkLabel || `${trackName} Link ${idx + 1}`,
-                track: trackName,
-                name: assignedPerson.name,
-                personKey: pKey,
-                area,
-                shift,
-                scheduledShift,
-                notes,
-                isRdo,
-                isOff,
-                isChanged,
-                blockIndex,
-                dayInBlock
-              };
-            });
-          };
-
-          const tlList = buildTrackSchedule("TL");
-          const gateList = buildTrackSchedule("Gate");
+      const buildStaffRowsForDate = (targetDateIso) => {
+        return staffPool.map((person) => {
+          const pKey = normRosterKey(person.name);
+          const override = handoverDailyMap[`${targetDateIso}::${pKey}`];
+          const area = override?.area || person.area || (person.track === "TL" ? "TL" : "Gate");
+          const shift = override?.shift || person.defaultShift || "0600 - 1400";
+          const notes = override?.notes || "";
+          const isOff = String(shift || "").trim().toUpperCase() === "RDO" || /off|leave|sick/i.test(shift);
           return {
-            dateIso: targetDateIso,
-            blockIndex,
-            dayInBlock,
-            all: [...tlList, ...gateList],
-            tl: tlList,
-            gate: gateList
+            ...person,
+            personKey: pKey,
+            area,
+            shift,
+            notes,
+            isOff
           };
-        };
-      }, [lockedRange, opWindowInfo.opDate, handoverMaster, multiDayOffList, handoverDailyMap]);
+        });
+      };
 
-      const currentHandoverDay = useMemo(
-        () => getRosterStateForDate(handoverDate),
-        [getRosterStateForDate, handoverDate]
+      const currentStaffRows = useMemo(
+        () => buildStaffRowsForDate(handoverDate),
+        [staffPool, handoverDailyMap, handoverDate]
       );
 
-      const visibleTlStaff = showWorkingOnly
-        ? currentHandoverDay.tl.filter((r) => !r.isOff)
-        : currentHandoverDay.tl;
+      const tlStaffRows = useMemo(() => {
+        const list = currentStaffRows.filter((r) => r.track === "TL");
+        return showWorkingOnly ? list.filter((r) => !r.isOff) : list;
+      }, [currentStaffRows, showWorkingOnly]);
 
-      const visibleGateStaff = showWorkingOnly
-        ? currentHandoverDay.gate.filter((r) => !r.isOff)
-        : currentHandoverDay.gate;
+      const gateStaffRows = useMemo(() => {
+        const list = currentStaffRows.filter((r) => r.track === "Gate");
+        return showWorkingOnly ? list.filter((r) => !r.isOff) : list;
+      }, [currentStaffRows, showWorkingOnly]);
 
-      const workingTlCount = currentHandoverDay.tl.filter((r) => !r.isOff).length;
-      const workingGateCount = currentHandoverDay.gate.filter((r) => !r.isOff).length;
+      const workingTlCount = currentStaffRows.filter((r) => r.track === "TL" && !r.isOff).length;
+      const workingGateCount = currentStaffRows.filter((r) => r.track === "Gate" && !r.isOff).length;
 
-      // Current 06:00-06:00 handover tasks grouped by category
-      const currentDateTasksMap = useMemo(() => {
-        const dayObj = handoverTasksByDate[handoverDate];
-        return dayObj && typeof dayObj === "object" ? dayObj : {};
-      }, [handoverTasksByDate, handoverDate]);
-
-      const getTasksForCategory = (catId) => {
-        const raw = currentDateTasksMap[catId];
-        if (Array.isArray(raw)) return raw;
-        if (raw && typeof raw === "object") return Object.values(raw);
-        return [];
-      };
-
-      const totalCurrentTasksCount = useMemo(() => {
-        return HANDOVER_CATEGORIES.reduce((sum, cat) => sum + getTasksForCategory(cat.id).length, 0);
-      }, [currentDateTasksMap]);
-
-      const unresolvedCurrentTasksCount = useMemo(() => {
-        return HANDOVER_CATEGORIES.reduce(
-          (sum, cat) => sum + getTasksForCategory(cat.id).filter((t) => t.status !== "Completed").length,
-          0
-        );
-      }, [currentDateTasksMap]);
-
-      // Cross-Handover Search across ALL dates (current + all previous 06:00-06:00 handovers)
-      const handoverSearchResults = useMemo(() => {
-        const q = handoverSearchQuery.trim().toLowerCase();
-        if (!q) return [];
-
-        const matches = [];
-        const allDatesSet = new Set([
-          ...Object.keys(handoverTasksByDate || {}),
-          ...Object.keys(savedHandovers || {})
-        ]);
-
-        const sortedDates = Array.from(allDatesSet).sort().reverse();
-
-        sortedDates.forEach((dIso) => {
-          const catMap = handoverTasksByDate[dIso] || {};
-          HANDOVER_CATEGORIES.forEach((cat) => {
-            const rawList = catMap[cat.id];
-            const list = Array.isArray(rawList)
-              ? rawList
-              : rawList && typeof rawList === "object"
-              ? Object.values(rawList)
-              : [];
-            list.forEach((task) => {
-              const hay = `${task.containerRef || ""} ${task.text || ""} ${task.status || ""} ${cat.label}`.toLowerCase();
-              if (hay.includes(q)) {
-                matches.push({
-                  dateIso: dIso,
-                  windowLabel: `06:00 (${dIso}) → 06:00 (${addDaysISO(dIso, 1)})`,
-                  categoryId: cat.id,
-                  categoryLabel: cat.label,
-                  task
-                });
-              }
-            });
-          });
-        });
-
-        return matches;
-      }, [handoverSearchQuery, handoverTasksByDate, savedHandovers]);
-
-      const saveHandoverMasterList = (updated) => {
-        const normalized = normalizeMasterSequences(updated);
-        setHandoverMaster(normalized);
-        if (firebase.apps.length) {
-          firebase.database().ref("handover_master").set(normalized);
-        }
-      };
-
-      const handleResetDefaultStaffPools = () => {
-        const resetList = normalizeMasterSequences(DEFAULT_HANDOVER_MASTER);
-        saveHandoverMasterList(resetList);
-      };
-
-      const handleLockCurrentDateRange = (e) => {
-        e.preventDefault();
-        if (!lockedRange.startDate) return;
-        const endIso = addDaysISO(lockedRange.startDate, 13);
-        const updated = {
-          startDate: lockedRange.startDate,
-          endDate: endIso,
-          lockedAt: `${opWindowInfo.opDate} (${opWindowInfo.clockStr})`
-        };
-        setLockedRange(updated);
-        if (firebase.apps.length) {
-          firebase.database().ref("handover_locked_range").set(updated);
-        }
-        setLockRangeFeedback(`Load-out locked for ${updated.startDate} → ${updated.endDate}. Day 1 starts on ${updated.startDate}.`);
-      };
-
-      const handleAddMultiDayOff = (e) => {
-        e.preventDefault();
-        if (!newLeaveEntry.personKey || !newLeaveEntry.startDate) return;
-        const personObj = handoverMaster.find((p) => normRosterKey(p.name) === newLeaveEntry.personKey);
-        const endIso = newLeaveEntry.endDate && newLeaveEntry.endDate >= newLeaveEntry.startDate
-          ? newLeaveEntry.endDate
-          : newLeaveEntry.startDate;
-
-        const entry = {
-          id: "lv-" + Date.now(),
-          personKey: newLeaveEntry.personKey,
-          personName: personObj?.name || newLeaveEntry.personKey,
-          startDate: newLeaveEntry.startDate,
-          endDate: endIso,
-          status: newLeaveEntry.status || "Leave",
-          notes: newLeaveEntry.notes.trim()
-        };
-
-        const updated = [...multiDayOffList, entry];
-        setMultiDayOffList(updated);
-        if (firebase.apps.length) {
-          firebase.database().ref("handover_multiday_off").set(updated);
-        }
-        setNewLeaveEntry((prev) => ({ ...prev, notes: "" }));
-      };
-
-      const handleDeleteMultiDayOff = (id) => {
-        const updated = multiDayOffList.filter((item) => item.id !== id);
-        setMultiDayOffList(updated);
-        if (firebase.apps.length) {
-          firebase.database().ref("handover_multiday_off").set(updated);
-        }
-      };
-
-      const handleEditHandoverDailyField = (row, field, value) => {
+      const handleEditDailyStaffField = (row, field, value) => {
         const key = `${handoverDate}::${row.personKey}`;
         const updatedMap = {
           ...handoverDailyMap,
@@ -2432,7 +2204,334 @@
         }
       };
 
-      // Add / Update / Delete Tasks inside any of the 11 Handover Category Boxes
+      // =========================================================================
+      // HANDOVER: VESSEL SCHEDULE AUTO-ATTACH (ARRIVE / TCT CUTOFF / SAIL DATE)
+      // =========================================================================
+      const saveVesselsScheduleList = (updatedList) => {
+        setVesselsSchedule(updatedList);
+        if (firebase.apps.length) {
+          firebase.database().ref("handover_vessels_schedule").set(updatedList);
+        }
+      };
+
+      const findVesselScheduleDates = (vesselName, voyageCode) => {
+        const vNorm = String(vesselName || "").trim().toUpperCase();
+        const voyNorm = String(voyageCode || "").trim().toUpperCase();
+        if (!vNorm && !voyNorm) return null;
+
+        if (vNorm && voyNorm) {
+          const exact = vesselsSchedule.find(
+            (item) =>
+              String(item.vessel || "").trim().toUpperCase() === vNorm &&
+              String(item.voyage || "").trim().toUpperCase() === voyNorm
+          );
+          if (exact) return exact;
+        }
+        if (vNorm) {
+          return vesselsSchedule.find(
+            (item) => String(item.vessel || "").trim().toUpperCase() === vNorm
+          ) || null;
+        }
+        return null;
+      };
+
+      const syncVesselDatesIntoSchedule = (vesselName, voyageCode, arriveDate, tctCutoff, sailDate) => {
+        const vNorm = String(vesselName || "").trim().toUpperCase();
+        const voyNorm = String(voyageCode || "").trim().toUpperCase();
+        if (!vNorm) return;
+
+        const existingIdx = vesselsSchedule.findIndex(
+          (item) =>
+            String(item.vessel || "").trim().toUpperCase() === vNorm &&
+            (!voyNorm || String(item.voyage || "").trim().toUpperCase() === voyNorm)
+        );
+
+        if (existingIdx >= 0) {
+          const current = vesselsSchedule[existingIdx];
+          const nextItem = {
+            ...current,
+            voyage: voyNorm || current.voyage || "",
+            arriveDate: arriveDate !== undefined ? arriveDate : current.arriveDate || "",
+            tctCutoff: tctCutoff !== undefined ? tctCutoff : current.tctCutoff || "",
+            sailDate: sailDate !== undefined ? sailDate : current.sailDate || ""
+          };
+          const updated = vesselsSchedule.map((it, i) => (i === existingIdx ? nextItem : it));
+          saveVesselsScheduleList(updated);
+        } else {
+          const created = {
+            id: "v-" + Date.now(),
+            vessel: vesselName.trim().toUpperCase(),
+            voyage: voyNorm,
+            arriveDate: arriveDate || "",
+            tctCutoff: tctCutoff || "",
+            sailDate: sailDate || ""
+          };
+          saveVesselsScheduleList([created, ...vesselsSchedule]);
+        }
+      };
+
+      const handleSelectVesselForLateBatch = (selectedVesselName) => {
+        const match = vesselsSchedule.find(
+          (v) => String(v.vessel || "").trim().toUpperCase() === String(selectedVesselName || "").trim().toUpperCase()
+        );
+        if (match) {
+          setLateBatchForm((prev) => ({
+            ...prev,
+            vessel: match.vessel,
+            voyage: match.voyage || prev.voyage,
+            arriveDate: match.arriveDate || "",
+            tctCutoff: match.tctCutoff || "",
+            sailDate: match.sailDate || ""
+          }));
+        } else {
+          setLateBatchForm((prev) => ({
+            ...prev,
+            vessel: selectedVesselName
+          }));
+        }
+      };
+
+      const handleLateVesselDateFieldChange = (field, val) => {
+        setLateBatchForm((prev) => {
+          const next = { ...prev, [field]: val };
+          syncVesselDatesIntoSchedule(
+            next.vessel,
+            next.voyage,
+            next.arriveDate,
+            next.tctCutoff,
+            next.sailDate
+          );
+          return next;
+        });
+      };
+
+      const handleAddNewVesselToSchedule = (e) => {
+        e.preventDefault();
+        if (!newVesselForm.vessel.trim()) return;
+        const created = {
+          id: "v-" + Date.now(),
+          vessel: newVesselForm.vessel.trim().toUpperCase(),
+          voyage: newVesselForm.voyage.trim().toUpperCase(),
+          arriveDate: newVesselForm.arriveDate.trim(),
+          tctCutoff: newVesselForm.tctCutoff.trim(),
+          sailDate: newVesselForm.sailDate.trim()
+        };
+        const updated = [created, ...vesselsSchedule];
+        saveVesselsScheduleList(updated);
+        setLateBatchForm((prev) => ({
+          ...prev,
+          vessel: created.vessel,
+          voyage: created.voyage,
+          arriveDate: created.arriveDate,
+          tctCutoff: created.tctCutoff,
+          sailDate: created.sailDate
+        }));
+        setNewVesselForm({ vessel: "", voyage: "", arriveDate: "", tctCutoff: "", sailDate: "" });
+      };
+
+      const handleDeleteVesselFromSchedule = (id) => {
+        saveVesselsScheduleList(vesselsSchedule.filter((v) => v.id !== id));
+      };
+
+      // =========================================================================
+      // HANDOVER: LATE RECEIVALS BATCH & CONTAINER ROWS
+      // =========================================================================
+      const currentLateReceivals = useMemo(() => {
+        const raw = lateReceivalsByDate[handoverDate];
+        if (Array.isArray(raw)) return raw;
+        if (raw && typeof raw === "object") return Object.values(raw);
+        return [];
+      }, [lateReceivalsByDate, handoverDate]);
+
+      const filteredLateReceivals = useMemo(() => {
+        const q = lateFilterQuery.trim().toLowerCase();
+        return currentLateReceivals.filter((item) => {
+          if (lateStatusFilter !== "all" && item.status !== lateStatusFilter) return false;
+          if (!q) return true;
+          const hay = `${item.containerNo || ""} ${item.bookingNo || ""} ${item.vessel || ""} ${item.voyage || ""} ${item.potCode || ""} ${item.containerArrival || ""} ${item.arriveDate || ""} ${item.tctCutoff || ""} ${item.sailDate || ""} ${item.notes || ""}`.toLowerCase();
+          return hay.includes(q);
+        });
+      }, [currentLateReceivals, lateStatusFilter, lateFilterQuery]);
+
+      const handleAddLateReceivalBatch = (e) => {
+        e.preventDefault();
+        const rawContainers = String(lateBatchForm.containersText || "")
+          .split(/[\n,\s;]+/)
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean);
+
+        const containerList = rawContainers.length > 0 ? rawContainers : ["UNSPECIFIED"];
+        const attached = findVesselScheduleDates(lateBatchForm.vessel, lateBatchForm.voyage);
+
+        const resolvedArrive = lateBatchForm.arriveDate.trim() || attached?.arriveDate || "";
+        const resolvedCutoff = lateBatchForm.tctCutoff.trim() || attached?.tctCutoff || "";
+        const resolvedSail = lateBatchForm.sailDate.trim() || attached?.sailDate || "";
+
+        if (lateBatchForm.vessel.trim()) {
+          syncVesselDatesIntoSchedule(
+            lateBatchForm.vessel,
+            lateBatchForm.voyage,
+            resolvedArrive,
+            resolvedCutoff,
+            resolvedSail
+          );
+        }
+
+        const newEntries = containerList.map((cNo, idx) => ({
+          id: `lr-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+          containerNo: cNo,
+          bookingNo: lateBatchForm.bookingNo.trim().toUpperCase(),
+          vessel: lateBatchForm.vessel.trim().toUpperCase(),
+          voyage: lateBatchForm.voyage.trim().toUpperCase(),
+          arriveDate: resolvedArrive,
+          tctCutoff: resolvedCutoff,
+          sailDate: resolvedSail,
+          containerArrival: lateBatchForm.containerArrival.trim(),
+          potCode: lateBatchForm.potCode.trim().toUpperCase(),
+          hazardous: lateBatchForm.hazardous,
+          reefer: lateBatchForm.reefer,
+          offPower: lateBatchForm.reefer === "Yes" ? lateBatchForm.offPower : "No",
+          status: lateBatchForm.status || "Follow Up",
+          notes: lateBatchForm.notes.trim(),
+          createdAt: `${opWindowInfo.opDate} ${opWindowInfo.clockStr}`
+        }));
+
+        const updatedDateList = [...currentLateReceivals, ...newEntries];
+        const nextByDate = {
+          ...lateReceivalsByDate,
+          [handoverDate]: updatedDateList
+        };
+        setLateReceivalsByDate(nextByDate);
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
+        }
+
+        setLateBatchForm((prev) => ({
+          ...prev,
+          containersText: "",
+          notes: ""
+        }));
+      };
+
+      const handleUpdateLateItemStatus = (itemId, newStatus) => {
+        const updatedDateList = currentLateReceivals.map((it) =>
+          it.id === itemId ? { ...it, status: newStatus } : it
+        );
+        const nextByDate = {
+          ...lateReceivalsByDate,
+          [handoverDate]: updatedDateList
+        };
+        setLateReceivalsByDate(nextByDate);
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
+        }
+      };
+
+      const handleDeleteLateItem = (itemId) => {
+        const updatedDateList = currentLateReceivals.filter((it) => it.id !== itemId);
+        const nextByDate = {
+          ...lateReceivalsByDate,
+          [handoverDate]: updatedDateList
+        };
+        setLateReceivalsByDate(nextByDate);
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
+        }
+      };
+
+      // =========================================================================
+      // HANDOVER: 11 CATEGORY BOXES, CARRY-OVER & CROSS-HANDOVER SEARCH
+      // =========================================================================
+      const currentDateTasksMap = useMemo(() => {
+        const dayObj = handoverTasksByDate[handoverDate];
+        return dayObj && typeof dayObj === "object" ? dayObj : {};
+      }, [handoverTasksByDate, handoverDate]);
+
+      const getTasksForCategory = (catId) => {
+        const raw = currentDateTasksMap[catId];
+        if (Array.isArray(raw)) return raw;
+        if (raw && typeof raw === "object") return Object.values(raw);
+        return [];
+      };
+
+      const openLateCount = currentLateReceivals.filter((i) => i.status !== "Completed").length;
+      const openCategoryTasksCount = HANDOVER_CATEGORIES.reduce(
+        (sum, cat) => sum + getTasksForCategory(cat.id).filter((t) => t.status !== "Completed").length,
+        0
+      );
+      const totalUnresolvedHandoverCount = openLateCount + openCategoryTasksCount;
+
+      const totalCategoryTasksCount = HANDOVER_CATEGORIES.reduce(
+        (sum, cat) => sum + getTasksForCategory(cat.id).length,
+        0
+      );
+
+      // Cross-Handover Search across current + all previous 06:00-06:00 handovers
+      const handoverSearchResults = useMemo(() => {
+        const q = handoverSearchQuery.trim().toLowerCase();
+        if (!q) return [];
+
+        const matches = [];
+        const allDatesSet = new Set([
+          ...Object.keys(handoverTasksByDate || {}),
+          ...Object.keys(lateReceivalsByDate || {}),
+          ...Object.keys(savedHandovers || {})
+        ]);
+        const sortedDates = Array.from(allDatesSet).sort().reverse();
+
+        sortedDates.forEach((dIso) => {
+          const windowLabel = `06:00 (${dIso}) → 06:00 (${addDaysISO(dIso, 1)})`;
+
+          // Search Late Receivals for this 06:00-06:00 date
+          const rawLate = lateReceivalsByDate[dIso];
+          const lateList = Array.isArray(rawLate)
+            ? rawLate
+            : rawLate && typeof rawLate === "object"
+            ? Object.values(rawLate)
+            : [];
+
+          lateList.forEach((lr) => {
+            const hay = `${lr.containerNo || ""} ${lr.bookingNo || ""} ${lr.vessel || ""} ${lr.voyage || ""} ${lr.potCode || ""} ${lr.containerArrival || ""} ${lr.arriveDate || ""} ${lr.tctCutoff || ""} ${lr.sailDate || ""} ${lr.notes || ""} ${lr.status || ""}`.toLowerCase();
+            if (hay.includes(q)) {
+              matches.push({
+                dateIso: dIso,
+                windowLabel,
+                sourceLabel: "Late Receivals",
+                refCode: lr.containerNo || lr.bookingNo || lr.vessel,
+                summary: `${lr.vessel || ""} ${lr.voyage || ""} • Booking: ${lr.bookingNo || "--"} • POT: ${lr.potCode || "--"} • ETA: ${lr.containerArrival || "--"} • ${lr.notes || ""}`.trim(),
+                status: lr.status || "Follow Up"
+              });
+            }
+          });
+
+          // Search Category Tasks for this 06:00-06:00 date
+          const catMap = handoverTasksByDate[dIso] || {};
+          HANDOVER_CATEGORIES.forEach((cat) => {
+            const rawList = catMap[cat.id];
+            const list = Array.isArray(rawList)
+              ? rawList
+              : rawList && typeof rawList === "object"
+              ? Object.values(rawList)
+              : [];
+            list.forEach((task) => {
+              const hay = `${task.containerRef || ""} ${task.text || ""} ${task.status || ""} ${cat.label}`.toLowerCase();
+              if (hay.includes(q)) {
+                matches.push({
+                  dateIso: dIso,
+                  windowLabel,
+                  sourceLabel: cat.label,
+                  refCode: task.containerRef || "",
+                  summary: task.text || "",
+                  status: task.status || "Follow Up"
+                });
+              }
+            });
+          });
+        });
+
+        return matches;
+      }, [handoverSearchQuery, handoverTasksByDate, lateReceivalsByDate, savedHandovers]);
+
       const handleDraftChange = (catId, field, value) => {
         setTaskDrafts((prev) => ({
           ...prev,
@@ -2456,7 +2555,7 @@
         const newTask = {
           id: "t-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
           containerRef,
-          text: text || "Check container",
+          text: text || "Check item",
           status: draft.status || "Follow Up",
           createdAt: `${opWindowInfo.opDate} ${opWindowInfo.clockStr}`
         };
@@ -2516,7 +2615,7 @@
         }
       };
 
-      // Carry forward all unresolved ("Follow Up" or "Awaiting More Info") tasks to the next 06:00-06:00 day
+      // Carry forward unresolved ("Follow Up" or "Awaiting More Info") items across Late Receivals & Category Boxes to next 06:00-06:00 day
       const handleCarryUnresolvedToNextDay = () => {
         const nextDayIso = addDaysISO(handoverDate, 1);
         const nextDayMap = { ...(handoverTasksByDate[nextDayIso] || {}) };
@@ -2543,23 +2642,51 @@
           }
         });
 
+        const unresolvedLate = currentLateReceivals.filter((i) => i.status !== "Completed");
+        let nextLateUpdated = null;
+        if (unresolvedLate.length > 0) {
+          const existingNextLate = Array.isArray(lateReceivalsByDate[nextDayIso])
+            ? lateReceivalsByDate[nextDayIso]
+            : lateReceivalsByDate[nextDayIso]
+            ? Object.values(lateReceivalsByDate[nextDayIso])
+            : [];
+          const lateClones = unresolvedLate.map((item, idx) => ({
+            ...item,
+            id: `carry-lr-${Date.now()}-${idx}`,
+            carriedFrom: handoverDate
+          }));
+          nextLateUpdated = [...existingNextLate, ...lateClones];
+          carriedCount += lateClones.length;
+        }
+
         if (carriedCount === 0) {
-          setCarryOverFeedback("No open 'Follow Up' or 'Awaiting More Info' tasks to carry forward.");
+          setCarryOverFeedback("No open 'Follow Up' or 'Awaiting More Info' items to carry forward.");
           return;
         }
 
-        const updatedAll = {
+        const updatedAllTasks = {
           ...handoverTasksByDate,
           [nextDayIso]: nextDayMap
         };
-        setHandoverTasksByDate(updatedAll);
+        setHandoverTasksByDate(updatedAllTasks);
         if (firebase.apps.length) {
           firebase.database().ref(`handover_category_tasks/${nextDayIso}`).set(nextDayMap);
         }
-        setCarryOverFeedback(`Carried ${carriedCount} open task${carriedCount === 1 ? "" : "s"} into ${nextDayIso} (06:00–06:00).`);
+
+        if (nextLateUpdated) {
+          const updatedAllLate = {
+            ...lateReceivalsByDate,
+            [nextDayIso]: nextLateUpdated
+          };
+          setLateReceivalsByDate(updatedAllLate);
+          if (firebase.apps.length) {
+            firebase.database().ref(`handover_late_receivals/${nextDayIso}`).set(nextLateUpdated);
+          }
+        }
+
+        setCarryOverFeedback(`Carried ${carriedCount} open item${carriedCount === 1 ? "" : "s"} into ${nextDayIso} (06:00–06:00).`);
       };
 
-      // Save Daily Handover Snapshot (06:00 to 06:00 record)
       const handleSaveDailyHandoverRecord = () => {
         const recordKey = `${handoverDate}`;
         const tasksSnapshot = {};
@@ -2572,7 +2699,8 @@
           handoverDate,
           windowLabel: `06:00 (${handoverDate}) → 06:00 (${addDaysISO(handoverDate, 1)})`,
           savedAt: `${opWindowInfo.opDate} ${opWindowInfo.clockStr}`,
-          rows: currentHandoverDay.all,
+          rows: currentStaffRows,
+          lateReceivals: currentLateReceivals,
           tasks: tasksSnapshot
         };
         const nextSaved = { ...savedHandovers, [recordKey]: recordObj };
@@ -2583,80 +2711,16 @@
         }
       };
 
-      const handleAddMasterPerson = (e) => {
-        e.preventDefault();
-        if (!newRosterPerson.name.trim()) return;
-        const trackCount = handoverMaster.filter((p) => p.track === newRosterPerson.track).length;
-        const lineNumber = trackCount + 1;
-        const patternMap = {
-          TL_A: DEFAULT_14_DAY_PATTERN_TL_A,
-          TL_B: DEFAULT_14_DAY_PATTERN_TL_B,
-          GATE_A: DEFAULT_14_DAY_PATTERN_GATE_A,
-          GATE_B: DEFAULT_14_DAY_PATTERN_GATE_B
-        };
-        const chosenPat = patternMap[newRosterPerson.presetPattern] || DEFAULT_14_DAY_PATTERN_GATE_A;
-
-        const next = [
-          ...handoverMaster,
-          {
-            id: "m-" + Date.now(),
-            name: newRosterPerson.name.trim(),
-            track: newRosterPerson.track,
-            area: newRosterPerson.area,
-            lineNumber,
-            linkLabel: `${newRosterPerson.track} Link ${lineNumber}`,
-            sequence: lineNumber,
-            days: [...chosenPat]
-          }
-        ];
-        saveHandoverMasterList(next);
-        setNewRosterPerson({
-          name: "",
-          track: "Gate",
-          area: "Gate",
-          presetPattern: "GATE_A"
-        });
-      };
-
-      const handleUpdateMasterField = (id, field, value) => {
-        const updated = handoverMaster.map((p) => (p.id === id ? { ...p, [field]: value } : p));
-        saveHandoverMasterList(updated);
-      };
-
-      const handleUpdateMasterDayCell = (id, dayIdx, value) => {
-        const normalizedShift = normalizeShiftToken(value);
-        const updated = handoverMaster.map((p) => {
-          if (p.id !== id) return p;
-          const nextDays = ensure14DayPattern(
-            p.days,
-            p.track === "TL" ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_GATE_A
-          );
-          nextDays[dayIdx] = normalizedShift;
-          return { ...p, days: nextDays };
-        });
-        saveHandoverMasterList(updated);
-      };
-
-      const handleMoveMasterPerson = (idx, dir) => {
-        const target = idx + dir;
-        if (target < 0 || target >= handoverMaster.length) return;
-        if (handoverMaster[idx].track !== handoverMaster[target].track) return;
-        const copy = [...handoverMaster];
-        [copy[idx], copy[target]] = [copy[target], copy[idx]];
-        saveHandoverMasterList(copy);
-      };
-
-      const handleRemoveMasterPerson = (id) => {
-        saveHandoverMasterList(handoverMaster.filter((p) => p.id !== id));
-      };
-
       const modalTargetRow = rows.find(r => r.id === trainBlockRowId);
       const activeTimedCount = timedNotifications.filter(n => n.enabled !== false).length;
       const totalN4BlockedCount = n4BlockedGrids.length + n4BlockedSlots.length;
       const archiveDatesList = Array.from(
-        new Set([...Object.keys(savedHandovers), ...Object.keys(handoverTasksByDate)])
+        new Set([
+          ...Object.keys(savedHandovers),
+          ...Object.keys(handoverTasksByDate),
+          ...Object.keys(lateReceivalsByDate)
+        ])
       ).sort().reverse();
-      const activeArchiveRecord = selectedArchiveDate ? savedHandovers[selectedArchiveDate] : null;
 
       return (
         <div className="min-h-screen bg-slate-900 text-slate-100 p-4 md:p-6 font-sans">
@@ -2665,6 +2729,11 @@
           </datalist>
           <datalist id="shift-preset-list">
             {SHIFT_OPTIONS.map(opt => <option key={opt} value={opt} />)}
+          </datalist>
+          <datalist id="vessel-options-list">
+            {vesselsSchedule.map((v) => (
+              <option key={v.id} value={v.vessel}>{v.voyage ? `${v.vessel} (${v.voyage})` : v.vessel}</option>
+            ))}
           </datalist>
 
           {/* Timed Notification Pop-Up Alert Modal */}
@@ -2943,9 +3012,9 @@
                   className={`px-3.5 py-2 rounded-md text-sm font-medium flex items-center gap-1.5 ${activeTab === "handover" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200"}`}
                 >
                   <span>Handover</span>
-                  {unresolvedCurrentTasksCount > 0 && (
+                  {totalUnresolvedHandoverCount > 0 && (
                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950">
-                      {unresolvedCurrentTasksCount}
+                      {totalUnresolvedHandoverCount}
                     </span>
                   )}
                 </button>
@@ -3510,7 +3579,7 @@
                 </h3>
                 <button onClick={() => setShowNotificationEditor(false)} className="text-slate-400 hover:text-white text-xs">✕ Close</button>
               </div>
-              
+
               <form onSubmit={handleSaveNotification} className="flex gap-3">
                 <input
                   type="text"
@@ -3545,7 +3614,7 @@
                 <h3 className="text-sm font-bold text-blue-400 uppercase tracking-wider">Manage Services List</h3>
                 <button onClick={() => setShowManageServices(false)} className="text-slate-400 hover:text-white text-xs">✕ Close</button>
               </div>
-              
+
               <form onSubmit={handleAddService} className="flex gap-3 mb-4">
                 <input
                   type="text"
@@ -3616,7 +3685,7 @@
                     </span>
                     <span className="text-amber-300 font-medium text-sm md:text-base">{notificationText}</span>
                   </div>
-                  
+
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       onClick={openNotificationEditor}
@@ -3881,7 +3950,7 @@
                               />
                             </td>
                             <td className="py-3 px-4 align-top pt-4 text-xs text-slate-400 font-mono">{formatTo24Hour(row.lastUpdated)}</td>
-                            
+
                             <td className="py-3 px-4 align-top pt-3.5 text-right">
                               {isRemoveMode ? (
                                 <span className="inline-block text-red-300 group-hover:text-white bg-red-600/30 group-hover:bg-red-600 border border-red-500/50 text-xs font-semibold px-2.5 py-1.5 rounded-md transition">
@@ -3942,7 +4011,7 @@
                   <h2 className="text-lg font-semibold text-white">Previous Moves & History</h2>
                   <p className="text-xs text-slate-400">Search log entries by Service code, Grid, or Action</p>
                 </div>
-                
+
                 <div className="relative w-full sm:w-72">
                   <input
                     type="text"
@@ -3996,7 +4065,7 @@
           {/* ===================================================================== */}
           {activeTab === "handover" && (
             <main className="max-w-7xl mx-auto space-y-5">
-              {/* Top Bar: 06:00-06:00 Cycle Selector, Cross-Handover Search & Sub-Tab Switch */}
+              {/* Top Bar: 06:00-06:00 Cycle Controls, Cross-Handover Search & Color Legend */}
               <div className="bg-slate-800/90 rounded-xl border border-slate-700 p-4 shadow-xl space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -4006,18 +4075,15 @@
                         06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})
                       </span>
                     </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Locked Block Start: <strong className="text-emerald-300">{lockedRange.startDate}</strong> (Day {currentHandoverDay.dayInBlock + 1} of 14)
-                    </p>
                   </div>
 
-                  {/* Cross-Handover Container # & Keyword Search */}
+                  {/* Cross-Handover Search (Current & Previous 06:00-06:00 Handovers) */}
                   <div className="relative flex-1 min-w-[260px] max-w-md">
                     <input
                       type="text"
                       value={handoverSearchQuery}
                       onChange={(e) => setHandoverSearchQuery(e.target.value)}
-                      placeholder="Search container #, keyword across current & past handovers..."
+                      placeholder="Search container #, vessel, POT #, keyword across handovers..."
                       className="w-full bg-slate-950 border border-slate-700 text-white text-xs rounded-lg pl-8 pr-8 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none placeholder-slate-500"
                     />
                     <span className="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
@@ -4032,13 +4098,12 @@
                     )}
                   </div>
 
-                  {/* Date Navigation & View Switcher */}
+                  {/* 06:00-06:00 Day Stepper */}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setHandoverDate(addDaysISO(handoverDate, -1))}
                       className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700"
-                      title="Previous 06:00-06:00 Handover"
                     >
                       ← Prev Day
                     </button>
@@ -4052,7 +4117,6 @@
                       type="button"
                       onClick={() => setHandoverDate(addDaysISO(handoverDate, 1))}
                       className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700"
-                      title="Next 06:00-06:00 Handover"
                     >
                       Next Day →
                     </button>
@@ -4066,34 +4130,8 @@
                   </div>
                 </div>
 
-                {/* Sub-tabs & Shift Color Legend */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-700/70">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setHandoverSubTab("daily")}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                        handoverSubTab === "daily"
-                          ? "bg-blue-600 text-white"
-                          : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
-                      }`}
-                    >
-                      1. Who Is Working &amp; Handover Tasks
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setHandoverSubTab("master")}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                        handoverSubTab === "master"
-                          ? "bg-blue-600 text-white"
-                          : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
-                      }`}
-                    >
-                      2. Master Roster &amp; Lock Start Date
-                    </button>
-                  </div>
-
-                  {/* Compact Color Legend */}
+                {/* Shift Color Legend + Carry Over + Save */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-slate-700/70">
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="px-2 py-0.5 rounded bg-amber-200 text-slate-950 font-bold border border-amber-400">0600 Start</span>
                     <span className="px-2 py-0.5 rounded bg-emerald-300 text-slate-950 font-bold border border-emerald-500">1000–2200</span>
@@ -4104,65 +4142,87 @@
                     <span className="px-2 py-0.5 rounded bg-teal-200 text-slate-950 font-bold border border-teal-400">Course</span>
                     <span className="px-2 py-0.5 rounded bg-white text-slate-950 font-bold border border-slate-300">RDO</span>
                   </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={handleCarryUnresolvedToNextDay}
+                      className="px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 text-amber-200 border border-amber-500/50 font-semibold transition"
+                    >
+                      ↪ Carry Open to Next 06:00
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveDailyHandoverRecord}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow transition"
+                    >
+                      💾 Save Handover
+                    </button>
+                  </div>
                 </div>
 
-                {/* Live Search Results Panel (Current + All Previous 06:00-06:00 Handovers) */}
+                {carryOverFeedback && (
+                  <div className="bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs px-3.5 py-2 rounded-lg flex items-center justify-between">
+                    <span>{carryOverFeedback}</span>
+                    <button type="button" onClick={() => setCarryOverFeedback("")} className="text-amber-300 hover:text-white">✕</button>
+                  </div>
+                )}
+
+                {/* Cross-Handover Search Results */}
                 {handoverSearchQuery.trim() !== "" && (
-                  <div className="bg-slate-950 border border-blue-500/50 rounded-xl p-3.5 space-y-2.5">
+                  <div className="bg-slate-950 border border-blue-500/50 rounded-xl p-3.5 space-y-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-blue-300">
-                        Search Results for &ldquo;{handoverSearchQuery.trim()}&rdquo; across all 06:00–06:00 Handovers ({handoverSearchResults.length} match{handoverSearchResults.length === 1 ? "" : "es"})
+                        Search Results for &ldquo;{handoverSearchQuery.trim()}&rdquo; ({handoverSearchResults.length})
                       </span>
                       <button
                         type="button"
                         onClick={() => setHandoverSearchQuery("")}
                         className="text-slate-400 hover:text-white underline"
                       >
-                        Close Search
+                        Close
                       </button>
                     </div>
 
                     {handoverSearchResults.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No matching container numbers or keywords found in current or previous handovers.</p>
+                      <p className="text-xs text-slate-400 italic">No matches in current or previous handovers.</p>
                     ) : (
-                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                      <div className="space-y-1.5 max-h-60 overflow-y-auto">
                         {handoverSearchResults.map((hit, idx) => {
-                          const statusMeta = TASK_STATUS_OPTIONS.find((s) => s.value === hit.task.status) || TASK_STATUS_OPTIONS[0];
+                          const statusMeta = TASK_STATUS_OPTIONS.find((s) => s.value === hit.status) || TASK_STATUS_OPTIONS[0];
                           return (
                             <div
-                              key={`${hit.dateIso}-${hit.task.id}-${idx}`}
+                              key={`${hit.dateIso}-${idx}`}
                               className="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                             >
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
+                              <div className="space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="font-mono font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 rounded">
                                     {hit.windowLabel}
                                   </span>
                                   <span className="font-bold text-slate-200 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
-                                    {hit.categoryLabel}
+                                    {hit.sourceLabel}
                                   </span>
-                                  {hit.task.containerRef && (
+                                  {hit.refCode && (
                                     <span className="font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 rounded">
-                                      {hit.task.containerRef}
+                                      {hit.refCode}
                                     </span>
                                   )}
                                   <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${statusMeta.badgeClass}`}>
-                                    {hit.task.status}
+                                    {hit.status}
                                   </span>
                                 </div>
-                                <div className="text-slate-200">{hit.task.text}</div>
+                                <div className="text-slate-200">{hit.summary}</div>
                               </div>
-
                               <button
                                 type="button"
                                 onClick={() => {
                                   setHandoverDate(hit.dateIso);
-                                  setHandoverSubTab("daily");
                                   setHandoverSearchQuery("");
                                 }}
-                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold shrink-0"
+                                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold shrink-0"
                               >
-                                Open Handover →
+                                View Day →
                               </button>
                             </div>
                           );
@@ -4173,718 +4233,564 @@
                 )}
               </div>
 
-              {handoverSubTab === "daily" ? (
-                <div className="space-y-5">
-                  {/* ================================================================= */}
-                  {/* SECTION 1 (FIRST ON HANDOVER): WHO IS WORKING                     */}
-                  {/* ================================================================= */}
-                  <section className="bg-slate-800/80 rounded-xl border border-slate-700 p-4 space-y-4 shadow-xl">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
-                      <div>
-                        <h3 className="text-base font-bold text-white flex items-center gap-2">
-                          <span>👷 Who Is Working</span>
-                          <span className="text-xs font-normal text-slate-400">
-                            ({workingTlCount}/{currentHandoverDay.tl.length} TL/Trains on shift &bull; {workingGateCount}/{currentHandoverDay.gate.length} Gate/Reefers on shift)
-                          </span>
-                        </h3>
-                      </div>
+              {/* =================================================================== */}
+              {/* SECTION 1 (FIRST ON HANDOVER): WHO IS WORKING                       */}
+              {/* =================================================================== */}
+              <section className="bg-slate-800/80 rounded-xl border border-slate-700 p-4 space-y-3.5 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
+                  <h3 className="text-base font-bold text-white flex items-center gap-2 flex-wrap">
+                    <span>👷 Who Is Working</span>
+                    <span className="text-xs font-normal text-slate-400">
+                      ({workingTlCount}/{currentStaffRows.filter(r => r.track === "TL").length} TL/Trains &bull; {workingGateCount}/{currentStaffRows.filter(r => r.track === "Gate").length} Gate/Reefers)
+                    </span>
+                  </h3>
 
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowWorkingOnly(!showWorkingOnly)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-                            showWorkingOnly
-                              ? "bg-emerald-600 text-white border-emerald-400"
-                              : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-700"
-                          }`}
-                        >
-                          {showWorkingOnly ? "Showing Working Staff Only" : "Hide RDO / Off"}
-                        </button>
-                      </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowWorkingOnly(!showWorkingOnly)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                      showWorkingOnly
+                        ? "bg-emerald-600 text-white border-emerald-400"
+                        : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-700"
+                    }`}
+                  >
+                    {showWorkingOnly ? "Showing Working Only" : "Hide RDO / Off"}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* TLs / Trains Pool */}
+                  <div className="bg-slate-900/90 border border-slate-700 rounded-xl overflow-hidden">
+                    <div className="bg-slate-950 px-3.5 py-2 border-b border-slate-800 flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                        TLs &amp; Trains ({tlStaffRows.length})
+                      </span>
+                      <span className="text-[11px] text-slate-400">Area • Shift • Note</span>
                     </div>
-
-                    {/* Side-by-Side Clear Cards: TLs / Trains Pool & Gate / Reefers Pool */}
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      {/* TLs / Trains Card */}
-                      <div className="bg-slate-900/90 border border-slate-700 rounded-xl overflow-hidden">
-                        <div className="bg-slate-950 px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                            TLs &amp; Trains ({visibleTlStaff.length})
-                          </span>
-                          <span className="text-[11px] text-slate-400">Area • Shift • Note</span>
-                        </div>
-                        <div className="divide-y divide-slate-800/80">
-                          {visibleTlStaff.map((person) => {
-                            const st = getShiftVisualStyle(person.shift);
-                            return (
-                              <div
-                                key={person.personKey}
-                                className={`px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs ${
-                                  person.isOff ? "opacity-60" : ""
-                                }`}
-                              >
-                                <div className="w-36 shrink-0 font-bold text-white truncate" title={person.name}>
-                                  {person.name}
-                                </div>
-
-                                <select
-                                  value={person.area}
-                                  onChange={(e) => handleEditHandoverDailyField(person, "area", e.target.value)}
-                                  className="w-28 shrink-0 bg-slate-800 border border-slate-700 text-slate-200 rounded-md px-2 py-1 text-xs"
-                                >
-                                  {!TL_AREA_OPTIONS.includes(person.area) && (
-                                    <option value={person.area}>{person.area}</option>
-                                  )}
-                                  {TL_AREA_OPTIONS.map((opt) => (
-                                    <option key={opt} value={opt}>{opt}</option>
-                                  ))}
-                                </select>
-
-                                <input
-                                  type="text"
-                                  list="shift-preset-list"
-                                  value={person.shift}
-                                  onChange={(e) => handleEditHandoverDailyField(person, "shift", e.target.value)}
-                                  onBlur={(e) => handleEditHandoverDailyField(person, "shift", normalizeShiftToken(e.target.value))}
-                                  className={`w-40 shrink-0 rounded-md px-2 py-1 text-xs font-mono focus:outline-none ${st.pillClass}`}
-                                />
-
-                                <input
-                                  type="text"
-                                  value={person.notes}
-                                  onChange={(e) => handleEditHandoverDailyField(person, "notes", e.target.value)}
-                                  placeholder="Note..."
-                                  className="flex-1 min-w-[80px] bg-slate-800/80 border border-slate-700/80 text-slate-200 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Gate / Reefers Card */}
-                      <div className="bg-slate-900/90 border border-slate-700 rounded-xl overflow-hidden">
-                        <div className="bg-slate-950 px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
-                          <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
-                            Gate &amp; Reefers ({visibleGateStaff.length})
-                          </span>
-                          <span className="text-[11px] text-slate-400">Area • Shift • Note</span>
-                        </div>
-                        <div className="divide-y divide-slate-800/80">
-                          {visibleGateStaff.map((person) => {
-                            const st = getShiftVisualStyle(person.shift);
-                            return (
-                              <div
-                                key={person.personKey}
-                                className={`px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs ${
-                                  person.isOff ? "opacity-60" : ""
-                                }`}
-                              >
-                                <div className="w-36 shrink-0 font-bold text-white truncate" title={person.name}>
-                                  {person.name}
-                                </div>
-
-                                <select
-                                  value={person.area}
-                                  onChange={(e) => handleEditHandoverDailyField(person, "area", e.target.value)}
-                                  className="w-28 shrink-0 bg-slate-800 border border-slate-700 text-slate-200 rounded-md px-2 py-1 text-xs"
-                                >
-                                  {!GATE_AREA_OPTIONS.includes(person.area) && (
-                                    <option value={person.area}>{person.area}</option>
-                                  )}
-                                  {GATE_AREA_OPTIONS.map((opt) => (
-                                    <option key={opt} value={opt}>{opt}</option>
-                                  ))}
-                                </select>
-
-                                <input
-                                  type="text"
-                                  list="shift-preset-list"
-                                  value={person.shift}
-                                  onChange={(e) => handleEditHandoverDailyField(person, "shift", e.target.value)}
-                                  onBlur={(e) => handleEditHandoverDailyField(person, "shift", normalizeShiftToken(e.target.value))}
-                                  className={`w-40 shrink-0 rounded-md px-2 py-1 text-xs font-mono focus:outline-none ${st.pillClass}`}
-                                />
-
-                                <input
-                                  type="text"
-                                  value={person.notes}
-                                  onChange={(e) => handleEditHandoverDailyField(person, "notes", e.target.value)}
-                                  placeholder="Note..."
-                                  className="flex-1 min-w-[80px] bg-slate-800/80 border border-slate-700/80 text-slate-200 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </section>
-
-                  {/* ================================================================= */}
-                  {/* SECTION 2: 11 HANDOVER CATEGORY BOXES WITH TASK STATUS & CARRY    */}
-                  {/* ================================================================= */}
-                  <section className="space-y-3">
-                    <div className="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-base font-bold text-white">Handover Notes &amp; Tasks</h3>
-                        <span className="text-xs bg-slate-900 border border-slate-700 text-slate-300 px-2.5 py-0.5 rounded-full">
-                          {totalCurrentTasksCount} Total &bull; {unresolvedCurrentTasksCount} Open
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        {/* Quick View Filter to reduce clutter */}
-                        <div className="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700">
-                          <button
-                            type="button"
-                            onClick={() => setCategoryBoxFilter("all")}
-                            className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                              categoryBoxFilter === "all" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
-                            }`}
-                          >
-                            All Boxes (11)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCategoryBoxFilter("active")}
-                            className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                              categoryBoxFilter === "active" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
-                            }`}
-                          >
-                            With Tasks Only
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCategoryBoxFilter("open")}
-                            className={`px-2.5 py-1 rounded-md font-semibold transition ${
-                              categoryBoxFilter === "open" ? "bg-amber-600 text-white" : "text-slate-400 hover:text-white"
-                            }`}
-                          >
-                            Open Follow-Ups
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={handleCarryUnresolvedToNextDay}
-                          className="px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 text-amber-200 border border-amber-500/50 font-semibold transition"
-                          title="Copy all 'Follow Up' and 'Awaiting More Info' tasks to tomorrow's 06:00-06:00 handover"
-                        >
-                          ↪ Carry Open to Next 06:00
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleSaveDailyHandoverRecord}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow transition"
-                        >
-                          💾 Save Handover
-                        </button>
-                      </div>
-                    </div>
-
-                    {carryOverFeedback && (
-                      <div className="bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs px-3.5 py-2 rounded-lg flex items-center justify-between">
-                        <span>{carryOverFeedback}</span>
-                        <button type="button" onClick={() => setCarryOverFeedback("")} className="text-amber-300 hover:text-white">✕</button>
-                      </div>
-                    )}
-
-                    {/* Clean 2-Column Grid of Category Boxes */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {HANDOVER_CATEGORIES.map((cat) => {
-                        const tasks = getTasksForCategory(cat.id);
-                        const openCount = tasks.filter((t) => t.status !== "Completed").length;
-
-                        if (categoryBoxFilter === "active" && tasks.length === 0) return null;
-                        if (categoryBoxFilter === "open" && openCount === 0) return null;
-
-                        const draft = taskDrafts[cat.id] || { containerRef: "", text: "", status: "Follow Up" };
-                        const isPriority = Boolean(cat.priority);
-
+                    <div className="divide-y divide-slate-800/80">
+                      {tlStaffRows.map((person) => {
+                        const st = getShiftVisualStyle(person.shift);
                         return (
                           <div
-                            key={cat.id}
-                            className={`bg-slate-800/90 rounded-xl border p-3.5 flex flex-col justify-between gap-3 shadow-lg ${
-                              isPriority
-                                ? "border-rose-500/60 bg-rose-950/15 md:col-span-2"
-                                : openCount > 0
-                                ? "border-slate-600"
-                                : "border-slate-700/80"
+                            key={person.id}
+                            className={`px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs ${
+                              person.isOff ? "opacity-60" : ""
                             }`}
                           >
-                            <div className="space-y-2.5">
-                              {/* Box Header */}
-                              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
-                                <div className="flex items-center gap-2">
-                                  <span className={`text-sm font-bold ${isPriority ? "text-rose-300" : "text-white"}`}>
-                                    {isPriority ? "🚨 " : ""}{cat.label}
-                                  </span>
-                                  {tasks.length > 0 && (
-                                    <span className="text-[11px] font-mono bg-slate-900 border border-slate-700 text-slate-300 px-2 py-0.5 rounded-full">
-                                      {openCount} open / {tasks.length}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Existing Tasks List */}
-                              {tasks.length === 0 ? (
-                                <p className="text-xs text-slate-500 italic py-1">No items logged for this shift.</p>
-                              ) : (
-                                <div className="space-y-2">
-                                  {tasks.map((task) => {
-                                    const statusMeta =
-                                      TASK_STATUS_OPTIONS.find((s) => s.value === task.status) || TASK_STATUS_OPTIONS[0];
-                                    return (
-                                      <div
-                                        key={task.id}
-                                        className={`bg-slate-900/95 border border-slate-700/90 rounded-lg p-2.5 flex flex-wrap sm:flex-nowrap items-start justify-between gap-2 text-xs ${statusMeta.cardBorder}`}
-                                      >
-                                        <div className="space-y-1 flex-1 min-w-0">
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            {task.containerRef && (
-                                              <span className="font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 rounded text-[11px]">
-                                                {task.containerRef}
-                                              </span>
-                                            )}
-                                            {task.carriedFrom && (
-                                              <span className="text-[10px] text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 rounded">
-                                                Carried from {task.carriedFrom}
-                                              </span>
-                                            )}
-                                            <span className="text-slate-100 font-medium break-words">
-                                              {task.text}
-                                            </span>
-                                          </div>
-                                        </div>
-
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          <select
-                                            value={task.status}
-                                            onChange={(e) => handleUpdateTaskStatus(cat.id, task.id, e.target.value)}
-                                            className={`rounded-md px-2 py-1 text-[11px] font-bold border focus:outline-none cursor-pointer ${statusMeta.badgeClass}`}
-                                          >
-                                            {TASK_STATUS_OPTIONS.map((opt) => (
-                                              <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
-                                                {opt.value}
-                                              </option>
-                                            ))}
-                                          </select>
-
-                                          <button
-                                            type="button"
-                                            onClick={() => handleDeleteCategoryTask(cat.id, task.id)}
-                                            className="text-slate-500 hover:text-red-400 px-1.5 py-1"
-                                            title="Remove task"
-                                          >
-                                            ✕
-                                          </button>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
+                            <div className="w-36 shrink-0 font-bold text-white truncate" title={person.name}>
+                              {person.name}
                             </div>
-
-                            {/* Quick One-Line Add Task Form */}
-                            <form
-                              onSubmit={(e) => handleAddCategoryTask(e, cat.id)}
-                              className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 pt-2 border-t border-slate-700/60 text-xs"
+                            <select
+                              value={person.area}
+                              onChange={(e) => handleEditDailyStaffField(person, "area", e.target.value)}
+                              className="w-28 shrink-0 bg-slate-800 border border-slate-700 text-slate-200 rounded-md px-2 py-1 text-xs"
                             >
-                              <input
-                                type="text"
-                                value={draft.containerRef}
-                                onChange={(e) => handleDraftChange(cat.id, "containerRef", e.target.value.toUpperCase())}
-                                placeholder="Cont / Ref #"
-                                className="w-28 shrink-0 bg-slate-900 border border-slate-700 text-amber-200 font-mono rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder-slate-500"
-                              />
-                              <input
-                                type="text"
-                                value={draft.text}
-                                onChange={(e) => handleDraftChange(cat.id, "text", e.target.value)}
-                                placeholder={`Add ${cat.label} task or note...`}
-                                className="flex-1 min-w-[120px] bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder-slate-500"
-                              />
-                              <select
-                                value={draft.status}
-                                onChange={(e) => handleDraftChange(cat.id, "status", e.target.value)}
-                                className="bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-semibold"
-                              >
-                                {TASK_STATUS_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>{opt.value}</option>
-                                ))}
-                              </select>
-                              <button
-                                type="submit"
-                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold shrink-0 transition"
-                              >
-                                + Add
-                              </button>
-                            </form>
+                              {!TL_AREA_OPTIONS.includes(person.area) && (
+                                <option value={person.area}>{person.area}</option>
+                              )}
+                              {TL_AREA_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                            <input
+                              type="text"
+                              list="shift-preset-list"
+                              value={person.shift}
+                              onChange={(e) => handleEditDailyStaffField(person, "shift", e.target.value)}
+                              onBlur={(e) => handleEditDailyStaffField(person, "shift", normalizeShiftToken(e.target.value))}
+                              className={`w-40 shrink-0 rounded-md px-2 py-1 text-xs font-mono focus:outline-none ${st.pillClass}`}
+                            />
+                            <input
+                              type="text"
+                              value={person.notes}
+                              onChange={(e) => handleEditDailyStaffField(person, "notes", e.target.value)}
+                              placeholder="Note..."
+                              className="flex-1 min-w-[75px] bg-slate-800/80 border border-slate-700/80 text-slate-200 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
                           </div>
                         );
                       })}
                     </div>
-                  </section>
+                  </div>
 
-                  {/* ================================================================= */}
-                  {/* SECTION 3: MULTI-DAY OFF & SAVED 06:00-06:00 HANDOVER HISTORY     */}
-                  {/* ================================================================= */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* Multi-Day Off / Leave Scheduler */}
-                    <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 space-y-3">
-                      <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                          Multi-Day Off / Leave
-                        </h3>
-                        <p className="text-xs text-slate-400">
-                          Mark staff on Leave, Sick, or Training across multiple days.
-                        </p>
-                      </div>
-
-                      <form onSubmit={handleAddMultiDayOff} className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                        <select
-                          value={newLeaveEntry.personKey}
-                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, personKey: e.target.value })}
-                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 col-span-2 sm:col-span-1"
-                        >
-                          {handoverMaster.map((p) => (
-                            <option key={p.id} value={normRosterKey(p.name)}>
-                              {p.name} ({p.track})
-                            </option>
-                          ))}
-                        </select>
-
-                        <input
-                          type="date"
-                          value={newLeaveEntry.startDate}
-                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, startDate: e.target.value })}
-                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
-                        />
-
-                        <input
-                          type="date"
-                          value={newLeaveEntry.endDate}
-                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, endDate: e.target.value })}
-                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
-                        />
-
-                        <select
-                          value={newLeaveEntry.status}
-                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, status: e.target.value })}
-                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
-                        >
-                          <option value="Leave">Leave</option>
-                          <option value="Sick">Sick</option>
-                          <option value="RDO">RDO</option>
-                          <option value="Course">Course</option>
-                        </select>
-
-                        <input
-                          type="text"
-                          value={newLeaveEntry.notes}
-                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, notes: e.target.value })}
-                          placeholder="Reason / note..."
-                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
-                        />
-
-                        <button
-                          type="submit"
-                          className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-3 py-1.5 transition"
-                        >
-                          + Add Off Range
-                        </button>
-                      </form>
-
-                      {multiDayOffList.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {multiDayOffList.map((lv) => (
-                            <span
-                              key={lv.id}
-                              className="inline-flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs px-2.5 py-1 rounded-lg"
-                            >
-                              <strong>{lv.personName}</strong>: {lv.status} ({lv.startDate} → {lv.endDate})
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteMultiDayOff(lv.id)}
-                                className="text-amber-300 hover:text-white font-bold"
-                              >
-                                ✕
-                              </button>
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                  {/* Gate / Reefers Pool */}
+                  <div className="bg-slate-900/90 border border-slate-700 rounded-xl overflow-hidden">
+                    <div className="bg-slate-950 px-3.5 py-2 border-b border-slate-800 flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                        Gate &amp; Reefers ({gateStaffRows.length})
+                      </span>
+                      <span className="text-[11px] text-slate-400">Area • Shift • Note</span>
                     </div>
-
-                    {/* Browse Previous 06:00-06:00 Handovers */}
-                    <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                            Previous 06:00–06:00 Handovers ({archiveDatesList.length})
-                          </h3>
-                          <p className="text-xs text-slate-400">
-                            Jump directly to any past 06:00–06:00 shift handover.
-                          </p>
-                        </div>
-
-                        {archiveDatesList.length > 0 && (
-                          <select
-                            value={selectedArchiveDate}
-                            onChange={(e) => {
-                              const dVal = e.target.value;
-                              setSelectedArchiveDate(dVal);
-                              if (dVal) setHandoverDate(dVal);
-                            }}
-                            className="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5"
-                          >
-                            <option value="">-- Jump to Date --</option>
-                            {archiveDatesList.map((dKey) => (
-                              <option key={dKey} value={dKey}>
-                                06:00 ({dKey}) → 06:00 ({addDaysISO(dKey, 1)})
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                        {archiveDatesList.slice(0, 12).map((dKey) => (
-                          <button
-                            key={dKey}
-                            type="button"
-                            onClick={() => setHandoverDate(dKey)}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-mono border transition ${
-                              handoverDate === dKey
-                                ? "bg-indigo-600 text-white border-indigo-400 font-bold"
-                                : "bg-slate-900 hover:bg-slate-700 text-slate-300 border-slate-700"
+                    <div className="divide-y divide-slate-800/80">
+                      {gateStaffRows.map((person) => {
+                        const st = getShiftVisualStyle(person.shift);
+                        return (
+                          <div
+                            key={person.id}
+                            className={`px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs ${
+                              person.isOff ? "opacity-60" : ""
                             }`}
                           >
-                            {dKey}
-                          </button>
-                        ))}
-                      </div>
+                            <div className="w-36 shrink-0 font-bold text-white truncate" title={person.name}>
+                              {person.name}
+                            </div>
+                            <select
+                              value={person.area}
+                              onChange={(e) => handleEditDailyStaffField(person, "area", e.target.value)}
+                              className="w-28 shrink-0 bg-slate-800 border border-slate-700 text-slate-200 rounded-md px-2 py-1 text-xs"
+                            >
+                              {!GATE_AREA_OPTIONS.includes(person.area) && (
+                                <option value={person.area}>{person.area}</option>
+                              )}
+                              {GATE_AREA_OPTIONS.map((opt) => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                            <input
+                              type="text"
+                              list="shift-preset-list"
+                              value={person.shift}
+                              onChange={(e) => handleEditDailyStaffField(person, "shift", e.target.value)}
+                              onBlur={(e) => handleEditDailyStaffField(person, "shift", normalizeShiftToken(e.target.value))}
+                              className={`w-40 shrink-0 rounded-md px-2 py-1 text-xs font-mono focus:outline-none ${st.pillClass}`}
+                            />
+                            <input
+                              type="text"
+                              value={person.notes}
+                              onChange={(e) => handleEditDailyStaffField(person, "notes", e.target.value)}
+                              placeholder="Note..."
+                              className="flex-1 min-w-[75px] bg-slate-800/80 border border-slate-700/80 text-slate-200 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
-              ) : (
-                /* =================================================================== */
-                /* MASTER ROSTER SUB-TAB: LOCK START DATE + 14-DAY EDITABLE PATTERNS   */
-                /* =================================================================== */
-                <div className="bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-4 text-xs shadow-xl">
-                  <form onSubmit={handleLockCurrentDateRange} className="bg-slate-900 border border-emerald-500/30 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                          Lock In Load-Out Start Date (Day 1 of 14-Day Pattern)
-                        </h3>
-                        <p className="text-xs text-slate-400">
-                          Set the start date of your 2-week rotation block. Day 1 through Day 14 below map directly from that date and rotate forward automatically.
-                        </p>
-                      </div>
-                      {lockedRange.lockedAt && (
-                        <span className="text-[11px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-md">
-                          Locked: {lockedRange.lockedAt}
-                        </span>
-                      )}
-                    </div>
+              </section>
 
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="flex items-center gap-2 text-slate-300">
-                        <span>Block Start Date (Day 1):</span>
-                        <input
-                          type="date"
-                          value={lockedRange.startDate}
-                          onChange={(e) => {
-                            const nextStart = e.target.value;
-                            setLockedRange({
-                              ...lockedRange,
-                              startDate: nextStart,
-                              endDate: nextStart ? addDaysISO(nextStart, 13) : lockedRange.endDate
-                            });
-                          }}
-                          className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
-                        />
-                      </label>
-                      <span className="text-slate-400 font-mono">
-                        → Block End (Day 14): <strong className="text-white">{lockedRange.startDate ? addDaysISO(lockedRange.startDate, 13) : "--"}</strong>
-                      </span>
+              {/* =================================================================== */}
+              {/* SECTION 2: LATE RECEIVALS BOX (TOP OF NOTES SECTION)                */}
+              {/* =================================================================== */}
+              <section className="bg-slate-800/90 rounded-xl border border-amber-500/50 p-4 space-y-4 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h3 className="text-base font-bold text-amber-300 flex items-center gap-2">
+                      <span>🚢 Late Receivals</span>
+                    </h3>
+                    <span className="text-xs font-mono bg-slate-900 border border-slate-700 text-slate-300 px-2.5 py-0.5 rounded-full">
+                      {currentLateReceivals.length} Container{currentLateReceivals.length === 1 ? "" : "s"} &bull; {openLateCount} Open
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowVesselManager(!showVesselManager)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition"
+                  >
+                    {showVesselManager ? "✕ Close Vessel / Voyage List" : `⚙️ Add / Remove Vessels & Voyages (${vesselsSchedule.length})`}
+                  </button>
+                </div>
+
+                {/* Add / Remove Vessels & Voyages Drawer */}
+                {showVesselManager && (
+                  <div className="bg-slate-950 border border-cyan-500/40 rounded-xl p-3.5 space-y-3 text-xs">
+                    <div className="font-bold text-cyan-300 uppercase tracking-wider">
+                      TCT Vessels &amp; Voyages (Add / Remove as schedules change)
+                    </div>
+                    <form onSubmit={handleAddNewVesselToSchedule} className="grid grid-cols-1 sm:grid-cols-6 gap-2">
+                      <input
+                        type="text"
+                        value={newVesselForm.vessel}
+                        onChange={(e) => setNewVesselForm({ ...newVesselForm, vessel: e.target.value.toUpperCase() })}
+                        placeholder="Vessel Name"
+                        className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={newVesselForm.voyage}
+                        onChange={(e) => setNewVesselForm({ ...newVesselForm, voyage: e.target.value.toUpperCase() })}
+                        placeholder="Voyage"
+                        className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={newVesselForm.arriveDate}
+                        onChange={(e) => setNewVesselForm({ ...newVesselForm, arriveDate: e.target.value })}
+                        placeholder="Vessel Arrive Date"
+                        className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={newVesselForm.tctCutoff}
+                        onChange={(e) => setNewVesselForm({ ...newVesselForm, tctCutoff: e.target.value })}
+                        placeholder="TCT Cutoff"
+                        className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                      />
+                      <input
+                        type="text"
+                        value={newVesselForm.sailDate}
+                        onChange={(e) => setNewVesselForm({ ...newVesselForm, sailDate: e.target.value })}
+                        placeholder="Vessel Sail Date"
+                        className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                      />
                       <button
                         type="submit"
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-1.5 rounded-lg transition"
+                        className="bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-lg px-3 py-1.5 transition"
                       >
-                        🔒 Lock Load-Out Date
+                        + Add Vessel
                       </button>
-                      <button
-                        type="button"
-                        onClick={handleResetDefaultStaffPools}
-                        className="ml-auto bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-semibold px-3 py-1.5 rounded-lg transition"
-                      >
-                        Reset Default TL &amp; Gate Staff Lists
-                      </button>
+                    </form>
+
+                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-lg bg-slate-900/70">
+                      {vesselsSchedule.map((v) => (
+                        <div key={v.id} className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2 font-mono">
+                            <span className="font-bold text-white">{v.vessel}</span>
+                            {v.voyage && <span className="text-cyan-300">Voy: {v.voyage}</span>}
+                            <span className="text-slate-400">Arr: {v.arriveDate || "--"}</span>
+                            <span className="text-amber-300">Cutoff: {v.tctCutoff || "--"}</span>
+                            <span className="text-emerald-300">Sail: {v.sailDate || "--"}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteVesselFromSchedule(v.id)}
+                            className="text-red-400 hover:text-red-300 px-1.5"
+                            title="Remove vessel"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Batch / Multi-Container Late Receival Entry Form */}
+                <form onSubmit={handleAddLateReceivalBatch} className="bg-slate-900/95 border border-slate-700 rounded-xl p-3.5 space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">Vessel</label>
+                      <input
+                        type="text"
+                        list="vessel-options-list"
+                        value={lateBatchForm.vessel}
+                        onChange={(e) => handleSelectVesselForLateBatch(e.target.value)}
+                        placeholder="Select or type vessel"
+                        className="w-full bg-slate-800 border border-slate-700 text-white font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
                     </div>
 
-                    {lockRangeFeedback && (
-                      <div className="text-xs text-emerald-300 font-medium">{lockRangeFeedback}</div>
-                    )}
-                  </form>
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">Voyage</label>
+                      <input
+                        type="text"
+                        value={lateBatchForm.voyage}
+                        onChange={(e) => {
+                          const voy = e.target.value.toUpperCase();
+                          const found = findVesselScheduleDates(lateBatchForm.vessel, voy);
+                          setLateBatchForm((prev) => ({
+                            ...prev,
+                            voyage: voy,
+                            arriveDate: found?.arriveDate || prev.arriveDate,
+                            tctCutoff: found?.tctCutoff || prev.tctCutoff,
+                            sailDate: found?.sailDate || prev.sailDate
+                          }));
+                        }}
+                        placeholder="e.g. 647N"
+                        className="w-full bg-slate-800 border border-slate-700 text-cyan-200 font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
 
-                  {/* Add Staff Member Form */}
-                  <form onSubmit={handleAddMasterPerson} className="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-slate-900 p-3 rounded-xl border border-slate-700">
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">Booking #</label>
+                      <input
+                        type="text"
+                        value={lateBatchForm.bookingNo}
+                        onChange={(e) => setLateBatchForm({ ...lateBatchForm, bookingNo: e.target.value.toUpperCase() })}
+                        placeholder="Booking reference"
+                        className="w-full bg-slate-800 border border-slate-700 text-white font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">4-Digit POT Account Code</label>
+                      <input
+                        type="text"
+                        maxLength={4}
+                        value={lateBatchForm.potCode}
+                        onChange={(e) => setLateBatchForm({ ...lateBatchForm, potCode: e.target.value.toUpperCase() })}
+                        placeholder="e.g. 1234"
+                        className="w-full bg-slate-800 border border-slate-700 text-amber-300 font-mono font-bold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-slate-400 mb-1">Container Arrival Date / Time</label>
+                      <input
+                        type="text"
+                        value={lateBatchForm.containerArrival}
+                        onChange={(e) => setLateBatchForm({ ...lateBatchForm, containerArrival: e.target.value })}
+                        placeholder="e.g. 02-Dec-26 11:30"
+                        className="w-full bg-slate-800 border border-slate-700 text-white font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Manual Vessel Schedule Dates (Auto-Attach to Vessel / Next Box) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-slate-950/70 border border-slate-800 rounded-lg p-2.5">
+                    <div>
+                      <label className="block text-[11px] text-emerald-300 font-semibold mb-1">
+                        Vessel Arrive Date (Auto-Attaches)
+                      </label>
+                      <input
+                        type="text"
+                        value={lateBatchForm.arriveDate}
+                        onChange={(e) => handleLateVesselDateFieldChange("arriveDate", e.target.value)}
+                        placeholder="e.g. 02-Dec-26 07:10"
+                        className="w-full bg-slate-900 border border-slate-700 text-emerald-200 font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-amber-300 font-semibold mb-1">
+                        TCT Cutoff (Auto-Attaches)
+                      </label>
+                      <input
+                        type="text"
+                        value={lateBatchForm.tctCutoff}
+                        onChange={(e) => handleLateVesselDateFieldChange("tctCutoff", e.target.value)}
+                        placeholder="e.g. 01-Dec-26 12:00"
+                        className="w-full bg-slate-900 border border-slate-700 text-amber-200 font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] text-sky-300 font-semibold mb-1">
+                        Vessel Sail Date (Auto-Attaches)
+                      </label>
+                      <input
+                        type="text"
+                        value={lateBatchForm.sailDate}
+                        onChange={(e) => handleLateVesselDateFieldChange("sailDate", e.target.value)}
+                        placeholder="e.g. 02-Dec-26 22:00"
+                        className="w-full bg-slate-900 border border-slate-700 text-sky-200 font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-sky-400"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Hazardous / Reefer / Off-Power + Multi-Container Input */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end">
+                    <div className="lg:col-span-5">
+                      <label className="block text-[11px] text-slate-400 mb-1">
+                        Containers List (one per line, space, or comma separated for batch entry)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={lateBatchForm.containersText}
+                        onChange={(e) => setLateBatchForm({ ...lateBatchForm, containersText: e.target.value })}
+                        placeholder="MSKU1234567&#10;CMAU9876543&#10;HLXU5551112"
+                        className="w-full bg-slate-800 border border-slate-700 text-white font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      />
+                    </div>
+
+                    <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Hazardous</label>
+                        <select
+                          value={lateBatchForm.hazardous}
+                          onChange={(e) => setLateBatchForm({ ...lateBatchForm, hazardous: e.target.value })}
+                          className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2 py-1.5"
+                        >
+                          <option value="No">Haz: No</option>
+                          <option value="Yes">Haz: Yes</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Reefer</label>
+                        <select
+                          value={lateBatchForm.reefer}
+                          onChange={(e) =>
+                            setLateBatchForm({
+                              ...lateBatchForm,
+                              reefer: e.target.value,
+                              offPower: e.target.value === "No" ? "No" : lateBatchForm.offPower
+                            })
+                          }
+                          className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2 py-1.5"
+                        >
+                          <option value="No">Reefer: No</option>
+                          <option value="Yes">Reefer: Yes</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Off Power</label>
+                        <select
+                          value={lateBatchForm.offPower}
+                          disabled={lateBatchForm.reefer !== "Yes"}
+                          onChange={(e) => setLateBatchForm({ ...lateBatchForm, offPower: e.target.value })}
+                          className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2 py-1.5 disabled:opacity-40"
+                        >
+                          <option value="No">Off Power: No</option>
+                          <option value="Yes">Off Power: Yes</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">Status</label>
+                        <select
+                          value={lateBatchForm.status}
+                          onChange={(e) => setLateBatchForm({ ...lateBatchForm, status: e.target.value })}
+                          className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2 py-1.5"
+                        >
+                          {TASK_STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.value}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <input
+                        type="text"
+                        value={lateBatchForm.notes}
+                        onChange={(e) => setLateBatchForm({ ...lateBatchForm, notes: e.target.value })}
+                        placeholder="Optional note / reason..."
+                        className="col-span-2 sm:col-span-3 bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                      />
+
+                      <button
+                        type="submit"
+                        className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-lg px-3 py-1.5 transition shadow"
+                      >
+                        + Add Late Receival
+                      </button>
+                    </div>
+                  </div>
+                </form>
+
+                {/* Filter / Search Bar inside Late Receivals for High Container Counts */}
+                {currentLateReceivals.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {["all", "Follow Up", "Awaiting More Info", "Completed"].map((stVal) => (
+                        <button
+                          key={stVal}
+                          type="button"
+                          onClick={() => setLateStatusFilter(stVal)}
+                          className={`px-2.5 py-1 rounded-lg font-semibold border transition ${
+                            lateStatusFilter === stVal
+                              ? "bg-amber-500 text-slate-950 border-amber-300"
+                              : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800"
+                          }`}
+                        >
+                          {stVal === "all" ? `All (${currentLateReceivals.length})` : stVal}
+                        </button>
+                      ))}
+                    </div>
+
                     <input
                       type="text"
-                      value={newRosterPerson.name}
-                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, name: e.target.value })}
-                      placeholder="Staff Name"
-                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
+                      value={lateFilterQuery}
+                      onChange={(e) => setLateFilterQuery(e.target.value)}
+                      placeholder="Filter containers, booking #, vessel, POT #..."
+                      className="w-full sm:w-64 bg-slate-950 border border-slate-700 text-white rounded-lg px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-400"
                     />
-                    <select
-                      value={newRosterPerson.track}
-                      onChange={(e) =>
-                        setNewRosterPerson({
-                          ...newRosterPerson,
-                          track: e.target.value,
-                          area: e.target.value === "TL" ? "TL" : "Gate"
-                        })
-                      }
-                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
-                    >
-                      <option value="TL">TL / Trains Pool</option>
-                      <option value="Gate">Gate / Reefers Pool</option>
-                    </select>
-                    <select
-                      value={newRosterPerson.area}
-                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, area: e.target.value })}
-                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
-                    >
-                      {(newRosterPerson.track === "TL" ? TL_AREA_OPTIONS : GATE_AREA_OPTIONS).map((opt) => (
-                        <option key={opt} value={opt}>{opt}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={newRosterPerson.presetPattern}
-                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, presetPattern: e.target.value })}
-                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
-                    >
-                      <option value="TL_A">Pattern: 0600-1800 / 1800-0600</option>
-                      <option value="TL_B">Pattern: 1800-0600 / 0600-1800</option>
-                      <option value="GATE_A">Pattern: 0600-1400 / 1400-2200</option>
-                      <option value="GATE_B">Pattern: 1000-2200 / 1400-0200</option>
-                    </select>
-                    <button
-                      type="submit"
-                      className="bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg px-3 py-1.5 transition"
-                    >
-                      + Add Staff
-                    </button>
-                  </form>
+                  </div>
+                )}
 
-                  {/* Editable 14-Day Master Roster Table */}
-                  <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
-                    <table className="w-full text-left border-collapse min-w-max">
+                {/* Compact High-Density Late Receivals Table */}
+                {filteredLateReceivals.length === 0 ? (
+                  <p className="text-xs text-slate-500 italic py-2">No late receival containers logged for this 06:00–06:00 handover.</p>
+                ) : (
+                  <div className="bg-slate-950/90 border border-slate-700 rounded-xl overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs min-w-max">
                       <thead>
-                        <tr className="bg-slate-950 text-slate-400 uppercase border-b border-slate-700 text-[11px]">
-                          <th className="py-2.5 px-2.5 sticky left-0 bg-slate-950 z-10">Pool</th>
-                          <th className="py-2.5 px-2">Order</th>
-                          <th className="py-2.5 px-2.5">Staff Name</th>
-                          <th className="py-2.5 px-2">Default Area</th>
-                          {Array.from({ length: 14 }, (_, dIdx) => {
-                            const sampleDate = lockedRange.startDate ? addDaysISO(lockedRange.startDate, dIdx) : "";
-                            return (
-                              <th key={dIdx} className="py-2 px-1.5 text-center border-l border-slate-800">
-                                <div className="font-bold text-slate-200">Day {dIdx + 1}</div>
-                                {sampleDate && (
-                                  <div className="text-[10px] font-mono text-slate-400 font-normal">
-                                    {formatShortDayLabel(sampleDate)}
-                                  </div>
-                                )}
-                              </th>
-                            );
-                          })}
-                          <th className="py-2.5 px-3 text-right">Action</th>
+                        <tr className="bg-slate-950 text-slate-400 uppercase border-b border-slate-800 text-[11px]">
+                          <th className="py-2 px-2.5">Container #</th>
+                          <th className="py-2 px-2.5">Booking #</th>
+                          <th className="py-2 px-2.5">Vessel / Voy</th>
+                          <th className="py-2 px-2.5">Vsl Arrive</th>
+                          <th className="py-2 px-2.5">TCT Cutoff</th>
+                          <th className="py-2 px-2.5">Vsl Sail</th>
+                          <th className="py-2 px-2.5">Cntr ETA</th>
+                          <th className="py-2 px-2.5">POT</th>
+                          <th className="py-2 px-2.5">Haz / RFR / OffPwr</th>
+                          <th className="py-2 px-2.5">Status</th>
+                          <th className="py-2 px-2.5 text-right">Action</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800">
-                        {handoverMaster.map((person, idx) => {
-                          const days14 = ensure14DayPattern(
-                            person.days,
-                            person.track === "TL" ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_GATE_A
-                          );
-                          const areaOpts = person.track === "TL" ? TL_AREA_OPTIONS : GATE_AREA_OPTIONS;
-
+                      <tbody className="divide-y divide-slate-800/80">
+                        {filteredLateReceivals.map((item) => {
+                          const statusMeta =
+                            TASK_STATUS_OPTIONS.find((s) => s.value === item.status) || TASK_STATUS_OPTIONS[0];
                           return (
-                            <tr key={person.id} className="hover:bg-slate-800/40">
-                              <td className="py-2 px-2.5 sticky left-0 bg-slate-900 z-10 font-mono font-bold">
-                                <span className={`px-2 py-0.5 rounded text-[11px] ${
-                                  person.track === "TL"
-                                    ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"
-                                    : "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
-                                }`}>
-                                  {person.track === "TL" ? "TL / Trains" : "Gate / RFR"}
-                                </span>
+                            <tr key={item.id} className="hover:bg-slate-900/70">
+                              <td className="py-2 px-2.5 font-mono font-bold text-white">
+                                {item.containerNo}
+                                {item.carriedFrom && (
+                                  <span className="ml-1.5 text-[10px] font-sans text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 rounded">
+                                    ↩ {item.carriedFrom}
+                                  </span>
+                                )}
                               </td>
-                              <td className="py-2 px-2 space-x-1 whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => handleMoveMasterPerson(idx, -1)}
-                                  className="px-1.5 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
-                                >
-                                  ↑
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleMoveMasterPerson(idx, 1)}
-                                  className="px-1.5 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
-                                >
-                                  ↓
-                                </button>
+                              <td className="py-2 px-2.5 font-mono text-slate-200">{item.bookingNo || "--"}</td>
+                              <td className="py-2 px-2.5 font-mono text-cyan-200">
+                                {item.vessel || "--"} {item.voyage ? `(${item.voyage})` : ""}
+                              </td>
+                              <td className="py-2 px-2.5 font-mono text-emerald-300">{item.arriveDate || "--"}</td>
+                              <td className="py-2 px-2.5 font-mono text-amber-300">{item.tctCutoff || "--"}</td>
+                              <td className="py-2 px-2.5 font-mono text-sky-300">{item.sailDate || "--"}</td>
+                              <td className="py-2 px-2.5 font-mono text-slate-200">{item.containerArrival || "--"}</td>
+                              <td className="py-2 px-2.5 font-mono font-bold text-amber-200">{item.potCode || "--"}</td>
+                              <td className="py-2 px-2.5">
+                                <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
+                                  <span className={`px-1.5 py-0.5 rounded border ${
+                                    item.hazardous === "Yes"
+                                      ? "bg-rose-600/25 text-rose-200 border-rose-400/50"
+                                      : "bg-slate-800 text-slate-400 border-slate-700"
+                                  }`}>
+                                    HAZ:{item.hazardous}
+                                  </span>
+                                  <span className={`px-1.5 py-0.5 rounded border ${
+                                    item.reefer === "Yes"
+                                      ? "bg-cyan-600/25 text-cyan-200 border-cyan-400/50"
+                                      : "bg-slate-800 text-slate-400 border-slate-700"
+                                  }`}>
+                                    RFR:{item.reefer}
+                                  </span>
+                                  {item.reefer === "Yes" && (
+                                    <span className={`px-1.5 py-0.5 rounded border ${
+                                      item.offPower === "Yes"
+                                        ? "bg-amber-600/25 text-amber-200 border-amber-400/50"
+                                        : "bg-slate-800 text-slate-300 border-slate-700"
+                                    }`}>
+                                      OFF:{item.offPower}
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="py-2 px-2.5">
-                                <input
-                                  type="text"
-                                  value={person.name}
-                                  onChange={(e) => handleUpdateMasterField(person.id, "name", e.target.value)}
-                                  className="w-40 bg-slate-800 border border-slate-700 text-white font-semibold rounded px-2 py-1 text-xs"
-                                />
-                              </td>
-                              <td className="py-2 px-2">
                                 <select
-                                  value={person.area}
-                                  onChange={(e) => handleUpdateMasterField(person.id, "area", e.target.value)}
-                                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
+                                  value={item.status}
+                                  onChange={(e) => handleUpdateLateItemStatus(item.id, e.target.value)}
+                                  className={`rounded-md px-2 py-0.5 text-[11px] font-bold border focus:outline-none cursor-pointer ${statusMeta.badgeClass}`}
                                 >
-                                  {!areaOpts.includes(person.area) && (
-                                    <option value={person.area}>{person.area}</option>
-                                  )}
-                                  {areaOpts.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
+                                  {TASK_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                                      {opt.value}
+                                    </option>
+                                  ))}
                                 </select>
                               </td>
-                              {days14.map((shiftVal, dIdx) => {
-                                const st = getShiftVisualStyle(shiftVal);
-                                return (
-                                  <td key={dIdx} className="py-1.5 px-1 border-l border-slate-800/70">
-                                    <input
-                                      type="text"
-                                      list="shift-preset-list"
-                                      value={shiftVal}
-                                      onChange={(e) => handleUpdateMasterDayCell(person.id, dIdx, e.target.value)}
-                                      className={`w-32 text-center rounded px-1.5 py-1 text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 ${st.pillClass}`}
-                                    />
-                                  </td>
-                                );
-                              })}
-                              <td className="py-2 px-3 text-right whitespace-nowrap">
+                              <td className="py-2 px-2.5 text-right">
                                 <button
                                   type="button"
-                                  onClick={() => handleRemoveMasterPerson(person.id)}
-                                  className="text-red-400 hover:text-red-300"
+                                  onClick={() => handleDeleteLateItem(item.id)}
+                                  className="text-slate-500 hover:text-red-400 px-1.5"
+                                  title="Remove container"
                                 >
-                                  Remove
+                                  ✕
                                 </button>
                               </td>
                             </tr>
@@ -4893,15 +4799,311 @@
                       </tbody>
                     </table>
                   </div>
+                )}
+              </section>
+
+              {/* =================================================================== */}
+              {/* SECTION 3: HANDOVER CATEGORY BOXES (INJURIES / INCIDENTS AT BOTTOM)  */}
+              {/* =================================================================== */}
+              <section className="bg-slate-800/80 rounded-xl border border-slate-700 p-4 space-y-4 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
+                  <h3 className="text-base font-bold text-white flex items-center gap-2 flex-wrap">
+                    <span>📋 Handover Category Notes &amp; Follow-Ups</span>
+                    <span className="text-xs font-normal text-slate-400">
+                      ({openCategoryTasksCount} open of {totalCategoryTasksCount} total)
+                    </span>
+                  </h3>
+
+                  <div className="flex items-center gap-1.5 text-xs">
+                    {[
+                      { id: "all", label: "All Boxes" },
+                      { id: "open", label: "Has Open Items" },
+                      { id: "active", label: "Has Any Entries" }
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setCategoryBoxFilter(f.id)}
+                        className={`px-2.5 py-1 rounded-lg font-semibold border transition ${
+                          categoryBoxFilter === f.id
+                            ? "bg-blue-600 text-white border-blue-400"
+                            : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
+
+                {/* Standard Category Boxes Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {HANDOVER_CATEGORIES.filter((c) => !c.bottomPriority).map((cat) => {
+                    const list = getTasksForCategory(cat.id);
+                    const openInCat = list.filter((t) => t.status !== "Completed").length;
+                    if (categoryBoxFilter === "open" && openInCat === 0) return null;
+                    if (categoryBoxFilter === "active" && list.length === 0) return null;
+
+                    const draft = taskDrafts[cat.id] || { containerRef: "", text: "", status: "Follow Up" };
+
+                    return (
+                      <div
+                        key={cat.id}
+                        className="bg-slate-900/90 border border-slate-700 rounded-xl p-3.5 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-800">
+                            <span className="text-sm font-bold text-white">{cat.label}</span>
+                            <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border ${
+                              openInCat > 0
+                                ? "bg-amber-500/20 text-amber-200 border-amber-400/50"
+                                : "bg-slate-800 text-slate-400 border-slate-700"
+                            }`}>
+                              {openInCat} open / {list.length}
+                            </span>
+                          </div>
+
+                          <form onSubmit={(e) => handleAddCategoryTask(e, cat.id)} className="space-y-1.5">
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={draft.containerRef}
+                                onChange={(e) => handleDraftChange(cat.id, "containerRef", e.target.value.toUpperCase())}
+                                placeholder="Cntr / Ref #"
+                                className="w-28 bg-slate-950 border border-slate-700 text-amber-200 font-mono text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              />
+                              <select
+                                value={draft.status}
+                                onChange={(e) => handleDraftChange(cat.id, "status", e.target.value)}
+                                className="bg-slate-950 border border-slate-700 text-slate-200 text-xs rounded-lg px-2 py-1.5 focus:outline-none"
+                              >
+                                {TASK_STATUS_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>{opt.value}</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="text"
+                                value={draft.text}
+                                onChange={(e) => handleDraftChange(cat.id, "text", e.target.value)}
+                                placeholder={`Add ${cat.label} note...`}
+                                className="flex-1 bg-slate-950 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              />
+                              <button
+                                type="submit"
+                                className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition shrink-0"
+                              >
+                                + Add
+                              </button>
+                            </div>
+                          </form>
+
+                          {list.length > 0 && (
+                            <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
+                              {list.map((task) => {
+                                const statusMeta =
+                                  TASK_STATUS_OPTIONS.find((s) => s.value === task.status) || TASK_STATUS_OPTIONS[0];
+                                return (
+                                  <div
+                                    key={task.id}
+                                    className={`bg-slate-950/90 border border-slate-800 rounded-lg p-2 text-xs space-y-1 ${statusMeta.cardBorder}`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1.5">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        {task.containerRef && (
+                                          <span className="font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 rounded text-[11px]">
+                                            {task.containerRef}
+                                          </span>
+                                        )}
+                                        {task.carriedFrom && (
+                                          <span className="text-[10px] text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 rounded">
+                                            ↩ {task.carriedFrom}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-1">
+                                        <select
+                                          value={task.status}
+                                          onChange={(e) => handleUpdateTaskStatus(cat.id, task.id, e.target.value)}
+                                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold border cursor-pointer focus:outline-none ${statusMeta.badgeClass}`}
+                                        >
+                                          {TASK_STATUS_OPTIONS.map((opt) => (
+                                            <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                                              {opt.value}
+                                            </option>
+                                          ))}
+                                        </select>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteCategoryTask(cat.id, task.id)}
+                                          className="text-slate-500 hover:text-red-400 px-1"
+                                          title="Delete item"
+                                        >
+                                          ✕
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <p className={`text-slate-200 leading-snug ${task.status === "Completed" ? "line-through text-slate-400" : ""}`}>
+                                      {task.text}
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Injuries / Incidents Box Positioned at the Bottom */}
+                {(() => {
+                  const injCat = HANDOVER_CATEGORIES.find((c) => c.id === "injuries_incidents");
+                  const list = getTasksForCategory(injCat.id);
+                  const openInCat = list.filter((t) => t.status !== "Completed").length;
+                  const draft = taskDrafts[injCat.id] || { containerRef: "", text: "", status: "Follow Up" };
+
+                  return (
+                    <div className="bg-rose-950/25 border border-rose-500/50 rounded-xl p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-rose-500/30">
+                        <span className="text-sm font-bold text-rose-300 flex items-center gap-2">
+                          <span>🚨 {injCat.label}</span>
+                        </span>
+                        <span className={`text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full border ${
+                          openInCat > 0
+                            ? "bg-rose-600/30 text-rose-200 border-rose-400/60"
+                            : "bg-slate-900 text-slate-400 border-slate-700"
+                        }`}>
+                          {openInCat} open / {list.length} logged
+                        </span>
+                      </div>
+
+                      <form onSubmit={(e) => handleAddCategoryTask(e, injCat.id)} className="flex flex-col sm:flex-row gap-2 text-xs">
+                        <input
+                          type="text"
+                          value={draft.containerRef}
+                          onChange={(e) => handleDraftChange(injCat.id, "containerRef", e.target.value.toUpperCase())}
+                          placeholder="Staff / Grid / Ref #"
+                          className="sm:w-44 bg-slate-950 border border-slate-700 text-rose-200 font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-rose-400"
+                        />
+                        <input
+                          type="text"
+                          value={draft.text}
+                          onChange={(e) => handleDraftChange(injCat.id, "text", e.target.value)}
+                          placeholder="Log injury or incident details..."
+                          className="flex-1 bg-slate-950 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-rose-400"
+                        />
+                        <select
+                          value={draft.status}
+                          onChange={(e) => handleDraftChange(injCat.id, "status", e.target.value)}
+                          className="bg-slate-950 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1.5"
+                        >
+                          {TASK_STATUS_OPTIONS.map((opt) => (
+                            <option key={opt.value} value={opt.value}>{opt.value}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="submit"
+                          className="bg-rose-600 hover:bg-rose-500 text-white font-bold px-3.5 py-1.5 rounded-lg transition shrink-0"
+                        >
+                          + Log Incident
+                        </button>
+                      </form>
+
+                      {list.length > 0 && (
+                        <div className="space-y-1.5">
+                          {list.map((task) => {
+                            const statusMeta =
+                              TASK_STATUS_OPTIONS.find((s) => s.value === task.status) || TASK_STATUS_OPTIONS[0];
+                            return (
+                              <div
+                                key={task.id}
+                                className={`bg-slate-950/90 border border-slate-800 rounded-lg p-2.5 text-xs flex flex-wrap items-center justify-between gap-2 ${statusMeta.cardBorder}`}
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {task.containerRef && (
+                                      <span className="font-mono font-bold text-rose-200 bg-rose-500/20 border border-rose-500/40 px-1.5 py-0.5 rounded text-[11px]">
+                                        {task.containerRef}
+                                      </span>
+                                    )}
+                                    {task.carriedFrom && (
+                                      <span className="text-[10px] text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 rounded">
+                                        ↩ {task.carriedFrom}
+                                      </span>
+                                    )}
+                                    <span className={`text-slate-100 ${task.status === "Completed" ? "line-through text-slate-400" : ""}`}>
+                                      {task.text}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    value={task.status}
+                                    onChange={(e) => handleUpdateTaskStatus(injCat.id, task.id, e.target.value)}
+                                    className={`rounded px-2 py-0.5 text-[11px] font-bold border cursor-pointer focus:outline-none ${statusMeta.badgeClass}`}
+                                  >
+                                    {TASK_STATUS_OPTIONS.map((opt) => (
+                                      <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                                        {opt.value}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteCategoryTask(injCat.id, task.id)}
+                                    className="text-slate-500 hover:text-red-400 px-1"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </section>
+
+              {/* Saved 06:00-06:00 Handover Snapshots */}
+              <section className="bg-slate-800/70 rounded-xl border border-slate-700 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wider">
+                    Saved 06:00–06:00 Handover Snapshots ({archiveDatesList.length})
+                  </h3>
+                  {archiveDatesList.length > 0 && (
+                    <select
+                      value={selectedArchiveDate}
+                      onChange={(e) => {
+                        setSelectedArchiveDate(e.target.value);
+                        if (e.target.value) setHandoverDate(e.target.value);
+                      }}
+                      className="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5"
+                    >
+                      <option value="">Jump to recorded 06:00 date...</option>
+                      {archiveDatesList.map((d) => (
+                        <option key={d} value={d}>
+                          06:00 ({d}) → 06:00 ({addDaysISO(d, 1)})
+                          {savedHandovers[d]?.savedAt ? ` — Saved ${savedHandovers[d].savedAt}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </section>
             </main>
           )}
         </div>
       );
     }
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
   </script>
 </body>
 </html>
