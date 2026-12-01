@@ -131,18 +131,176 @@
       tempGrid: "N/A"
     }));
 
-    // Master Roster defaults (Lines/Links per track)
-    const DEFAULT_HANDOVER_MASTER = [
-      { id: "tl-1", name: "Gareth Selby", track: "TL", role: "Acting TL", shift: "Day (06:00-18:00)", lineNumber: 1, sequence: 1 },
-      { id: "tl-2", name: "Fernando De Mattos", track: "TL", role: "Team Leader", shift: "Night (18:00-06:00)", lineNumber: 2, sequence: 2 },
-      { id: "tl-3", name: "JT", track: "TL", role: "Team Leader", shift: "Day (06:00-18:00)", lineNumber: 3, sequence: 3 },
-      { id: "gt-1", name: "Saia Mataele", track: "Gate", role: "Gate Officer", shift: "Day (06:00-18:00)", lineNumber: 1, sequence: 1 },
-      { id: "gt-2", name: "Lance", track: "Gate", role: "Gate Officer", shift: "Night (18:00-06:00)", lineNumber: 2, sequence: 2 }
+    // Common Shift Presets & 14-Day Pattern Defaults (No Base Shift)
+    const SHIFT_PRESET_OPTIONS = [
+      "06:00-18:00",
+      "18:00-06:00",
+      "06:00-14:00",
+      "14:00-02:00",
+      "18:00-02:00",
+      "22:00-06:00",
+      "RDO",
+      "Leave",
+      "Sick",
+      "Training"
     ];
 
-    const HANDOVER_ROLE_OPTIONS = ["Team Leader", "Acting TL", "Gate Officer", "Yard / Hoist", "Off / Absent"];
-    const HANDOVER_SHIFT_OPTIONS = ["Day (06:00-18:00)", "Night (18:00-06:00)", "Off / Leave", "Sick", "Acting Up", "Training"];
+    const DEFAULT_14_DAY_PATTERN_A = [
+      "06:00-18:00", "06:00-18:00", "RDO", "RDO",
+      "18:00-06:00", "18:00-06:00", "RDO",
+      "06:00-18:00", "06:00-18:00", "RDO", "RDO",
+      "18:00-06:00", "18:00-06:00", "RDO"
+    ];
+
+    const DEFAULT_14_DAY_PATTERN_B = [
+      "18:00-06:00", "18:00-06:00", "RDO", "RDO",
+      "06:00-18:00", "06:00-18:00", "RDO",
+      "18:00-06:00", "18:00-06:00", "RDO", "RDO",
+      "06:00-18:00", "06:00-18:00", "RDO"
+    ];
+
+    const DEFAULT_14_DAY_PATTERN_C = [
+      "06:00-14:00", "06:00-14:00", "14:00-02:00", "14:00-02:00",
+      "RDO", "RDO", "RDO",
+      "06:00-14:00", "06:00-14:00", "14:00-02:00", "14:00-02:00",
+      "RDO", "RDO", "RDO"
+    ];
+
+    const ensure14DayPattern = (arr, fallbackPattern = DEFAULT_14_DAY_PATTERN_A) => {
+      const src = Array.isArray(arr) ? arr : [];
+      return Array.from({ length: 14 }, (_, idx) => {
+        const val = src[idx];
+        if (val !== undefined && val !== null && String(val).trim() !== "") {
+          return normalizeShiftToken(val);
+        }
+        return fallbackPattern[idx] || "RDO";
+      });
+    };
+
+    // Master Roster defaults (each link has a 14-day schedule pattern)
+    const DEFAULT_HANDOVER_MASTER = [
+      { id: "tl-1", name: "Gareth Selby", track: "TL", role: "Acting TL", lineNumber: 1, sequence: 1, days: [...DEFAULT_14_DAY_PATTERN_A] },
+      { id: "tl-2", name: "Fernando De Mattos", track: "TL", role: "Team Leader", lineNumber: 2, sequence: 2, days: [...DEFAULT_14_DAY_PATTERN_B] },
+      { id: "tl-3", name: "JT", track: "TL", role: "Team Leader", lineNumber: 3, sequence: 3, days: [...DEFAULT_14_DAY_PATTERN_C] },
+      { id: "gt-1", name: "Saia Mataele", track: "Gate", role: "Gate Officer", lineNumber: 1, sequence: 1, days: [...DEFAULT_14_DAY_PATTERN_A] },
+      { id: "gt-2", name: "Lance", track: "Gate", role: "Gate Officer", lineNumber: 2, sequence: 2, days: [...DEFAULT_14_DAY_PATTERN_B] }
+    ];
+
+    const HANDOVER_ROLE_OPTIONS = ["Team Leader", "Acting TL", "Gate Officer", "Yard / Hoist", "RDO / Off"];
     const normRosterKey = (val) => String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+    // Normalize pasted Excel shift text into clear 24-hour shift times or RDO
+    function normalizeShiftToken(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "RDO";
+      const upper = s.toUpperCase();
+      if (upper === "RDO" || upper === "OFF" || upper === "X" || upper === "-" || upper === "DO") return "RDO";
+      if (/leave|annual|al\b/i.test(s)) return "Leave";
+      if (/sick|sl\b/i.test(s)) return "Sick";
+      if (/train/i.test(s)) return "Training";
+
+      // Convert compact codes like 0600-1800, 6am-6pm, 1400-0200, 1800-0600, D, N, A
+      if (upper === "D" || upper === "DAY") return "06:00-18:00";
+      if (upper === "N" || upper === "NIGHT") return "18:00-06:00";
+      if (upper === "A" || upper === "AFTERNOON" || upper === "PM") return "14:00-02:00";
+
+      // Normalize 4-digit ranges e.g. 0600-1800 or 0600 - 1800 -> 06:00-18:00
+      const fourDigitRange = s.match(/^(\d{2}):?(\d{2})\s*[-–to]+\s*(\d{2}):?(\d{2})$/i);
+      if (fourDigitRange) {
+        return `${fourDigitRange[1]}:${fourDigitRange[2]}-${fourDigitRange[3]}:${fourDigitRange[4]}`;
+      }
+
+      // Normalize 12h am/pm ranges e.g. 6am-6pm, 2pm-2am, 6:00am-2:00pm
+      const ampmRange = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*[-–to]+\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+      if (ampmRange) {
+        const to24 = (hStr, mStr, ap) => {
+          let h = parseInt(hStr, 10);
+          const m = mStr || "00";
+          if (ap.toLowerCase() === "pm" && h < 12) h += 12;
+          if (ap.toLowerCase() === "am" && h === 12) h = 0;
+          return `${String(h).padStart(2, "0")}:${m}`;
+        };
+        return `${to24(ampmRange[1], ampmRange[2], ampmRange[3])}-${to24(ampmRange[4], ampmRange[5], ampmRange[6])}`;
+      }
+
+      return s;
+    }
+
+    // Color-coding helper per shift time rules:
+    // - Light Yellow: anyone starting at 06:00 (0600)
+    // - Light Blue: anyone finishing at 06:00 (6am)
+    // - Pink: anyone finishing at 02:00 (2am)
+    // - White: RDO
+    function getShiftVisualStyle(shiftVal) {
+      const raw = String(shiftVal || "").trim();
+      const upper = raw.toUpperCase();
+
+      if (!raw || upper === "RDO" || upper === "OFF") {
+        return {
+          category: "RDO",
+          badgeLabel: "RDO",
+          cellClass: "bg-white text-slate-950 border-slate-300",
+          pillClass: "bg-white text-slate-950 border border-slate-300 font-bold",
+          subTextClass: "text-slate-700"
+        };
+      }
+
+      if (/leave|sick|absent/i.test(raw)) {
+        return {
+          category: "LEAVE",
+          badgeLabel: raw,
+          cellClass: "bg-rose-600/25 text-rose-100 border-rose-500/50",
+          pillClass: "bg-rose-600 text-white border border-rose-400 font-bold",
+          subTextClass: "text-rose-200"
+        };
+      }
+
+      // Extract start and end times if formatted HH:MM-HH:MM or HHMM-HHMM
+      const timeMatch = raw.match(/(\d{1,2}:?\d{2})\s*[-–to]+\s*(\d{1,2}:?\d{2})/i);
+      const startPart = timeMatch ? timeMatch[1].replace(":", "").padStart(4, "0") : "";
+      const endPart = timeMatch ? timeMatch[2].replace(":", "").padStart(4, "0") : "";
+
+      // Finishing at 02:00 (2am) -> Pink
+      if (endPart === "0200" || /\b2\s*am\b|-\s*0?2:?00/i.test(raw)) {
+        return {
+          category: "FINISH_0200",
+          badgeLabel: "2am Finish",
+          cellClass: "bg-pink-200 text-slate-950 border-pink-400",
+          pillClass: "bg-pink-200 text-slate-950 border border-pink-400 font-bold",
+          subTextClass: "text-pink-950"
+        };
+      }
+
+      // Finishing at 06:00 (6am) -> Light Blue
+      if (endPart === "0600" || /\b6\s*am\b|-\s*0?6:?00|night/i.test(raw)) {
+        return {
+          category: "FINISH_0600",
+          badgeLabel: "6am Finish",
+          cellClass: "bg-sky-200 text-slate-950 border-sky-400",
+          pillClass: "bg-sky-200 text-slate-950 border border-sky-400 font-bold",
+          subTextClass: "text-sky-950"
+        };
+      }
+
+      // Starting at 06:00 (0600) -> Light Yellow
+      if (startPart === "0600" || /^0?6:?00|start\s*06/i.test(raw)) {
+        return {
+          category: "START_0600",
+          badgeLabel: "0600 Start",
+          cellClass: "bg-amber-200 text-slate-950 border-amber-400",
+          pillClass: "bg-amber-200 text-slate-950 border border-amber-400 font-bold",
+          subTextClass: "text-amber-950"
+        };
+      }
+
+      return {
+        category: "OTHER",
+        badgeLabel: raw,
+        cellClass: "bg-slate-800 text-slate-100 border-slate-700",
+        pillClass: "bg-slate-800 text-slate-100 border border-slate-600 font-semibold",
+        subTextClass: "text-slate-300"
+      };
+    }
 
     // Date & 06:00-06:00 Operational Window Helpers
     const formatDateISO = (dateObj) => {
@@ -184,8 +342,8 @@
 
     const getCurrentShiftWindowLabel = (nowDate = new Date()) => {
       const h = nowDate.getHours();
-      if (h >= 6 && h < 18) return "Day Shift (06:00–18:00)";
-      return "Night Shift (18:00–06:00)";
+      if (h >= 6 && h < 18) return "Day Window (06:00–18:00)";
+      return "Night Window (18:00–06:00)";
     };
 
     const formatShortDayLabel = (isoStr) => {
@@ -202,28 +360,28 @@
           .filter((item) => item && item.track === trk)
           .sort((a, b) => (a.sequence ?? 9999) - (b.sequence ?? 9999));
         group.forEach((person, idx) => {
-          const lineNum = person.lineNumber || idx + 1;
+          const lineNum = idx + 1;
           result.push({
             ...person,
             track: trk,
-            sequence: idx + 1,
+            sequence: lineNum,
             lineNumber: lineNum,
             linkLabel: person.linkLabel || `${trk} Link ${lineNum}`,
-            shift: person.shift || "Day (06:00-18:00)"
+            days: ensure14DayPattern(person.days, idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_A : DEFAULT_14_DAY_PATTERN_B)
           });
         });
       });
       (Array.isArray(list) ? list : [])
         .filter((item) => item && !tracks.includes(item.track))
         .forEach((person, idx) => {
-          const lineNum = person.lineNumber || idx + 1;
+          const lineNum = idx + 1;
           result.push({
             ...person,
             track: person.track || "Gate",
-            sequence: person.sequence || idx + 1,
+            sequence: lineNum,
             lineNumber: lineNum,
             linkLabel: person.linkLabel || `Link ${lineNum}`,
-            shift: person.shift || "Day (06:00-18:00)"
+            days: ensure14DayPattern(person.days, DEFAULT_14_DAY_PATTERN_A)
           });
         });
       return result;
@@ -240,138 +398,166 @@
       return fallbackTrack;
     }
 
-    function isSkippableRosterLine(line, cols) {
-      const joined = line.toLowerCase().trim();
-      if (!joined) return true;
-      if (/^(total|subtotal|summary|headcount|staff|roster|legend|notes?|week\s*\d+|block\s*\d+|mon|tue|wed|thu|fri|sat|sun)\b/.test(joined)) {
+    function isSkippableRosterRow(cols) {
+      const nonEmpty = cols.map((c) => String(c || "").trim()).filter(Boolean);
+      if (nonEmpty.length === 0) return true;
+      const joined = nonEmpty.join(" ").toLowerCase();
+      if (/^(total|subtotal|summary|headcount|legend|notes?|week\s*\d+|block\s*\d+)\b/.test(joined)) {
         return true;
       }
-      if (/^[\d\s\-/.,:]+$/.test(joined)) return true;
-      const first = (cols[0] || "").trim().toLowerCase();
-      const second = (cols[1] || "").trim().toLowerCase();
+      const first = nonEmpty[0].toLowerCase();
+      const second = (nonEmpty[1] || "").toLowerCase();
       if (
         (first === "name" || first === "staff" || first === "operator" || first === "employee" || first === "line" || first === "link") &&
-        (second.includes("track") || second.includes("role") || second.includes("shift") || second.includes("name") || second === "")
+        (second.includes("track") || second.includes("role") || second.includes("mon") || second.includes("day") || second.includes("name") || second === "")
       ) {
+        return true;
+      }
+      // Header row of weekday names e.g. Mon, Tue, Wed...
+      if (/^(mon|tue|wed|thu|fri|sat|sun)\b/i.test(first) && /^(mon|tue|wed|thu|fri|sat|sun)\b/i.test(second)) {
         return true;
       }
       return false;
     }
 
-    function normalizeShiftLabel(val) {
-      const s = String(val || "").trim();
-      if (!s) return "";
-      if (/night|18:00/i.test(s)) return "Night (18:00-06:00)";
-      if (/day|06:00|14:00|10:00|08:00/i.test(s)) return "Day (06:00-18:00)";
-      if (/off|leave/i.test(s)) return "Off / Leave";
-      if (/sick/i.test(s)) return "Sick";
-      return s;
-    }
-
-    // One person row per non-empty staff row
-    function parsePastedMasterText(rawText, existingMaster) {
-      const lines = String(rawText || "")
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-
-      if (lines.length === 0) return [];
+    // Parse 2D rows (from Excel sheet or pasted TSV/CSV) into Master Roster rows with 14-day shift patterns
+    function parseMatrixToMasterRoster(rowArrays, existingMaster) {
+      if (!Array.isArray(rowArrays) || rowArrays.length === 0) return [];
 
       const existingByName = new Map();
       (existingMaster || []).forEach((p) => existingByName.set(normRosterKey(p.name), p));
 
-      const rows = [];
-      lines.forEach((line, lineIdx) => {
-        const cols = line.includes("\t")
-          ? line.split("\t").map((c) => c.trim())
-          : line.split(/\s{2,}|,/).map((c) => c.trim());
+      let currentSectionTrack = null;
+      const parsedRows = [];
 
-        if (isSkippableRosterLine(line, cols)) return;
+      rowArrays.forEach((rawCols, rowIdx) => {
+        const cols = (Array.isArray(rawCols) ? rawCols : [rawCols]).map((c) => String(c ?? "").trim());
+        const nonEmpty = cols.filter(Boolean);
+        if (nonEmpty.length === 0) return;
 
-        let name = cols[0] || "";
-        let track = "";
-        let role = "";
-        let lineNum = null;
-        const extraCols = [];
-
-        if (/^\d+$/.test(name) && cols[1] && !/^\d+$/.test(cols[1])) {
-          lineNum = Number(name);
-          name = cols[1];
-          extraCols.push(...cols.slice(2));
-        } else {
-          extraCols.push(...cols.slice(1));
+        // Detect section headers like "TL ROSTER" or "GATE ROSTER"
+        if (nonEmpty.length <= 2) {
+          const headerTxt = nonEmpty.join(" ");
+          if (/team\s*leader|\btl\b/i.test(headerTxt) && !/\d{2}:?\d{2}|rdo/i.test(headerTxt)) {
+            currentSectionTrack = "TL";
+            return;
+          }
+          if (/gate|yard|hoist/i.test(headerTxt) && !/\d{2}:?\d{2}|rdo/i.test(headerTxt)) {
+            currentSectionTrack = "Gate";
+            return;
+          }
         }
 
-        const shiftTokens = [];
-        const noteTokens = [];
+        if (isSkippableRosterRow(cols)) return;
 
-        extraCols.forEach((val) => {
-          if (!val) return;
-          if (/^\d+$/.test(val) && lineNum === null) {
-            lineNum = Number(val);
-          } else if (!track && /\b(tl|team\s*leader|acting\s*tl|gate|reefer|rfr)\b/i.test(val) && val.length <= 24) {
+        let idxPtr = 0;
+        let lineNum = null;
+        let linkLabel = "";
+
+        // Column 0 might be line number ("1") or Link label ("TL Link 1")
+        if (/^\d+$/.test(cols[0]) && cols[1] && !/^\d+$/.test(cols[1])) {
+          lineNum = Number(cols[0]);
+          idxPtr = 1;
+        } else if (/link\s*\d+|line\s*\d+/i.test(cols[0]) && cols[1]) {
+          linkLabel = cols[0];
+          const m = cols[0].match(/(\d+)/);
+          if (m) lineNum = Number(m[1]);
+          idxPtr = 1;
+        }
+
+        const rawName = (cols[idxPtr] || "").replace(/\s+/g, " ").trim();
+        if (!rawName || /^[\d\W]+$/.test(rawName)) return;
+        idxPtr += 1;
+
+        let track = "";
+        let role = "";
+        const shiftCells = [];
+
+        for (let i = idxPtr; i < cols.length; i++) {
+          const val = cols[i];
+          if (!val && shiftCells.length === 0) continue;
+
+          // Check if column is Track (TL / Gate) or Role before shifts begin
+          if (shiftCells.length === 0 && !track && /^(tl|team\s*leader|acting\s*tl|gate|yard|hoist)$/i.test(val)) {
             track = detectRosterTrack(val, "Gate");
             if (/acting/i.test(val) && !role) role = "Acting TL";
-            if (/team\s*leader|\btl\b/i.test(val) && !role) role = "Team Leader";
-            if (/gate|reefer|rfr/i.test(val) && !role) role = "Gate Officer";
-          } else if (!role && HANDOVER_ROLE_OPTIONS.some((r) => r.toLowerCase() === val.toLowerCase())) {
-            role = val;
-          } else if (/(\d{1,2}:\d{2}|day|night|leave|sick|training|acting|off)/i.test(val)) {
-            shiftTokens.push(normalizeShiftLabel(val));
-          } else {
-            noteTokens.push(val);
+            else if (/team\s*leader|\btl\b/i.test(val) && !role) role = "Team Leader";
+            else if (/gate/i.test(val) && !role) role = "Gate Officer";
+            continue;
           }
-        });
 
-        const cleanName = name.replace(/\s+/g, " ").trim();
-        if (!cleanName || /^[\d\W]+$/.test(cleanName)) return;
+          if (shiftCells.length === 0 && !role && HANDOVER_ROLE_OPTIONS.some((r) => r.toLowerCase() === val.toLowerCase())) {
+            role = val;
+            continue;
+          }
 
-        const match = existingByName.get(normRosterKey(cleanName));
-        const resolvedTrack = track || match?.track || detectRosterTrack(`${cleanName} ${noteTokens.join(" ")}`, "Gate");
+          // Otherwise treat remaining columns (up to 14) as Day 1 .. Day 14 shifts
+          if (shiftCells.length < 14) {
+            shiftCells.push(normalizeShiftToken(val));
+          }
+        }
+
+        const match = existingByName.get(normRosterKey(rawName));
+        const resolvedTrack = track || currentSectionTrack || match?.track || detectRosterTrack(`${linkLabel} ${rawName}`, "Gate");
         const resolvedRole = role || match?.role || (resolvedTrack === "TL" ? "Team Leader" : "Gate Officer");
-        const shift = shiftTokens[0] || match?.shift || "Day (06:00-18:00)";
-        const notes = [...shiftTokens.slice(1), ...noteTokens].filter(Boolean).join(" • ");
+        const days14 = ensure14DayPattern(
+          shiftCells,
+          match?.days || (rowIdx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_A : DEFAULT_14_DAY_PATTERN_B)
+        );
 
-        rows.push({
-          id: match?.id || `m-${Date.now()}-${lineIdx}`,
-          name: cleanName,
+        parsedRows.push({
+          id: match?.id || `m-${Date.now()}-${rowIdx}`,
+          name: rawName,
           track: resolvedTrack,
           role: resolvedRole,
-          shift,
           lineNumber: lineNum ?? match?.lineNumber ?? null,
-          notes,
-          previousSequence: match?.sequence ?? null,
-          _rawIdx: lineIdx
+          linkLabel: linkLabel || match?.linkLabel || "",
+          days: days14,
+          _rawIdx: rowIdx
         });
       });
 
       const sequenced = [];
       ["TL", "Gate"].forEach((trk) => {
-        const group = rows
+        const group = parsedRows
           .filter((r) => r.track === trk)
           .sort((a, b) => {
             if (a.lineNumber !== null && b.lineNumber !== null) return a.lineNumber - b.lineNumber;
             if (a.lineNumber !== null) return -1;
             if (b.lineNumber !== null) return 1;
-            if (a.previousSequence !== null && b.previousSequence !== null) {
-              return a.previousSequence - b.previousSequence;
-            }
             return a._rawIdx - b._rawIdx;
           });
-        group.forEach((item, i) => {
+
+        group.forEach((item, idx) => {
           const { _rawIdx, ...clean } = item;
-          const lineNumber = clean.lineNumber || i + 1;
+          const seq = idx + 1;
           sequenced.push({
             ...clean,
             track: trk,
-            sequence: i + 1,
-            lineNumber,
-            linkLabel: `${trk} Link ${lineNumber}`
+            sequence: seq,
+            lineNumber: seq,
+            linkLabel: clean.linkLabel || `${trk} Link ${seq}`
           });
         });
       });
 
       return sequenced;
+    }
+
+    function parsePastedMasterText(rawText, existingMaster) {
+      const lines = String(rawText || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length === 0) return [];
+
+      const matrix = lines.map((line) =>
+        line.includes("\t")
+          ? line.split("\t").map((c) => c.trim())
+          : line.split(/\s{2,}|,/).map((c) => c.trim())
+      );
+
+      return parseMatrixToMasterRoster(matrix, existingMaster);
     }
 
     const getAssignedPPark = (gridStr, zones, customGrids = []) => {
@@ -993,7 +1179,7 @@
       const [history, setHistory] = useState([]);
       const [isSynced, setIsSynced] = useState(false);
 
-      // Timed Notifications State (Separate from Static Top Banner)
+      // Timed Notifications State
       const [timedNotifications, setTimedNotifications] = useState([]);
       const [showTimedNotificationsDrawer, setShowTimedNotificationsDrawer] = useState(false);
       const [newTimedMessage, setNewTimedMessage] = useState("Send 8-hour yard report");
@@ -1055,7 +1241,7 @@
         normalizeMasterSequences(DEFAULT_HANDOVER_MASTER)
       );
 
-      // Locked load-out date range (rotation starts/advances from this locked range)
+      // Locked load-out date range (anchors Day 1 of the 14-day Master Roster pattern)
       const [lockedRange, setLockedRange] = useState(() => {
         const todayOp = getOperationalHandoverDateISO(new Date());
         return {
@@ -1066,7 +1252,7 @@
       });
       const [lockRangeFeedback, setLockRangeFeedback] = useState("");
 
-      // Multi-day off/leave entries: { id, personKey, personName, startDate, endDate, status, notes }
+      // Multi-day off/leave entries
       const [multiDayOffList, setMultiDayOffList] = useState([]);
       const [newLeaveEntry, setNewLeaveEntry] = useState(() => {
         const todayOp = getOperationalHandoverDateISO(new Date());
@@ -1085,20 +1271,25 @@
       const [savedTwoWeekBlocks, setSavedTwoWeekBlocks] = useState({});
       const [blockSaveFeedback, setBlockSaveFeedback] = useState("");
 
-      // Two-week block index offset relative to the current active 2-week block (0 = current block, +1..+15 = 6+ months forward, negatives = past)
+      // Two-week block offset relative to current active 2-week block
       const [twoWeekOffset, setTwoWeekOffset] = useState(0);
 
-      // Paste Master Roster state
+      // Paste / Excel Upload Master Roster state
       const [showHandoverPasteBox, setShowHandoverPasteBox] = useState(false);
       const [handoverPasteText, setHandoverPasteText] = useState("");
       const [handoverPasteMessage, setHandoverPasteMessage] = useState("");
+      const [excelSheetOptions, setExcelSheetOptions] = useState([]);
+      const [excelWorkbookData, setExcelWorkbookData] = useState({});
+      const [selectedExcelSheet, setSelectedExcelSheet] = useState("");
+      const excelFileInputRef = useRef(null);
+
       const [handoverDailyMap, setHandoverDailyMap] = useState({});
       const [handoverNotesText, setHandoverNotesText] = useState("");
       const [newRosterPerson, setNewRosterPerson] = useState({
         name: "",
         track: "Gate",
         role: "Gate Officer",
-        shift: "Day (06:00-18:00)"
+        presetPattern: "A"
       });
 
       const dropdownRef = useRef(null);
@@ -1280,6 +1471,14 @@
           }
         });
 
+        const hoDailyOverridesRef = db.ref("handover_daily_overrides");
+        hoDailyOverridesRef.on("value", (snapshot) => {
+          const data = snapshot.val();
+          if (data && typeof data === "object") {
+            setHandoverDailyMap(data);
+          }
+        });
+
         const hoNotesRef = db.ref("handover_general_notes");
         hoNotesRef.on("value", (snapshot) => {
           const data = snapshot.val();
@@ -1302,6 +1501,7 @@
           hoMultiOffRef.off();
           hoSavedRecordsRef.off();
           hoBlocksArchiveRef.off();
+          hoDailyOverridesRef.off();
           hoNotesRef.off();
           snoozeTimersRef.current.forEach(clearTimeout);
         };
@@ -2094,12 +2294,16 @@
         );
       });
 
-      // Roster rotation engine anchored to locked load-out date range (advances per 14-day block from locked startDate)
+      // Roster rotation engine anchored to locked load-out start date:
+      // - dayDelta = days since lockedRange.startDate
+      // - blockIndex = Math.floor(dayDelta / 14) (each 2-week block rotates staff across links)
+      // - dayInBlock = ((dayDelta % 14) + 14) % 14 (0..13 index into the link's 14-day schedule pattern)
       const getRosterStateForDate = useMemo(() => {
         return (targetDateIso) => {
           const anchor = lockedRange?.startDate || opWindowInfo.opDate;
           const dayDelta = diffDaysISO(anchor, targetDateIso);
           const blockIndex = Math.floor(dayDelta / 14);
+          const dayInBlock = ((dayDelta % 14) + 14) % 14;
 
           const buildTrackSchedule = (trackName) => {
             const group = handoverMaster
@@ -2110,14 +2314,13 @@
             const step = ((blockIndex % len) + len) % len;
 
             return group.map((lineSlot, idx) => {
-              // Person rotates across lines/links each 2-week block from the locked load-out range
+              // Staff member rotates through each link/line every 2-week block from lockedRange.startDate
               const assignedPerson = group[(idx - step + len * 64) % len];
               const pKey = normRosterKey(assignedPerson.name);
-              const baseShift = assignedPerson.shift || "Day (06:00-18:00)";
-              const rotatedShift =
-                Math.abs(blockIndex) % 2 === 1 && (baseShift.includes("Day") || baseShift.includes("Night"))
-                  ? (baseShift.includes("Night") ? "Day (06:00-18:00)" : "Night (18:00-06:00)")
-                  : baseShift;
+
+              // Shift for this specific day (0..13) comes from the Link's 14-day Master Roster pattern
+              const pattern14 = ensure14DayPattern(lineSlot.days, DEFAULT_14_DAY_PATTERN_A);
+              const scheduledShift = pattern14[dayInBlock] || "RDO";
 
               const leaveMatch = multiDayOffList.find((lv) => {
                 if (lv.personKey !== pKey) return false;
@@ -2126,19 +2329,21 @@
                 return targetDateIso >= s && targetDateIso <= e;
               });
 
-              const dailyOverride = handoverDailyMap[`${targetDateIso}::${pKey}`] || handoverDailyMap[pKey];
+              const dailyOverride = handoverDailyMap[`${targetDateIso}::${pKey}`];
               const role = dailyOverride?.role || assignedPerson.role;
               const shift = leaveMatch
-                ? (leaveMatch.status || "Off / Leave")
-                : (dailyOverride?.shift || rotatedShift);
+                ? (leaveMatch.status || "Leave")
+                : (dailyOverride?.shift || scheduledShift);
+
               const notes = [
                 leaveMatch ? `${leaveMatch.status || "Off"} (${leaveMatch.startDate} to ${leaveMatch.endDate})` : "",
                 leaveMatch?.notes || "",
                 dailyOverride?.notes || ""
               ].filter(Boolean).join(" • ");
 
-              const isOff = /off|leave|sick|absent/i.test(shift) || Boolean(leaveMatch);
-              const isChanged = Boolean(leaveMatch || dailyOverride || role !== assignedPerson.role || shift !== baseShift);
+              const isRdo = String(shift || "").trim().toUpperCase() === "RDO";
+              const isOff = isRdo || /off|leave|sick|absent/i.test(shift) || Boolean(leaveMatch);
+              const isChanged = Boolean(leaveMatch || dailyOverride || role !== assignedPerson.role || shift !== scheduledShift);
 
               return {
                 lineSlotId: lineSlot.id,
@@ -2150,10 +2355,13 @@
                 personKey: pKey,
                 role,
                 shift,
+                scheduledShift,
                 notes,
+                isRdo,
                 isOff,
                 isChanged,
-                blockIndex
+                blockIndex,
+                dayInBlock
               };
             });
           };
@@ -2163,6 +2371,7 @@
           return {
             dateIso: targetDateIso,
             blockIndex,
+            dayInBlock,
             all: [...tlList, ...gateList],
             tl: tlList,
             gate: gateList
@@ -2181,7 +2390,7 @@
 
       const handoverChangeCount = currentHandoverDay.all.filter((r) => r.isChanged).length;
 
-      // Two-Week Block calculation: defaults to current operational 2-week block (offset = 0), supports 6+ months forward
+      // Two-Week Block calculation: defaults to current operational 2-week block (offset = 0)
       const currentBaseBlockStart = useMemo(() => {
         const anchor = lockedRange?.startDate || opWindowInfo.opDate;
         const delta = diffDaysISO(anchor, opWindowInfo.opDate);
@@ -2221,11 +2430,13 @@
         });
       }, [activeTwoWeekDays, getRosterStateForDate, handoverMaster]);
 
-      // Master Roster paste preview
-      const handoverPastePreview = useMemo(
-        () => parsePastedMasterText(handoverPasteText, handoverMaster),
-        [handoverPasteText, handoverMaster]
-      );
+      // Master Roster paste / Excel sheet preview
+      const handoverPastePreview = useMemo(() => {
+        if (selectedExcelSheet && excelWorkbookData[selectedExcelSheet]) {
+          return parseMatrixToMasterRoster(excelWorkbookData[selectedExcelSheet], handoverMaster);
+        }
+        return parsePastedMasterText(handoverPasteText, handoverMaster);
+      }, [handoverPasteText, selectedExcelSheet, excelWorkbookData, handoverMaster]);
 
       const saveHandoverMasterList = (updated) => {
         const normalized = normalizeMasterSequences(updated);
@@ -2235,19 +2446,47 @@
         }
       };
 
+      const handleExcelFileUpload = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          try {
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, { type: "array" });
+            const sheetNames = workbook.SheetNames || [];
+            const sheetsMap = {};
+            sheetNames.forEach((sName) => {
+              const ws = workbook.Sheets[sName];
+              sheetsMap[sName] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
+            });
+            setExcelWorkbookData(sheetsMap);
+            setExcelSheetOptions(sheetNames);
+            setSelectedExcelSheet(sheetNames[0] || "");
+            setHandoverPasteText("");
+            setHandoverPasteMessage(`Loaded Excel workbook "${file.name}" (${sheetNames.length} tab${sheetNames.length === 1 ? "" : "s"}). Review preview below and click Apply.`);
+          } catch (err) {
+            setHandoverPasteMessage("Could not read Excel file. Try saving as .xlsx or pasting cells directly.");
+          }
+        };
+        reader.readAsArrayBuffer(file);
+        e.target.value = "";
+      };
+
       const handleApplyHandoverPaste = () => {
         if (handoverPastePreview.length === 0) return;
         saveHandoverMasterList(handoverPastePreview);
         setHandoverPasteText("");
-        setHandoverPasteMessage(`Applied ${handoverPastePreview.length} staff to Master Roster lines.`);
+        setExcelSheetOptions([]);
+        setExcelWorkbookData({});
+        setSelectedExcelSheet("");
+        setHandoverPasteMessage(`Applied ${handoverPastePreview.length} staff & their 14-day shift patterns to Master Roster.`);
       };
 
       const handleLockCurrentDateRange = (e) => {
         e.preventDefault();
         if (!lockedRange.startDate) return;
-        const endIso = lockedRange.endDate && lockedRange.endDate >= lockedRange.startDate
-          ? lockedRange.endDate
-          : addDaysISO(lockedRange.startDate, 13);
+        const endIso = addDaysISO(lockedRange.startDate, 13);
         const updated = {
           startDate: lockedRange.startDate,
           endDate: endIso,
@@ -2258,7 +2497,7 @@
         if (firebase.apps.length) {
           firebase.database().ref("handover_locked_range").set(updated);
         }
-        setLockRangeFeedback(`Load-out locked for ${updated.startDate} to ${updated.endDate} (06:00–06:00 cycle).`);
+        setLockRangeFeedback(`Load-out locked for ${updated.startDate} → ${updated.endDate}. Day 1 starts on ${updated.startDate} and rotates forward.`);
       };
 
       const handleAddMultiDayOff = (e) => {
@@ -2343,16 +2582,20 @@
 
       const handleEditHandoverDailyField = (row, field, value) => {
         const key = `${handoverDate}::${row.personKey}`;
-        setHandoverDailyMap((prev) => ({
-          ...prev,
+        const updatedMap = {
+          ...handoverDailyMap,
           [key]: {
             role: row.role,
             shift: row.shift,
             notes: row.notes,
-            ...prev[key],
+            ...handoverDailyMap[key],
             [field]: value
           }
-        }));
+        };
+        setHandoverDailyMap(updatedMap);
+        if (firebase.apps.length) {
+          firebase.database().ref("handover_daily_overrides").set(updatedMap);
+        }
       };
 
       const handleSaveHandoverNotes = (val) => {
@@ -2367,15 +2610,24 @@
         if (!newRosterPerson.name.trim()) return;
         const trackCount = handoverMaster.filter((p) => p.track === newRosterPerson.track).length;
         const lineNumber = trackCount + 1;
+        const patternChoice =
+          newRosterPerson.presetPattern === "B"
+            ? DEFAULT_14_DAY_PATTERN_B
+            : newRosterPerson.presetPattern === "C"
+            ? DEFAULT_14_DAY_PATTERN_C
+            : DEFAULT_14_DAY_PATTERN_A;
+
         const next = [
           ...handoverMaster,
           {
-            ...newRosterPerson,
             id: "m-" + Date.now(),
             name: newRosterPerson.name.trim(),
+            track: newRosterPerson.track,
+            role: newRosterPerson.role,
             lineNumber,
             linkLabel: `${newRosterPerson.track} Link ${lineNumber}`,
-            sequence: lineNumber
+            sequence: lineNumber,
+            days: [...patternChoice]
           }
         ];
         saveHandoverMasterList(next);
@@ -2383,12 +2635,23 @@
           name: "",
           track: "Gate",
           role: "Gate Officer",
-          shift: "Day (06:00-18:00)"
+          presetPattern: "A"
         });
       };
 
       const handleUpdateMasterField = (id, field, value) => {
         const updated = handoverMaster.map((p) => (p.id === id ? { ...p, [field]: value } : p));
+        saveHandoverMasterList(updated);
+      };
+
+      const handleUpdateMasterDayCell = (id, dayIdx, value) => {
+        const normalizedShift = normalizeShiftToken(value);
+        const updated = handoverMaster.map((p) => {
+          if (p.id !== id) return p;
+          const nextDays = ensure14DayPattern(p.days, DEFAULT_14_DAY_PATTERN_A);
+          nextDays[dayIdx] = normalizedShift;
+          return { ...p, days: nextDays };
+        });
         saveHandoverMasterList(updated);
       };
 
@@ -2416,6 +2679,9 @@
         <div className="min-h-screen bg-slate-900 text-slate-100 p-4 md:p-6 font-sans">
           <datalist id="p-park-list">
             {P_PARK_OPTIONS.map(opt => <option key={opt} value={opt} />)}
+          </datalist>
+          <datalist id="shift-preset-list">
+            {SHIFT_PRESET_OPTIONS.map(opt => <option key={opt} value={opt} />)}
           </datalist>
 
           {/* Timed Notification Pop-Up Alert Modal */}
@@ -3746,16 +4012,16 @@
             </main>
           )}
 
-          {/* HANDOVER TAB: Daily Handover (06:00-06:00), Multi-Day Off, Saved History & Master Roster */}
+          {/* HANDOVER TAB: Daily Handover (06:00-06:00), Multi-Day Off, Saved History & Master Roster 14-Day Pattern */}
           {activeTab === "handover" && (
             <main className="max-w-7xl mx-auto bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-5 shadow-2xl">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
                 <div>
                   <h2 className="text-lg font-semibold text-white">
-                    Handover &amp; Master Roster ({handoverMaster.length} Staff)
+                    Handover &amp; Master Roster ({handoverMaster.length} Links)
                   </h2>
                   <p className="text-xs text-slate-400">
-                    Handover Window: <strong className="text-indigo-300">06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})</strong> &bull; Locked Load-Out Range: <strong className="text-emerald-300">{lockedRange.startDate} → {lockedRange.endDate}</strong>
+                    Handover Window: <strong className="text-indigo-300">06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})</strong> &bull; Locked Block Start: <strong className="text-emerald-300">{lockedRange.startDate}</strong> (Day {currentHandoverDay.dayInBlock + 1} of 14)
                   </p>
                 </div>
 
@@ -3780,7 +4046,7 @@
                         : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
                     }`}
                   >
-                    Master Roster &amp; Lock Range
+                    Master Roster (14-Day Setup &amp; Lock)
                   </button>
                   <input
                     type="date"
@@ -3796,6 +4062,23 @@
                     Current 06:00 Day
                   </button>
                 </div>
+              </div>
+
+              {/* Shift Color Legend */}
+              <div className="flex flex-wrap items-center gap-3 bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs">
+                <span className="font-bold text-slate-400 uppercase tracking-wider">Shift Key:</span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-amber-200 text-slate-950 font-bold border border-amber-400">
+                  06:00 Start (Light Yellow)
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-sky-200 text-slate-950 font-bold border border-sky-400">
+                  6am / 06:00 Finish (Light Blue)
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-pink-200 text-slate-950 font-bold border border-pink-400">
+                  2am / 02:00 Finish (Pink)
+                </span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-white text-slate-950 font-bold border border-slate-300">
+                  RDO (White)
+                </span>
               </div>
 
               {handoverSubTab === "daily" ? (
@@ -3858,8 +4141,9 @@
                         onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, status: e.target.value })}
                         className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-2"
                       >
-                        <option value="Off / Leave">Off / Leave</option>
+                        <option value="Leave">Leave</option>
                         <option value="Sick">Sick</option>
+                        <option value="RDO">RDO</option>
                         <option value="Training">Training</option>
                       </select>
 
@@ -3910,7 +4194,7 @@
                           <th className="py-3 px-3">Track</th>
                           <th className="py-3 px-3">Who Is Working</th>
                           <th className="py-3 px-3">Role</th>
-                          <th className="py-3 px-3">Shift (06:00–06:00)</th>
+                          <th className="py-3 px-3">Shift Time (06:00–06:00)</th>
                           <th className="py-3 px-3">Note</th>
                         </tr>
                       </thead>
@@ -3922,67 +4206,71 @@
                             </td>
                           </tr>
                         ) : (
-                          visibleHandoverRows.map((row) => (
-                            <tr key={`${row.track}-${row.sequence}-${row.personKey}`} className={row.isOff ? "bg-rose-500/10" : row.isChanged ? "bg-amber-500/10" : "hover:bg-slate-800/40"}>
-                              <td className="py-2.5 px-3 font-mono font-bold text-blue-300 whitespace-nowrap">
-                                {row.linkLabel}
-                              </td>
-                              <td className="py-2.5 px-3 font-mono font-bold">
-                                <span className={`px-2 py-0.5 rounded text-[11px] ${
-                                  row.track === "TL"
-                                    ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"
-                                    : "bg-slate-800 text-slate-300 border border-slate-700"
-                                }`}>
-                                  {row.track}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-3 font-semibold text-white whitespace-nowrap">
-                                {row.name}
-                                {row.isOff && (
-                                  <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-500/25 text-rose-200 border border-rose-500/40">
-                                    Off / Leave
+                          visibleHandoverRows.map((row) => {
+                            const shiftStyle = getShiftVisualStyle(row.shift);
+                            return (
+                              <tr key={`${row.track}-${row.sequence}-${row.personKey}`} className="hover:bg-slate-800/40">
+                                <td className="py-2.5 px-3 font-mono font-bold text-blue-300 whitespace-nowrap">
+                                  {row.linkLabel}
+                                </td>
+                                <td className="py-2.5 px-3 font-mono font-bold">
+                                  <span className={`px-2 py-0.5 rounded text-[11px] ${
+                                    row.track === "TL"
+                                      ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"
+                                      : "bg-slate-800 text-slate-300 border border-slate-700"
+                                  }`}>
+                                    {row.track}
                                   </span>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <select
-                                  value={row.role}
-                                  onChange={(e) => handleEditHandoverDailyField(row, "role", e.target.value)}
-                                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
-                                >
-                                  {!HANDOVER_ROLE_OPTIONS.includes(row.role) && (
-                                    <option value={row.role}>{row.role}</option>
+                                </td>
+                                <td className="py-2.5 px-3 font-semibold text-white whitespace-nowrap">
+                                  {row.name}
+                                  {row.isChanged && (
+                                    <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-500/25 text-amber-200 border border-amber-500/40">
+                                      Modified
+                                    </span>
                                   )}
-                                  {HANDOVER_ROLE_OPTIONS.map((opt) => (
-                                    <option key={opt} value={opt}>{opt}</option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <select
-                                  value={row.shift}
-                                  onChange={(e) => handleEditHandoverDailyField(row, "shift", e.target.value)}
-                                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
-                                >
-                                  {!HANDOVER_SHIFT_OPTIONS.includes(row.shift) && (
-                                    <option value={row.shift}>{row.shift}</option>
-                                  )}
-                                  {HANDOVER_SHIFT_OPTIONS.map((opt) => (
-                                    <option key={opt} value={opt}>{opt}</option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td className="py-2.5 px-3">
-                                <input
-                                  type="text"
-                                  value={row.notes}
-                                  onChange={(e) => handleEditHandoverDailyField(row, "notes", e.target.value)}
-                                  placeholder="Handover note..."
-                                  className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none"
-                                />
-                              </td>
-                            </tr>
-                          ))
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <select
+                                    value={row.role}
+                                    onChange={(e) => handleEditHandoverDailyField(row, "role", e.target.value)}
+                                    className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
+                                  >
+                                    {!HANDOVER_ROLE_OPTIONS.includes(row.role) && (
+                                      <option value={row.role}>{row.role}</option>
+                                    )}
+                                    {HANDOVER_ROLE_OPTIONS.map((opt) => (
+                                      <option key={opt} value={opt}>{opt}</option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="text"
+                                      list="shift-preset-list"
+                                      value={row.shift}
+                                      onChange={(e) => handleEditHandoverDailyField(row, "shift", e.target.value)}
+                                      onBlur={(e) => handleEditHandoverDailyField(row, "shift", normalizeShiftToken(e.target.value))}
+                                      className={`w-32 rounded-lg px-2.5 py-1 text-xs font-mono focus:outline-none ${shiftStyle.pillClass}`}
+                                    />
+                                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${shiftStyle.pillClass}`}>
+                                      {shiftStyle.badgeLabel}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="py-2.5 px-3">
+                                  <input
+                                    type="text"
+                                    value={row.notes}
+                                    onChange={(e) => handleEditHandoverDailyField(row, "notes", e.target.value)}
+                                    placeholder="Handover note..."
+                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
@@ -4047,14 +4335,17 @@
                           </div>
                         )}
                         <div className="flex flex-wrap gap-2">
-                          {(activeArchiveRecord.rows || []).map((r, i) => (
-                            <span
-                              key={i}
-                              className="bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-md text-slate-300"
-                            >
-                              <strong className="text-blue-300">{r.linkLabel}:</strong> {r.name} ({r.shift})
-                            </span>
-                          ))}
+                          {(activeArchiveRecord.rows || []).map((r, i) => {
+                            const st = getShiftVisualStyle(r.shift);
+                            return (
+                              <span
+                                key={i}
+                                className={`px-2.5 py-1 rounded-md text-xs ${st.pillClass}`}
+                              >
+                                {r.linkLabel}: {r.name} ({r.shift})
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                     ) : (
@@ -4067,16 +4358,16 @@
                   </div>
                 </div>
               ) : (
-                /* MASTER ROSTER & LOCK IN LOAD-OUT DATE RANGE */
+                /* MASTER ROSTER: LOCK LOAD-OUT START DATE + 14-DAY EDITABLE ROSTER PATTERN & EXCEL IMPORT */
                 <div className="space-y-4 text-xs">
                   <form onSubmit={handleLockCurrentDateRange} className="bg-slate-900 border border-emerald-500/30 rounded-xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                          Lock In Load-Out with Current Date Range
+                          Lock In Load-Out Start Date (Day 1 of 14-Day Block)
                         </h3>
                         <p className="text-xs text-slate-400">
-                          Set the current date range to lock in the active load-out baseline. Roster rotation advances from this point forward.
+                          Choose the start date of the current 2-week block to lock it in. Day 1 through Day 14 below map directly from that date and rotate across future 2-week blocks.
                         </p>
                       </div>
                       {lockedRange.lockedAt && (
@@ -4088,29 +4379,49 @@
 
                     <div className="flex flex-wrap items-center gap-3">
                       <label className="flex items-center gap-2 text-slate-300">
-                        <span>Range Start:</span>
+                        <span>Block Start Date (Day 1):</span>
                         <input
                           type="date"
                           value={lockedRange.startDate}
-                          onChange={(e) => setLockedRange({ ...lockedRange, startDate: e.target.value })}
+                          onChange={(e) => {
+                            const nextStart = e.target.value;
+                            setLockedRange({
+                              ...lockedRange,
+                              startDate: nextStart,
+                              endDate: nextStart ? addDaysISO(nextStart, 13) : lockedRange.endDate
+                            });
+                          }}
                           className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
                         />
                       </label>
-                      <label className="flex items-center gap-2 text-slate-300">
-                        <span>Range End:</span>
-                        <input
-                          type="date"
-                          value={lockedRange.endDate}
-                          onChange={(e) => setLockedRange({ ...lockedRange, endDate: e.target.value })}
-                          className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
-                        />
-                      </label>
+                      <span className="text-slate-400 font-mono">
+                        → Block End (Day 14): <strong className="text-white">{lockedRange.startDate ? addDaysISO(lockedRange.startDate, 13) : "--"}</strong>
+                      </span>
                       <button
                         type="submit"
                         className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-1.5 rounded-lg transition"
                       >
-                        🔒 Lock Load-Out Range
+                        🔒 Lock Load-Out Date
                       </button>
+
+                      <input
+                        ref={excelFileInputRef}
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleExcelFileUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowHandoverPasteBox(true);
+                          excelFileInputRef.current && excelFileInputRef.current.click();
+                        }}
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3.5 py-1.5 rounded-lg transition"
+                      >
+                        📂 Upload Excel Sheet (.xlsx)
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -4119,7 +4430,7 @@
                         }}
                         className="bg-slate-800 hover:bg-slate-700 text-blue-300 border border-slate-700 font-semibold px-3 py-1.5 rounded-lg transition"
                       >
-                        {showHandoverPasteBox ? "Hide Paste Roster" : "Paste Roster Lines"}
+                        {showHandoverPasteBox ? "Hide Excel Paste / Import" : "📋 Paste From Excel"}
                       </button>
                     </div>
 
@@ -4133,31 +4444,91 @@
 
                   {showHandoverPasteBox && (
                     <div className="bg-slate-900 border border-blue-500/30 rounded-xl p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-blue-300">
+                          Paste rows directly from Excel (Name + up to 14 days of shifts) or select a sheet tab from an uploaded workbook:
+                        </span>
+                        {excelSheetOptions.length > 0 && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-slate-400">Excel Tab:</span>
+                            <select
+                              value={selectedExcelSheet}
+                              onChange={(e) => setSelectedExcelSheet(e.target.value)}
+                              className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs"
+                            >
+                              {excelSheetOptions.map((sName) => (
+                                <option key={sName} value={sName}>{sName}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
                       <textarea
-                        rows="3"
+                        rows="4"
                         value={handoverPasteText}
-                        onChange={(e) => setHandoverPasteText(e.target.value)}
-                        placeholder={`Paste lines (Name [Tab] Track [Tab] Role [Tab] Shift):\nGareth Selby\tTL\tActing TL\tDay (06:00-18:00)\nFernando De Mattos\tTL\tTeam Leader\tNight (18:00-06:00)`}
+                        onChange={(e) => {
+                          setSelectedExcelSheet("");
+                          setHandoverPasteText(e.target.value);
+                        }}
+                        placeholder={`Copy cells from Excel and paste here (Name [Tab] Day1 [Tab] Day2 ... Day14):\nGareth Selby\t06:00-18:00\t06:00-18:00\tRDO\tRDO\t18:00-06:00\t18:00-06:00\tRDO\t06:00-18:00\t06:00-18:00\tRDO\tRDO\t18:00-06:00\t18:00-06:00\tRDO`}
                         className="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-lg p-3 text-xs font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none"
                       />
+
                       {handoverPastePreview.length > 0 && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-slate-300 font-semibold">
-                            Parsed {handoverPastePreview.length} staff rows
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleApplyHandoverPaste}
-                            className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-3.5 py-1.5 rounded-lg text-xs"
-                          >
-                            Apply {handoverPastePreview.length} Staff
-                          </button>
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs text-emerald-300 font-semibold">
+                              Ready to import {handoverPastePreview.length} staff rows with 14-day shift patterns:
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleApplyHandoverPaste}
+                              className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-1.5 rounded-lg text-xs"
+                            >
+                              Apply {handoverPastePreview.length} Staff to Master Roster
+                            </button>
+                          </div>
+
+                          <div className="overflow-x-auto bg-slate-950 border border-slate-800 rounded-lg p-2">
+                            <table className="w-full text-left border-collapse text-[11px] min-w-max">
+                              <thead>
+                                <tr className="text-slate-400 border-b border-slate-800">
+                                  <th className="py-1 px-2">Link</th>
+                                  <th className="py-1 px-2">Name</th>
+                                  <th className="py-1 px-2">Track</th>
+                                  {Array.from({ length: 14 }, (_, d) => (
+                                    <th key={d} className="py-1 px-1.5 text-center">D{d + 1}</th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {handoverPastePreview.map((p, idx) => (
+                                  <tr key={idx} className="border-b border-slate-900">
+                                    <td className="py-1 px-2 font-mono text-blue-300">{p.linkLabel}</td>
+                                    <td className="py-1 px-2 font-bold text-white">{p.name}</td>
+                                    <td className="py-1 px-2 text-slate-300">{p.track}</td>
+                                    {p.days.map((dShift, dIdx) => {
+                                      const st = getShiftVisualStyle(dShift);
+                                      return (
+                                        <td key={dIdx} className="py-1 px-1">
+                                          <span className={`block text-center px-1.5 py-0.5 rounded font-mono text-[10px] ${st.pillClass}`}>
+                                            {dShift}
+                                          </span>
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         </div>
                       )}
                     </div>
                   )}
 
-                  {/* Assign Name to Each Line / Link */}
+                  {/* Add New Link / Staff Row */}
                   <form onSubmit={handleAddMasterPerson} className="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-slate-900 p-3 rounded-xl border border-slate-700">
                     <input
                       type="text"
@@ -4182,98 +4553,121 @@
                       {HANDOVER_ROLE_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
                     <select
-                      value={newRosterPerson.shift}
-                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, shift: e.target.value })}
+                      value={newRosterPerson.presetPattern}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, presetPattern: e.target.value })}
                       className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
                     >
-                      {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>{s}</option>)}
+                      <option value="A">Starter Pattern A (06:00 / 18:00)</option>
+                      <option value="B">Starter Pattern B (18:00 / 06:00)</option>
+                      <option value="C">Starter Pattern C (06:00 / 14:00–02:00)</option>
                     </select>
                     <button
                       type="submit"
                       className="bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg px-3 py-1.5 transition"
                     >
-                      + Add Line Staff
+                      + Add Link Line
                     </button>
                   </form>
 
+                  {/* Editable 14-Day Master Roster Grid */}
                   <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
+                    <table className="w-full text-left border-collapse min-w-max">
                       <thead>
-                        <tr className="bg-slate-950 text-slate-400 uppercase border-b border-slate-700">
-                          <th className="py-2.5 px-3">Link / Line</th>
-                          <th className="py-2.5 px-3">Order</th>
-                          <th className="py-2.5 px-3">Track</th>
-                          <th className="py-2.5 px-3">Assigned Name</th>
-                          <th className="py-2.5 px-3">Role</th>
-                          <th className="py-2.5 px-3">Base Shift</th>
+                        <tr className="bg-slate-950 text-slate-400 uppercase border-b border-slate-700 text-[11px]">
+                          <th className="py-2.5 px-2.5 sticky left-0 bg-slate-950 z-10">Link</th>
+                          <th className="py-2.5 px-2">Order</th>
+                          <th className="py-2.5 px-2">Track</th>
+                          <th className="py-2.5 px-2.5">Assigned Name</th>
+                          <th className="py-2.5 px-2">Role</th>
+                          {Array.from({ length: 14 }, (_, dIdx) => {
+                            const sampleDate = lockedRange.startDate ? addDaysISO(lockedRange.startDate, dIdx) : "";
+                            return (
+                              <th key={dIdx} className="py-2 px-1.5 text-center border-l border-slate-800">
+                                <div className="font-bold text-slate-200">Day {dIdx + 1}</div>
+                                {sampleDate && (
+                                  <div className="text-[10px] font-mono text-slate-400 font-normal">
+                                    {formatShortDayLabel(sampleDate)}
+                                  </div>
+                                )}
+                              </th>
+                            );
+                          })}
                           <th className="py-2.5 px-3 text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800">
-                        {handoverMaster.map((person, idx) => (
-                          <tr key={person.id} className="hover:bg-slate-800/40">
-                            <td className="py-2 px-3 font-mono font-bold text-blue-300">
-                              <input
-                                type="text"
-                                value={person.linkLabel || `${person.track} Link ${person.lineNumber || person.sequence}`}
-                                onChange={(e) => handleUpdateMasterField(person.id, "linkLabel", e.target.value)}
-                                className="w-28 bg-slate-800 border border-slate-700 text-blue-200 rounded px-2 py-1 text-xs font-mono"
-                              />
-                            </td>
-                            <td className="py-2 px-3 space-x-1">
-                              <button
-                                type="button"
-                                onClick={() => handleMoveMasterPerson(idx, -1)}
-                                className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
-                              >
-                                ↑
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleMoveMasterPerson(idx, 1)}
-                                className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
-                              >
-                                ↓
-                              </button>
-                            </td>
-                            <td className="py-2 px-3 font-mono font-bold">{person.track}</td>
-                            <td className="py-2 px-3">
-                              <input
-                                type="text"
-                                value={person.name}
-                                onChange={(e) => handleUpdateMasterField(person.id, "name", e.target.value)}
-                                className="w-40 bg-slate-800 border border-slate-700 text-white font-semibold rounded px-2 py-1 text-xs"
-                              />
-                            </td>
-                            <td className="py-2 px-3">
-                              <select
-                                value={person.role}
-                                onChange={(e) => handleUpdateMasterField(person.id, "role", e.target.value)}
-                                className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
-                              >
-                                {HANDOVER_ROLE_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
-                              </select>
-                            </td>
-                            <td className="py-2 px-3">
-                              <select
-                                value={person.shift}
-                                onChange={(e) => handleUpdateMasterField(person.id, "shift", e.target.value)}
-                                className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
-                              >
-                                {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>{s}</option>)}
-                              </select>
-                            </td>
-                            <td className="py-2 px-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveMasterPerson(person.id)}
-                                className="text-red-400 hover:text-red-300"
-                              >
-                                Remove
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                        {handoverMaster.map((person, idx) => {
+                          const days14 = ensure14DayPattern(person.days, DEFAULT_14_DAY_PATTERN_A);
+                          return (
+                            <tr key={person.id} className="hover:bg-slate-800/40">
+                              <td className="py-2 px-2.5 sticky left-0 bg-slate-900 z-10 font-mono font-bold text-blue-300">
+                                <input
+                                  type="text"
+                                  value={person.linkLabel || `${person.track} Link ${person.lineNumber || person.sequence}`}
+                                  onChange={(e) => handleUpdateMasterField(person.id, "linkLabel", e.target.value)}
+                                  className="w-24 bg-slate-800 border border-slate-700 text-blue-200 rounded px-2 py-1 text-xs font-mono"
+                                />
+                              </td>
+                              <td className="py-2 px-2 space-x-1 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveMasterPerson(idx, -1)}
+                                  className="px-1.5 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveMasterPerson(idx, 1)}
+                                  className="px-1.5 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
+                                >
+                                  ↓
+                                </button>
+                              </td>
+                              <td className="py-2 px-2 font-mono font-bold">{person.track}</td>
+                              <td className="py-2 px-2.5">
+                                <input
+                                  type="text"
+                                  value={person.name}
+                                  onChange={(e) => handleUpdateMasterField(person.id, "name", e.target.value)}
+                                  className="w-36 bg-slate-800 border border-slate-700 text-white font-semibold rounded px-2 py-1 text-xs"
+                                />
+                              </td>
+                              <td className="py-2 px-2">
+                                <select
+                                  value={person.role}
+                                  onChange={(e) => handleUpdateMasterField(person.id, "role", e.target.value)}
+                                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
+                                >
+                                  {HANDOVER_ROLE_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                                </select>
+                              </td>
+                              {days14.map((shiftVal, dIdx) => {
+                                const st = getShiftVisualStyle(shiftVal);
+                                return (
+                                  <td key={dIdx} className="py-1.5 px-1 border-l border-slate-800/70">
+                                    <input
+                                      type="text"
+                                      list="shift-preset-list"
+                                      value={shiftVal}
+                                      onChange={(e) => handleUpdateMasterDayCell(person.id, dIdx, e.target.value)}
+                                      className={`w-24 text-center rounded px-1.5 py-1 text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 ${st.pillClass}`}
+                                    />
+                                  </td>
+                                );
+                              })}
+                              <td className="py-2 px-3 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMasterPerson(person.id)}
+                                  className="text-red-400 hover:text-red-300"
+                                >
+                                  Remove
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -4282,7 +4676,7 @@
             </main>
           )}
 
-          {/* SEPARATE TWO-WEEK BLOCK TAB: Defaults to Current Block, 6+ Month Lookahead & Saved Archive */}
+          {/* SEPARATE TWO-WEEK BLOCK TAB: Color-coded shifts, Current Block default, 6+ Month Lookahead & Saved Archive */}
           {activeTab === "twoweek" && (
             <main className="max-w-7xl mx-auto bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-4 shadow-2xl">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
@@ -4304,7 +4698,7 @@
                     )}
                   </h2>
                   <p className="text-xs text-slate-400">
-                    Shows who is scheduled on each link across all 14 days &bull; Carries multi-day leave forward &bull; Preview available 6+ months ahead (up to +14 blocks / ~6.5 months)
+                    Carries Master Roster 14-day patterns &amp; multi-day leave across all 14 days &bull; Click any cell to open that day&apos;s 06:00–06:00 Handover
                   </p>
                 </div>
 
@@ -4340,10 +4734,25 @@
                 </div>
               </div>
 
-              {/* 6+ Month Forward Quick Jump Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs">
+              {/* Color Key & 6+ Month Forward Quick Jump Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-amber-200 text-slate-950 font-bold border border-amber-400">
+                    06:00 Start
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-sky-200 text-slate-950 font-bold border border-sky-400">
+                    6am Finish
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-pink-200 text-slate-950 font-bold border border-pink-400">
+                    2am Finish
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white text-slate-950 font-bold border border-slate-300">
+                    RDO
+                  </span>
+                </div>
+
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-slate-400 font-semibold mr-1">6-Month+ Preview Jump:</span>
+                  <span className="text-slate-400 font-semibold mr-1">6-Month+ Jump:</span>
                   {[0, 1, 2, 4, 6, 8, 10, 12, 14].map((blkOffset) => {
                     const label = blkOffset === 0 ? "Current" : `+${blkOffset} (${Math.round((blkOffset * 2) / 4.33)}m)`;
                     return (
@@ -4351,7 +4760,7 @@
                         key={blkOffset}
                         type="button"
                         onClick={() => setTwoWeekOffset(blkOffset)}
-                        className={`px-2.5 py-1 rounded-md font-mono font-semibold transition ${
+                        className={`px-2 py-1 rounded-md font-mono font-semibold transition ${
                           twoWeekOffset === blkOffset
                             ? "bg-blue-600 text-white"
                             : "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
@@ -4362,10 +4771,11 @@
                     );
                   })}
                 </div>
-                {blockSaveFeedback && (
-                  <span className="text-emerald-300 font-medium">{blockSaveFeedback}</span>
-                )}
               </div>
+
+              {blockSaveFeedback && (
+                <div className="text-xs text-emerald-300 font-medium">{blockSaveFeedback}</div>
+              )}
 
               {/* 14-Day Link Schedule Grid */}
               <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
@@ -4379,7 +4789,7 @@
                           <th
                             key={dayIso}
                             className={`py-2.5 px-2.5 text-center border-r border-slate-800/70 ${
-                              isTodayOp ? "bg-indigo-950/70 text-indigo-200" : ""
+                              isTodayOp ? "bg-indigo-950/90 text-indigo-200 ring-1 ring-inset ring-indigo-500/60" : ""
                             }`}
                           >
                             <div className="font-bold">{formatShortDayLabel(dayIso)}</div>
@@ -4401,7 +4811,7 @@
                           if (!cell) {
                             return <td key={dayIso} className="py-2 px-2 text-center text-slate-600 border-r border-slate-800/50">--</td>;
                           }
-                          const isNight = cell.shift.toLowerCase().includes("night");
+                          const st = getShiftVisualStyle(cell.shift);
                           return (
                             <td
                               key={dayIso}
@@ -4411,23 +4821,11 @@
                                 setActiveTab("handover");
                               }}
                               title={`${cell.name} — ${cell.shift} (${dayIso}). Click to open 06:00–06:00 Handover for this day.`}
-                              className={`py-2 px-2 border-r border-slate-800/50 cursor-pointer transition ${
-                                cell.isOff
-                                  ? "bg-rose-500/15 hover:bg-rose-500/25"
-                                  : isNight
-                                  ? "bg-indigo-950/40 hover:bg-indigo-900/50"
-                                  : "hover:bg-slate-800"
-                              }`}
+                              className={`py-2 px-2 border-r border-slate-400/30 cursor-pointer transition hover:brightness-95 ${st.cellClass}`}
                             >
-                              <div className="font-semibold text-white truncate max-w-[110px]">{cell.name}</div>
-                              <div className={`text-[10px] font-mono mt-0.5 ${
-                                cell.isOff
-                                  ? "text-rose-300 font-bold"
-                                  : isNight
-                                  ? "text-indigo-300"
-                                  : "text-emerald-300"
-                              }`}>
-                                {cell.isOff ? cell.shift : (isNight ? "Night 18–06" : "Day 06–18")}
+                              <div className="font-extrabold truncate max-w-[115px]">{cell.name}</div>
+                              <div className={`text-[11px] font-mono font-bold mt-0.5 ${st.subTextClass}`}>
+                                {cell.shift}
                               </div>
                             </td>
                           );
