@@ -131,20 +131,19 @@
       tempGrid: "N/A"
     }));
 
-    // Master Roster defaults for Handover Tab (TL & Gate tracks rotate independently every 2 weeks)
+    // Master Roster defaults with 2-week block shifts (Block 1 = Wks 1-2, Block 2 = Wks 3-4)
     const DEFAULT_HANDOVER_MASTER = [
-      { id: "tl-1", name: "Gareth Selby", track: "TL", role: "Acting TL", shift: "Day (06:00-18:00)", lineNumber: 1, sequence: 1 },
-      { id: "tl-2", name: "Fernando De Mattos", track: "TL", role: "Team Leader", shift: "Night (18:00-06:00)", lineNumber: 2, sequence: 2 },
-      { id: "tl-3", name: "JT", track: "TL", role: "Team Leader", shift: "Day (06:00-18:00)", lineNumber: 3, sequence: 3 },
-      { id: "gt-1", name: "Saia Mataele", track: "Gate", role: "Gate Officer", shift: "Day (06:00-18:00)", lineNumber: 1, sequence: 1 },
-      { id: "gt-2", name: "Lance", track: "Gate", role: "Gate Officer", shift: "Night (18:00-06:00)", lineNumber: 2, sequence: 2 }
+      { id: "tl-1", name: "Gareth Selby", track: "TL", role: "Acting TL", shift: "Day (06:00-18:00)", block1Shift: "Day (06:00-18:00)", block2Shift: "Night (18:00-06:00)", lineNumber: 1, sequence: 1 },
+      { id: "tl-2", name: "Fernando De Mattos", track: "TL", role: "Team Leader", shift: "Night (18:00-06:00)", block1Shift: "Night (18:00-06:00)", block2Shift: "Day (06:00-18:00)", lineNumber: 2, sequence: 2 },
+      { id: "tl-3", name: "JT", track: "TL", role: "Team Leader", shift: "Day (06:00-18:00)", block1Shift: "Day (06:00-18:00)", block2Shift: "Night (18:00-06:00)", lineNumber: 3, sequence: 3 },
+      { id: "gt-1", name: "Saia Mataele", track: "Gate", role: "Gate Officer", shift: "Day (06:00-18:00)", block1Shift: "Day (06:00-18:00)", block2Shift: "Night (18:00-06:00)", lineNumber: 1, sequence: 1 },
+      { id: "gt-2", name: "Lance", track: "Gate", role: "Gate Officer", shift: "Night (18:00-06:00)", block1Shift: "Night (18:00-06:00)", block2Shift: "Day (06:00-18:00)", lineNumber: 2, sequence: 2 }
     ];
 
     const HANDOVER_ROLE_OPTIONS = ["Team Leader", "Acting TL", "Gate Officer", "Yard / Hoist", "Off / Absent"];
     const HANDOVER_SHIFT_OPTIONS = ["Day (06:00-18:00)", "Night (18:00-06:00)", "Leave / Off", "Sick", "Acting Up", "Training"];
     const normRosterKey = (val) => String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
 
-    // Sequence Normalization & Smart Paste Parser for Master Roster
     function normalizeMasterSequences(list) {
       const tracks = ["TL", "Gate"];
       const result = [];
@@ -153,22 +152,32 @@
           .filter((item) => item && item.track === trk)
           .sort((a, b) => (a.sequence ?? 9999) - (b.sequence ?? 9999));
         group.forEach((person, idx) => {
+          const baseShift = person.shift || "Day (06:00-18:00)";
+          const altShift = baseShift.toLowerCase().includes("night") ? "Day (06:00-18:00)" : "Night (18:00-06:00)";
           result.push({
             ...person,
             track: trk,
             sequence: idx + 1,
-            lineNumber: person.lineNumber || idx + 1
+            lineNumber: person.lineNumber || idx + 1,
+            shift: baseShift,
+            block1Shift: person.block1Shift || baseShift,
+            block2Shift: person.block2Shift || altShift
           });
         });
       });
       (Array.isArray(list) ? list : [])
         .filter((item) => item && !tracks.includes(item.track))
         .forEach((person, idx) => {
+          const baseShift = person.shift || "Day (06:00-18:00)";
+          const altShift = baseShift.toLowerCase().includes("night") ? "Day (06:00-18:00)" : "Night (18:00-06:00)";
           result.push({
             ...person,
             track: person.track || "Gate",
             sequence: person.sequence || idx + 1,
-            lineNumber: person.lineNumber || idx + 1
+            lineNumber: person.lineNumber || idx + 1,
+            shift: baseShift,
+            block1Shift: person.block1Shift || baseShift,
+            block2Shift: person.block2Shift || altShift
           });
         });
       return result;
@@ -185,6 +194,33 @@
       return fallbackTrack;
     }
 
+    function isSkippableRosterLine(line, cols) {
+      const joined = line.toLowerCase().trim();
+      if (!joined) return true;
+      if (/^(total|subtotal|summary|headcount|staff|roster|legend|notes?|week\s*\d+|block\s*\d+|mon|tue|wed|thu|fri|sat|sun)\b/.test(joined)) {
+        return true;
+      }
+      if (/^[\d\s\-/.,:]+$/.test(joined)) return true;
+      const first = (cols[0] || "").trim().toLowerCase();
+      const second = (cols[1] || "").trim().toLowerCase();
+      if (
+        (first === "name" || first === "staff" || first === "operator" || first === "employee") &&
+        (second.includes("track") || second.includes("role") || second.includes("shift") || second.includes("block") || second === "")
+      ) {
+        return true;
+      }
+      return false;
+    }
+
+    function normalizeShiftLabel(val) {
+      const s = String(val || "").trim();
+      if (!s) return "";
+      if (/night|18:00/i.test(s)) return "Night (18:00-06:00)";
+      if (/day|06:00|14:00|10:00|08:00/i.test(s)) return "Day (06:00-18:00)";
+      return s;
+    }
+
+    // One person row per non-empty staff row, keeping 2-week blocks together
     function parsePastedMasterText(rawText, existingMaster) {
       const lines = String(rawText || "")
         .split(/\r?\n/)
@@ -196,41 +232,32 @@
       const existingByName = new Map();
       (existingMaster || []).forEach((p) => existingByName.set(normRosterKey(p.name), p));
 
-      const rows = lines.map((line, lineIdx) => {
+      const rows = [];
+      lines.forEach((line, lineIdx) => {
         const cols = line.includes("\t")
           ? line.split("\t").map((c) => c.trim())
           : line.split(/\s{2,}|,/).map((c) => c.trim());
 
-        const firstLower = (cols[0] || "").toLowerCase();
-        const secondLower = (cols[1] || "").toLowerCase();
-        if (
-          lineIdx === 0 &&
-          (firstLower === "name" || firstLower === "staff" || firstLower === "operator") &&
-          (secondLower.includes("track") || secondLower.includes("role") || secondLower.includes("shift") || secondLower.includes("line") || secondLower === "")
-        ) {
-          return null;
-        }
-
-        if (/^\d+$/.test(cols[0] || "") && cols.length === 1) {
-          return null;
-        }
+        if (isSkippableRosterLine(line, cols)) return;
 
         let name = cols[0] || "";
         let track = "";
         let role = "";
-        let shift = "";
         let lineNum = null;
-        let notes = "";
+        const extraCols = [];
 
         if (/^\d+$/.test(name) && cols[1] && !/^\d+$/.test(cols[1])) {
           lineNum = Number(name);
           name = cols[1];
-          cols.splice(0, 2);
+          extraCols.push(...cols.slice(2));
         } else {
-          cols.shift();
+          extraCols.push(...cols.slice(1));
         }
 
-        cols.forEach((val) => {
+        const shiftTokens = [];
+        const noteTokens = [];
+
+        extraCols.forEach((val) => {
           if (!val) return;
           if (/^\d+$/.test(val) && lineNum === null) {
             lineNum = Number(val);
@@ -239,56 +266,56 @@
             if (/acting/i.test(val) && !role) role = "Acting TL";
             if (/team\s*leader|\btl\b/i.test(val) && !role) role = "Team Leader";
             if (/gate|reefer|rfr/i.test(val) && !role) role = "Gate Officer";
-          } else if (!shift && /(\d{1,2}:\d{2}|day|night|leave|sick|training|acting|hours|80|84|88|92|96)/i.test(val)) {
-            if (/night|18:00/i.test(val)) shift = "Night (18:00-06:00)";
-            else if (/day|06:00|14:00|10:00|08:00/i.test(val)) shift = "Day (06:00-18:00)";
-            else shift = val;
           } else if (!role && HANDOVER_ROLE_OPTIONS.some((r) => r.toLowerCase() === val.toLowerCase())) {
             role = val;
+          } else if (/(\d{1,2}:\d{2}|day|night|leave|sick|training|acting|off)/i.test(val)) {
+            shiftTokens.push(normalizeShiftLabel(val));
           } else {
-            notes = notes ? `${notes} • ${val}` : val;
+            noteTokens.push(val);
           }
         });
 
         const cleanName = name.replace(/\s+/g, " ").trim();
-        if (!cleanName) return null;
+        if (!cleanName || /^[\d\W]+$/.test(cleanName)) return;
 
         const match = existingByName.get(normRosterKey(cleanName));
-        const resolvedTrack = track || match?.track || detectRosterTrack(`${cleanName} ${notes}`, "Gate");
+        const resolvedTrack = track || match?.track || detectRosterTrack(`${cleanName} ${noteTokens.join(" ")}`, "Gate");
         const resolvedRole = role || match?.role || (resolvedTrack === "TL" ? "Team Leader" : "Gate Officer");
-        const resolvedShift = shift || match?.shift || "Day (06:00-18:00)";
+        const block1Shift = shiftTokens[0] || match?.block1Shift || match?.shift || "Day (06:00-18:00)";
+        const altDefault = block1Shift.toLowerCase().includes("night") ? "Day (06:00-18:00)" : "Night (18:00-06:00)";
+        const block2Shift = shiftTokens[1] || match?.block2Shift || altDefault;
+        const notes = [...shiftTokens.slice(2), ...noteTokens].filter(Boolean).join(" • ");
 
-        return {
+        rows.push({
           id: match?.id || `m-${Date.now()}-${lineIdx}`,
           name: cleanName,
           track: resolvedTrack,
           role: resolvedRole,
-          shift: resolvedShift,
+          shift: block1Shift,
+          block1Shift,
+          block2Shift,
           lineNumber: lineNum ?? match?.lineNumber ?? null,
           notes,
           isNew: !match,
-          previousSequence: match?.sequence ?? null
-        };
-      }).filter(Boolean);
-
-      const byTrack = { TL: [], Gate: [] };
-      rows.forEach((r, idx) => {
-        const bucket = byTrack[r.track] || byTrack.Gate;
-        bucket.push({ ...r, _rawIdx: idx });
+          previousSequence: match?.sequence ?? null,
+          _rawIdx: lineIdx
+        });
       });
 
       const sequenced = [];
       ["TL", "Gate"].forEach((trk) => {
-        const sorted = [...byTrack[trk]].sort((a, b) => {
-          if (a.lineNumber !== null && b.lineNumber !== null) return a.lineNumber - b.lineNumber;
-          if (a.lineNumber !== null) return -1;
-          if (b.lineNumber !== null) return 1;
-          if (a.previousSequence !== null && b.previousSequence !== null) {
-            return a.previousSequence - b.previousSequence;
-          }
-          return a._rawIdx - b._rawIdx;
-        });
-        sorted.forEach((item, i) => {
+        const group = rows
+          .filter((r) => r.track === trk)
+          .sort((a, b) => {
+            if (a.lineNumber !== null && b.lineNumber !== null) return a.lineNumber - b.lineNumber;
+            if (a.lineNumber !== null) return -1;
+            if (b.lineNumber !== null) return 1;
+            if (a.previousSequence !== null && b.previousSequence !== null) {
+              return a.previousSequence - b.previousSequence;
+            }
+            return a._rawIdx - b._rawIdx;
+          });
+        group.forEach((item, i) => {
           const { _rawIdx, ...clean } = item;
           sequenced.push({
             ...clean,
@@ -966,7 +993,7 @@
 
       const [logSearchQuery, setLogSearchQuery] = useState("");
 
-      // Daily Handover & Sequence-Locked 3-Layer Roster State
+      // Handover & 2-Week Block Roster State
       const [handoverDate, setHandoverDate] = useState(() => new Date().toISOString().split("T")[0]);
       const [handoverSubTab, setHandoverSubTab] = useState("daily"); // "daily" | "master"
       const [showHandoverChangesOnly, setShowHandoverChangesOnly] = useState(false);
@@ -987,7 +1014,9 @@
         name: "",
         track: "Gate",
         role: "Gate Officer",
-        shift: "Day (06:00-18:00)"
+        shift: "Day (06:00-18:00)",
+        block1Shift: "Day (06:00-18:00)",
+        block2Shift: "Night (18:00-06:00)"
       });
 
       const dropdownRef = useRef(null);
@@ -1924,7 +1953,7 @@
         );
       });
 
-      // Sequence-Locked Paste Preview & Apply Logic for Master Roster
+      // Paste Preview & Apply Logic for Master Roster (accurate person count + 2-week blocks)
       const handoverPastePreview = useMemo(
         () => parsePastedMasterText(handoverPasteText, handoverMaster),
         [handoverPasteText, handoverMaster]
@@ -1951,7 +1980,7 @@
         saveHandoverMasterList(handoverPastePreview);
         setHandoverPasteText("");
         setHandoverPasteMessage(
-          `Applied ${handoverPastePreview.length} staff in sequence (snapshot saved for 1-click Undo).`
+          `Applied ${handoverPastePreview.length} staff in 2-week blocks (snapshot saved for Undo).`
         );
       };
 
@@ -1974,6 +2003,8 @@
         return Math.floor(diffDays / 14);
       })();
 
+      const activeBlockIndex = ((handoverCycleOffset % 2) + 2) % 2; // 0 = 2-Wk Block 1, 1 = 2-Wk Block 2
+
       const rotatedHandoverMaster = (() => {
         const rotateTrack = (trackName) => {
           const group = handoverMaster
@@ -1984,11 +2015,16 @@
           const step = ((handoverCycleOffset % len) + len) % len;
           return group.map((person, idx) => {
             const slotPerson = group[(idx + step) % len];
+            const b1 = person.block1Shift || person.shift || "Day (06:00-18:00)";
+            const b2 = person.block2Shift || (b1.toLowerCase().includes("night") ? "Day (06:00-18:00)" : "Night (18:00-06:00)");
+            const rotatedShift = activeBlockIndex === 0 ? b1 : b2;
             return {
               ...person,
               sequence: idx + 1,
+              block1Shift: b1,
+              block2Shift: b2,
               rotatedRole: slotPerson.role,
-              rotatedShift: slotPerson.shift
+              rotatedShift
             };
           });
         };
@@ -2004,7 +2040,7 @@
         const fnShift = fn?.shift || person.rotatedShift;
         const role = dy?.role || fnRole;
         const shift = dy?.shift || fnShift;
-        const notes = dy?.notes !== undefined ? dy.notes : (fn?.notes || "");
+        const notes = dy?.notes !== undefined ? dy.notes : (fn?.notes || person.notes || "");
 
         const isChanged = Boolean(
           (dy && (dy.role !== fnRole || dy.shift !== fnShift)) ||
@@ -2089,18 +2125,40 @@
         e.preventDefault();
         if (!newRosterPerson.name.trim()) return;
         const trackCount = handoverMaster.filter((p) => p.track === newRosterPerson.track).length;
+        const b1 = newRosterPerson.block1Shift || newRosterPerson.shift || "Day (06:00-18:00)";
+        const b2 = newRosterPerson.block2Shift || (b1.toLowerCase().includes("night") ? "Day (06:00-18:00)" : "Night (18:00-06:00)");
         const next = [
           ...handoverMaster,
           {
             ...newRosterPerson,
             id: "m-" + Date.now(),
             name: newRosterPerson.name.trim(),
+            shift: b1,
+            block1Shift: b1,
+            block2Shift: b2,
             lineNumber: trackCount + 1,
             sequence: trackCount + 1
           }
         ];
         saveHandoverMasterList(next);
-        setNewRosterPerson({ name: "", track: "Gate", role: "Gate Officer", shift: "Day (06:00-18:00)" });
+        setNewRosterPerson({
+          name: "",
+          track: "Gate",
+          role: "Gate Officer",
+          shift: "Day (06:00-18:00)",
+          block1Shift: "Day (06:00-18:00)",
+          block2Shift: "Night (18:00-06:00)"
+        });
+      };
+
+      const handleUpdateMasterBlockShift = (id, blockField, value) => {
+        const updated = handoverMaster.map((p) => {
+          if (p.id !== id) return p;
+          const next = { ...p, [blockField]: value };
+          if (blockField === "block1Shift") next.shift = value;
+          return next;
+        });
+        saveHandoverMasterList(updated);
       };
 
       const handleMoveMasterPerson = (idx, dir) => {
@@ -3445,9 +3503,9 @@
             <main className="max-w-7xl mx-auto bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-4 shadow-2xl">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
                 <div>
-                  <h2 className="text-lg font-semibold text-white">Daily TL Handover &amp; Roster</h2>
+                  <h2 className="text-lg font-semibold text-white">Daily TL Handover &amp; Roster ({handoverMaster.length} Staff)</h2>
                   <p className="text-xs text-slate-400">
-                    Sequence-Locked Master Roster (2-wk independent TL &amp; Gate rotation) &rarr; Fortnightly Plan &rarr; Single-Day Changes
+                    Displayed in 2-week blocks &bull; Active: <strong className="text-blue-300">2-Wk Block {activeBlockIndex + 1}</strong> &bull; TL &amp; Gate rotate independently
                   </p>
                 </div>
 
@@ -3461,7 +3519,7 @@
                         : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
                     }`}
                   >
-                    Daily Handover
+                    2-Wk Blocks &amp; Handover
                   </button>
                   <button
                     type="button"
@@ -3490,10 +3548,10 @@
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-blue-300">
-                          Paste Master Roster (Sequence-Safe • Handles Growing / Shrinking Lines)
+                          Paste Master Roster (One Row Per Person &bull; 2-Week Blocks)
                         </h3>
                         <p className="text-xs text-slate-400 mt-0.5">
-                          Paste copied Excel rows below—existing staff keep their rotation order, new hires append cleanly, and line counts adapt automatically.
+                          Paste rows from Excel (e.g. Name, Track, Block 1 Shift, Block 2 Shift). Blank/header/total lines are ignored so counts stay accurate.
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -3531,7 +3589,7 @@
                             setHandoverPasteText(e.target.value);
                             setHandoverPasteMessage("");
                           }}
-                          placeholder={`Paste rows from Excel (e.g. Name [Tab] Track [Tab] Shift or Line #):\nGareth Selby\tTL\tDay (06:00-18:00)\nFernando De Mattos\tTL\tNight (18:00-06:00)\nSaia Mataele\tGate\tDay (06:00-18:00)`}
+                          placeholder={`Paste rows from Excel (Name [Tab] Track [Tab] Block 1 Shift [Tab] Block 2 Shift):\nGareth Selby\tTL\tDay (06:00-18:00)\tNight (18:00-06:00)\nFernando De Mattos\tTL\tNight (18:00-06:00)\tDay (06:00-18:00)\nSaia Mataele\tGate\tDay (06:00-18:00)\tNight (18:00-06:00)`}
                           className="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-lg p-3 text-xs font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none placeholder-slate-600"
                         />
 
@@ -3539,7 +3597,7 @@
                           <div className="border border-slate-700 rounded-xl overflow-hidden bg-slate-950/70">
                             <div className="bg-slate-800/90 px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700">
                               <span className="text-xs font-bold text-slate-200">
-                                Paste Preview ({handoverPastePreview.length} staff parsed)
+                                Preview: {handoverPastePreview.length} Staff (2-Week Blocks)
                               </span>
                               <div className="flex items-center gap-2">
                                 <button
@@ -3554,7 +3612,7 @@
                                   onClick={handleApplyHandoverPaste}
                                   className="px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow transition"
                                 >
-                                  Lock Sequence &amp; Apply Master
+                                  Apply {handoverPastePreview.length} Staff to Master
                                 </button>
                               </div>
                             </div>
@@ -3562,33 +3620,21 @@
                               <table className="w-full text-left border-collapse text-xs">
                                 <thead>
                                   <tr className="border-b border-slate-800 text-slate-400 uppercase">
-                                    <th className="py-1.5 px-3">Track</th>
                                     <th className="py-1.5 px-3">Seq</th>
+                                    <th className="py-1.5 px-3">Track</th>
                                     <th className="py-1.5 px-3">Name</th>
-                                    <th className="py-1.5 px-3">Role</th>
-                                    <th className="py-1.5 px-3">Shift</th>
-                                    <th className="py-1.5 px-3">Status</th>
+                                    <th className="py-1.5 px-3">2-Wk Block 1</th>
+                                    <th className="py-1.5 px-3">2-Wk Block 2</th>
                                   </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-800/80">
                                   {handoverPastePreview.map((p) => (
                                     <tr key={`${p.track}-${p.sequence}-${p.name}`}>
-                                      <td className="py-1.5 px-3 font-mono font-bold text-indigo-300">{p.track}</td>
                                       <td className="py-1.5 px-3 font-mono text-slate-400">#{p.sequence}</td>
+                                      <td className="py-1.5 px-3 font-mono font-bold text-indigo-300">{p.track}</td>
                                       <td className="py-1.5 px-3 font-semibold text-white">{p.name}</td>
-                                      <td className="py-1.5 px-3 text-slate-300">{p.role}</td>
-                                      <td className="py-1.5 px-3 text-slate-300">{p.shift}</td>
-                                      <td className="py-1.5 px-3">
-                                        {p.isNew ? (
-                                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">
-                                            New Hire
-                                          </span>
-                                        ) : (
-                                          <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
-                                            Matched (was #{p.previousSequence})
-                                          </span>
-                                        )}
-                                      </td>
+                                      <td className="py-1.5 px-3 text-slate-300">{p.block1Shift}</td>
+                                      <td className="py-1.5 px-3 text-slate-300">{p.block2Shift}</td>
                                     </tr>
                                   ))}
                                 </tbody>
@@ -3647,33 +3693,40 @@
                         : `Show Changes Only (${handoverChangeCount})`}
                     </button>
                     <span className="text-xs text-slate-400">
-                      Cycle step: {handoverCycleOffset >= 0 ? `+${handoverCycleOffset}` : handoverCycleOffset} (2-week blocks)
+                      {handoverRows.length} staff &bull; Active: 2-Wk Block {activeBlockIndex + 1}
                     </span>
                   </div>
 
+                  {/* Master-Roster-Style 2-Week Block Table */}
                   <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
                         <tr className="bg-slate-950 text-slate-400 uppercase tracking-wider border-b border-slate-700">
-                          <th className="py-3 px-3">Track</th>
                           <th className="py-3 px-3">Seq</th>
+                          <th className="py-3 px-3">Track</th>
                           <th className="py-3 px-3">Name</th>
-                          <th className="py-3 px-3">Fortnight Plan</th>
-                          <th className="py-3 px-3">Today's Role</th>
-                          <th className="py-3 px-3">Today's Shift / Status</th>
-                          <th className="py-3 px-3">Handover Note</th>
+                          <th className="py-3 px-3">Role</th>
+                          <th className={`py-3 px-3 ${activeBlockIndex === 0 ? "text-blue-300" : ""}`}>
+                            2-Wk Block 1 {activeBlockIndex === 0 ? "(Active)" : ""}
+                          </th>
+                          <th className={`py-3 px-3 ${activeBlockIndex === 1 ? "text-blue-300" : ""}`}>
+                            2-Wk Block 2 {activeBlockIndex === 1 ? "(Active)" : ""}
+                          </th>
+                          <th className="py-3 px-3">Today's Shift</th>
+                          <th className="py-3 px-3">Note</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800">
                         {visibleHandoverRows.length === 0 ? (
                           <tr>
-                            <td colSpan="7" className="py-6 text-center text-slate-400">
+                            <td colSpan="8" className="py-6 text-center text-slate-400">
                               No changes detected for this filter.
                             </td>
                           </tr>
                         ) : (
                           visibleHandoverRows.map((row) => (
                             <tr key={row.id} className={row.isChanged ? "bg-amber-500/10" : "hover:bg-slate-800/40"}>
+                              <td className="py-2.5 px-3 font-mono text-slate-400">#{row.sequence}</td>
                               <td className="py-2.5 px-3 font-mono font-bold">
                                 <span className={`px-2 py-0.5 rounded text-[11px] ${
                                   row.track === "TL"
@@ -3683,7 +3736,6 @@
                                   {row.track}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-3 font-mono text-slate-400">#{row.sequence}</td>
                               <td className="py-2.5 px-3 font-semibold text-white whitespace-nowrap">
                                 {row.name}
                                 {row.isChanged && (
@@ -3692,7 +3744,6 @@
                                   </span>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">{row.fortnightSummary}</td>
                               <td className="py-2.5 px-3">
                                 <select
                                   value={row.role}
@@ -3706,6 +3757,12 @@
                                     <option key={opt} value={opt}>{opt}</option>
                                   ))}
                                 </select>
+                              </td>
+                              <td className={`py-2.5 px-3 whitespace-nowrap ${activeBlockIndex === 0 ? "text-blue-200 font-semibold" : "text-slate-400"}`}>
+                                {row.block1Shift}
+                              </td>
+                              <td className={`py-2.5 px-3 whitespace-nowrap ${activeBlockIndex === 1 ? "text-blue-200 font-semibold" : "text-slate-400"}`}>
+                                {row.block2Shift}
                               </td>
                               <td className="py-2.5 px-3">
                                 <select
@@ -3754,7 +3811,7 @@
                 <div className="space-y-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 p-3.5 rounded-xl border border-slate-700">
                     <div className="text-slate-300">
-                      TL/Acting TL and Gate Team rotate independently every 2 weeks down their own sequence list and wrap to the top.
+                      TL and Gate rotate independently in 2-week blocks ({handoverMaster.length} total staff).
                     </div>
                     <label className="flex items-center gap-2 text-slate-300 font-medium">
                       <span>Cycle Start Date:</span>
@@ -3767,7 +3824,7 @@
                     </label>
                   </div>
 
-                  <form onSubmit={handleAddMasterPerson} className="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-slate-900 p-3 rounded-xl border border-slate-700">
+                  <form onSubmit={handleAddMasterPerson} className="grid grid-cols-1 sm:grid-cols-6 gap-2 bg-slate-900 p-3 rounded-xl border border-slate-700">
                     <input
                       type="text"
                       value={newRosterPerson.name}
@@ -3791,17 +3848,24 @@
                       {HANDOVER_ROLE_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
                     </select>
                     <select
-                      value={newRosterPerson.shift}
-                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, shift: e.target.value })}
+                      value={newRosterPerson.block1Shift}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, block1Shift: e.target.value, shift: e.target.value })}
                       className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
                     >
-                      {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>{s}</option>)}
+                      {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>Blk 1: {s}</option>)}
+                    </select>
+                    <select
+                      value={newRosterPerson.block2Shift}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, block2Shift: e.target.value })}
+                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
+                    >
+                      {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>Blk 2: {s}</option>)}
                     </select>
                     <button
                       type="submit"
                       className="bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg px-3 py-1.5 transition"
                     >
-                      + Add to Master
+                      + Add Staff
                     </button>
                   </form>
 
@@ -3813,8 +3877,9 @@
                           <th className="py-2.5 px-3">Order</th>
                           <th className="py-2.5 px-3">Track</th>
                           <th className="py-2.5 px-3">Name</th>
-                          <th className="py-2.5 px-3">Default Role</th>
-                          <th className="py-2.5 px-3">Default Shift</th>
+                          <th className="py-2.5 px-3">Role</th>
+                          <th className="py-2.5 px-3">2-Wk Block 1</th>
+                          <th className="py-2.5 px-3">2-Wk Block 2</th>
                           <th className="py-2.5 px-3 text-right">Action</th>
                         </tr>
                       </thead>
@@ -3841,7 +3906,24 @@
                             <td className="py-2 px-3 font-mono font-bold">{person.track}</td>
                             <td className="py-2 px-3 font-semibold text-white">{person.name}</td>
                             <td className="py-2 px-3 text-slate-300">{person.role}</td>
-                            <td className="py-2 px-3 text-slate-300">{person.shift}</td>
+                            <td className="py-2 px-3">
+                              <select
+                                value={person.block1Shift || person.shift}
+                                onChange={(e) => handleUpdateMasterBlockShift(person.id, "block1Shift", e.target.value)}
+                                className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
+                              >
+                                {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>{s}</option>)}
+                              </select>
+                            </td>
+                            <td className="py-2 px-3">
+                              <select
+                                value={person.block2Shift || "Night (18:00-06:00)"}
+                                onChange={(e) => handleUpdateMasterBlockShift(person.id, "block2Shift", e.target.value)}
+                                className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
+                              >
+                                {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>{s}</option>)}
+                              </select>
+                            </td>
                             <td className="py-2 px-3 text-right">
                               <button
                                 type="button"
