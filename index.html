@@ -9,7 +9,7 @@
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   
-  <!-- SheetJS for Excel Export / Import -->
+  <!-- SheetJS for Active Tracker Excel Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Firebase Scripts -->
@@ -22,10 +22,9 @@
   <script type="text/babel">
     const { useState, useEffect, useRef, useMemo } = React;
 
-    // Your Live Singapore Firebase Database URL
+    // Live Singapore Firebase Database URL
     const FIREBASE_DB_URL = "https://yard-tracker-2ac18-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
-    // Initialize Firebase
     if (!firebase.apps.length && FIREBASE_DB_URL !== "YOUR_DATABASE_URL_HERE") {
       firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
     }
@@ -34,7 +33,6 @@
     const DEFAULT_SERVICES = ["120", "192", "194", "CMA", "225"];
     const SIZES = ["20ft", "40ft"];
 
-    // Default X-Grid to P-Park Zone Mappings
     const DEFAULT_GRID_ZONES = [
       { id: 1, start: 1, end: 12, pPark: "P2" },
       { id: 2, start: 13, end: 24, pPark: "P3" },
@@ -42,7 +40,6 @@
       { id: 4, start: 31, end: 42, pPark: "P5" }
     ];
 
-    // Default Custom Grids with P-Park assignments
     const DEFAULT_CUSTOM_GRIDS = [
       { id: 1, grid: "X37", pPark: "P5" },
       { id: 2, grid: "X31", pPark: "P5" },
@@ -50,7 +47,6 @@
       { id: 4, grid: "X41", pPark: "P5" }
     ];
 
-    // Default Dedicated Service Grids
     const DEFAULT_DEDICATED_GRIDS = [
       { id: 1, grid: "X37", service: "192", size: "40ft" },
       { id: 2, grid: "X31", service: "192", size: "20ft" },
@@ -58,7 +54,6 @@
       { id: 4, grid: "X41", service: "120", size: "40ft" }
     ];
 
-    // Bay Size & Slot Definitions
     const GRIDS_20FT = new Set([
       "X1", "X7", "X12", "X13", "X18", "X19", "X24", "X25", "X30",
       "X31", "X36", "X37", "X42"
@@ -76,7 +71,6 @@
 
     const GRIDS_INACTIVE = new Set(["X6"]);
 
-    // 7 Vertical Blocks matching spreadsheet map
     const YARD_MAP_BLOCKS = [
       { title: "X1–X6", letters: ["A", "B", "C", "D"], grids: ["X1", "X2", "X3", "X4", "X5", "X6"] },
       { title: "X7–X12", letters: ["A", "B", "C", "D"], grids: ["X7", "X8", "X9", "X10", "X11", "X12"] },
@@ -131,42 +125,138 @@
       tempGrid: "N/A"
     }));
 
-    // Common Shift Presets & 14-Day Pattern Defaults (No Base Shift)
-    const SHIFT_PRESET_OPTIONS = [
-      "06:00-18:00",
-      "18:00-06:00",
-      "06:00-14:00",
-      "14:00-02:00",
-      "18:00-02:00",
-      "22:00-06:00",
-      "RDO",
-      "Leave",
-      "Sick",
-      "Training"
+    // =========================================================================
+    // HANDOVER STAFF POOLS, SHIFT OPTIONS, COLOR CODING & 11 CATEGORY BOXES
+    // =========================================================================
+
+    const TL_STAFF_NAMES = [
+      "Bonnie Falasi",
+      "Elizabeth Jones",
+      "Fernando De Mattos",
+      "Gareth Selby",
+      "Hemant Vora",
+      "Iain Hutchinson",
+      "Katrina Hutchinson",
+      "Saia Mataele",
+      "Thomas Brunton"
     ];
 
-    const DEFAULT_14_DAY_PATTERN_A = [
-      "06:00-18:00", "06:00-18:00", "RDO", "RDO",
-      "18:00-06:00", "18:00-06:00", "RDO",
-      "06:00-18:00", "06:00-18:00", "RDO", "RDO",
-      "18:00-06:00", "18:00-06:00", "RDO"
+    const GATE_STAFF_NAMES = [
+      "AlFred Belleza",
+      "Anthony Hokai",
+      "Ian Halim",
+      "Imo Fuatai",
+      "Madison Collenette",
+      "Nehaad Khan",
+      "Niemaia Bola",
+      "Peter Herk",
+      "Shania Shabneez",
+      "Terence Bailey"
     ];
 
-    const DEFAULT_14_DAY_PATTERN_B = [
-      "18:00-06:00", "18:00-06:00", "RDO", "RDO",
-      "06:00-18:00", "06:00-18:00", "RDO",
-      "18:00-06:00", "18:00-06:00", "RDO", "RDO",
-      "06:00-18:00", "06:00-18:00", "RDO"
+    const SHIFT_OPTIONS = [
+      "0600 - 1400",
+      "0600 - 1800",
+      "1000 - 1400 (TL Meeting)",
+      "1000 - 1800",
+      "1000 - 2200",
+      "1400 - 2200",
+      "1400 - 0200",
+      "1800 - 0200",
+      "1800 - 0600",
+      "2200 - 0600",
+      "Course",
+      "RDO"
     ];
 
-    const DEFAULT_14_DAY_PATTERN_C = [
-      "06:00-14:00", "06:00-14:00", "14:00-02:00", "14:00-02:00",
+    const TL_AREA_OPTIONS = ["TL", "Trains", "TL / Trains", "TL Meeting", "Course", "Off / Leave"];
+    const GATE_AREA_OPTIONS = ["Gate", "Reefers", "Gate / Reefers", "Course", "Off / Leave"];
+
+    const HANDOVER_CATEGORIES = [
+      { id: "injuries_incidents", label: "Injuries / Incidents", priority: true },
+      { id: "reefers", label: "Reefers" },
+      { id: "return_to_shippers", label: "Return to Shippers" },
+      { id: "acfs", label: "ACFS" },
+      { id: "bonneys", label: "Bonney's" },
+      { id: "kiwirail", label: "KiwiRail" },
+      { id: "nexus", label: "Nexus" },
+      { id: "ruakura", label: "Ruakura" },
+      { id: "container_connect", label: "Container Connect" },
+      { id: "gens", label: "Gens" },
+      { id: "other", label: "Other" }
+    ];
+
+    const TASK_STATUS_OPTIONS = [
+      {
+        value: "Follow Up",
+        badgeClass: "bg-amber-500/25 text-amber-200 border-amber-400/60",
+        cardBorder: "border-l-4 border-l-amber-400"
+      },
+      {
+        value: "Awaiting More Info",
+        badgeClass: "bg-sky-500/25 text-sky-200 border-sky-400/60",
+        cardBorder: "border-l-4 border-l-sky-400"
+      },
+      {
+        value: "Completed",
+        badgeClass: "bg-emerald-500/25 text-emerald-200 border-emerald-400/60",
+        cardBorder: "border-l-4 border-l-emerald-400 opacity-75"
+      }
+    ];
+
+    const DEFAULT_14_DAY_PATTERN_TL_A = [
+      "0600 - 1800", "0600 - 1800", "RDO", "RDO",
+      "1800 - 0600", "1800 - 0600", "RDO",
+      "0600 - 1800", "0600 - 1800", "RDO", "RDO",
+      "1800 - 0600", "1800 - 0600", "RDO"
+    ];
+
+    const DEFAULT_14_DAY_PATTERN_TL_B = [
+      "1800 - 0600", "1800 - 0600", "RDO", "RDO",
+      "0600 - 1800", "0600 - 1800", "RDO",
+      "1800 - 0600", "1800 - 0600", "RDO", "RDO",
+      "0600 - 1800", "0600 - 1800", "RDO"
+    ];
+
+    const DEFAULT_14_DAY_PATTERN_GATE_A = [
+      "0600 - 1400", "0600 - 1400", "1400 - 2200", "1400 - 2200",
       "RDO", "RDO", "RDO",
-      "06:00-14:00", "06:00-14:00", "14:00-02:00", "14:00-02:00",
+      "0600 - 1400", "0600 - 1400", "1400 - 2200", "1400 - 2200",
       "RDO", "RDO", "RDO"
     ];
 
-    const ensure14DayPattern = (arr, fallbackPattern = DEFAULT_14_DAY_PATTERN_A) => {
+    const DEFAULT_14_DAY_PATTERN_GATE_B = [
+      "1000 - 2200", "1000 - 2200", "1400 - 0200", "1400 - 0200",
+      "RDO", "RDO", "RDO",
+      "1000 - 2200", "1000 - 2200", "1400 - 0200", "1400 - 0200",
+      "RDO", "RDO", "RDO"
+    ];
+
+    const normRosterKey = (val) => String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+    function normalizeShiftToken(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "RDO";
+      const upper = s.toUpperCase();
+      if (upper === "RDO" || upper === "OFF" || upper === "X" || upper === "-") return "RDO";
+      if (/tl\s*meeting|1000\s*-\s*1400/i.test(s)) return "1000 - 1400 (TL Meeting)";
+      if (/course|train/i.test(s)) return s;
+
+      // Normalize 06:00-18:00 or 0600-1800 -> 0600 - 1800
+      const rangeMatch = s.match(/^(\d{1,2}):?(\d{2})\s*[-–to]+\s*(\d{1,2}):?(\d{2})$/i);
+      if (rangeMatch) {
+        const h1 = rangeMatch[1].padStart(2, "0");
+        const m1 = rangeMatch[2];
+        const h2 = rangeMatch[3].padStart(2, "0");
+        const m2 = rangeMatch[4];
+        const normalized = `${h1}${m1} - ${h2}${m2}`;
+        if (normalized === "1000 - 1400") return "1000 - 1400 (TL Meeting)";
+        return normalized;
+      }
+      return s;
+    }
+
+    const ensure14DayPattern = (arr, fallbackPattern = DEFAULT_14_DAY_PATTERN_TL_A) => {
       const src = Array.isArray(arr) ? arr : [];
       return Array.from({ length: 14 }, (_, idx) => {
         const val = src[idx];
@@ -177,59 +267,37 @@
       });
     };
 
-    // Master Roster defaults (each link has a 14-day schedule pattern)
     const DEFAULT_HANDOVER_MASTER = [
-      { id: "tl-1", name: "Gareth Selby", track: "TL", role: "Acting TL", lineNumber: 1, sequence: 1, days: [...DEFAULT_14_DAY_PATTERN_A] },
-      { id: "tl-2", name: "Fernando De Mattos", track: "TL", role: "Team Leader", lineNumber: 2, sequence: 2, days: [...DEFAULT_14_DAY_PATTERN_B] },
-      { id: "tl-3", name: "JT", track: "TL", role: "Team Leader", lineNumber: 3, sequence: 3, days: [...DEFAULT_14_DAY_PATTERN_C] },
-      { id: "gt-1", name: "Saia Mataele", track: "Gate", role: "Gate Officer", lineNumber: 1, sequence: 1, days: [...DEFAULT_14_DAY_PATTERN_A] },
-      { id: "gt-2", name: "Lance", track: "Gate", role: "Gate Officer", lineNumber: 2, sequence: 2, days: [...DEFAULT_14_DAY_PATTERN_B] }
+      ...TL_STAFF_NAMES.map((name, idx) => ({
+        id: `tl-${idx + 1}`,
+        name,
+        track: "TL",
+        area: idx % 3 === 2 ? "Trains" : "TL",
+        lineNumber: idx + 1,
+        sequence: idx + 1,
+        linkLabel: `TL Link ${idx + 1}`,
+        days: [...(idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_TL_B)]
+      })),
+      ...GATE_STAFF_NAMES.map((name, idx) => ({
+        id: `gt-${idx + 1}`,
+        name,
+        track: "Gate",
+        area: idx % 3 === 1 ? "Reefers" : "Gate",
+        lineNumber: idx + 1,
+        sequence: idx + 1,
+        linkLabel: `Gate Link ${idx + 1}`,
+        days: [...(idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_GATE_A : DEFAULT_14_DAY_PATTERN_GATE_B)]
+      }))
     ];
 
-    const HANDOVER_ROLE_OPTIONS = ["Team Leader", "Acting TL", "Gate Officer", "Yard / Hoist", "RDO / Off"];
-    const normRosterKey = (val) => String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
-
-    // Normalize pasted Excel shift text into clear 24-hour shift times or RDO
-    function normalizeShiftToken(raw) {
-      const s = String(raw || "").trim();
-      if (!s) return "RDO";
-      const upper = s.toUpperCase();
-      if (upper === "RDO" || upper === "OFF" || upper === "X" || upper === "-" || upper === "DO") return "RDO";
-      if (/leave|annual|al\b/i.test(s)) return "Leave";
-      if (/sick|sl\b/i.test(s)) return "Sick";
-      if (/train/i.test(s)) return "Training";
-
-      // Convert compact codes like 0600-1800, 6am-6pm, 1400-0200, 1800-0600, D, N, A
-      if (upper === "D" || upper === "DAY") return "06:00-18:00";
-      if (upper === "N" || upper === "NIGHT") return "18:00-06:00";
-      if (upper === "A" || upper === "AFTERNOON" || upper === "PM") return "14:00-02:00";
-
-      // Normalize 4-digit ranges e.g. 0600-1800 or 0600 - 1800 -> 06:00-18:00
-      const fourDigitRange = s.match(/^(\d{2}):?(\d{2})\s*[-–to]+\s*(\d{2}):?(\d{2})$/i);
-      if (fourDigitRange) {
-        return `${fourDigitRange[1]}:${fourDigitRange[2]}-${fourDigitRange[3]}:${fourDigitRange[4]}`;
-      }
-
-      // Normalize 12h am/pm ranges e.g. 6am-6pm, 2pm-2am, 6:00am-2:00pm
-      const ampmRange = s.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)\s*[-–to]+\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
-      if (ampmRange) {
-        const to24 = (hStr, mStr, ap) => {
-          let h = parseInt(hStr, 10);
-          const m = mStr || "00";
-          if (ap.toLowerCase() === "pm" && h < 12) h += 12;
-          if (ap.toLowerCase() === "am" && h === 12) h = 0;
-          return `${String(h).padStart(2, "0")}:${m}`;
-        };
-        return `${to24(ampmRange[1], ampmRange[2], ampmRange[3])}-${to24(ampmRange[4], ampmRange[5], ampmRange[6])}`;
-      }
-
-      return s;
-    }
-
-    // Color-coding helper per shift time rules:
-    // - Light Yellow: anyone starting at 06:00 (0600)
-    // - Light Blue: anyone finishing at 06:00 (6am)
-    // - Pink: anyone finishing at 02:00 (2am)
+    // Shift Color Rules:
+    // - Light Yellow: Starting at 0600 (0600 - 1400, 0600 - 1800)
+    // - Light Blue: Finishing at 6am / 0600 (1800 - 0600, 2200 - 0600)
+    // - Pink: Finishing at 2am / 0200 (1400 - 0200, 1800 - 0200)
+    // - Orange: 1400 - 2200
+    // - Green: 1000 - 2200
+    // - Light Purple: 1000 - 1400 (TL Meeting)
+    // - Teal: Courses (any start time)
     // - White: RDO
     function getShiftVisualStyle(shiftVal) {
       const raw = String(shiftVal || "").trim();
@@ -239,9 +307,7 @@
         return {
           category: "RDO",
           badgeLabel: "RDO",
-          cellClass: "bg-white text-slate-950 border-slate-300",
-          pillClass: "bg-white text-slate-950 border border-slate-300 font-bold",
-          subTextClass: "text-slate-700"
+          pillClass: "bg-white text-slate-950 border border-slate-300 font-bold"
         };
       }
 
@@ -249,60 +315,86 @@
         return {
           category: "LEAVE",
           badgeLabel: raw,
-          cellClass: "bg-rose-600/25 text-rose-100 border-rose-500/50",
-          pillClass: "bg-rose-600 text-white border border-rose-400 font-bold",
-          subTextClass: "text-rose-200"
+          pillClass: "bg-rose-600 text-white border border-rose-400 font-bold"
         };
       }
 
-      // Extract start and end times if formatted HH:MM-HH:MM or HHMM-HHMM
+      if (/course/i.test(raw)) {
+        return {
+          category: "COURSE",
+          badgeLabel: "Course",
+          pillClass: "bg-teal-200 text-slate-950 border border-teal-400 font-bold"
+        };
+      }
+
+      if (/tl\s*meeting/i.test(raw)) {
+        return {
+          category: "TL_MEETING",
+          badgeLabel: "TL Meeting",
+          pillClass: "bg-purple-200 text-slate-950 border border-purple-400 font-bold"
+        };
+      }
+
       const timeMatch = raw.match(/(\d{1,2}:?\d{2})\s*[-–to]+\s*(\d{1,2}:?\d{2})/i);
       const startPart = timeMatch ? timeMatch[1].replace(":", "").padStart(4, "0") : "";
       const endPart = timeMatch ? timeMatch[2].replace(":", "").padStart(4, "0") : "";
 
-      // Finishing at 02:00 (2am) -> Pink
-      if (endPart === "0200" || /\b2\s*am\b|-\s*0?2:?00/i.test(raw)) {
+      if (startPart === "1000" && endPart === "1400") {
         return {
-          category: "FINISH_0200",
+          category: "TL_MEETING",
+          badgeLabel: "TL Meeting",
+          pillClass: "bg-purple-200 text-slate-950 border border-purple-400 font-bold"
+        };
+      }
+
+      if (startPart === "1400" && endPart === "2200") {
+        return {
+          category: "ORANGE_1400_2200",
+          badgeLabel: "1400–2200",
+          pillClass: "bg-orange-300 text-slate-950 border border-orange-500 font-bold"
+        };
+      }
+
+      if (startPart === "1000" && endPart === "2200") {
+        return {
+          category: "GREEN_1000_2200",
+          badgeLabel: "1000–2200",
+          pillClass: "bg-emerald-300 text-slate-950 border border-emerald-500 font-bold"
+        };
+      }
+
+      if (endPart === "0200") {
+        return {
+          category: "PINK_FINISH_0200",
           badgeLabel: "2am Finish",
-          cellClass: "bg-pink-200 text-slate-950 border-pink-400",
-          pillClass: "bg-pink-200 text-slate-950 border border-pink-400 font-bold",
-          subTextClass: "text-pink-950"
+          pillClass: "bg-pink-200 text-slate-950 border border-pink-400 font-bold"
         };
       }
 
-      // Finishing at 06:00 (6am) -> Light Blue
-      if (endPart === "0600" || /\b6\s*am\b|-\s*0?6:?00|night/i.test(raw)) {
+      if (endPart === "0600") {
         return {
-          category: "FINISH_0600",
+          category: "BLUE_FINISH_0600",
           badgeLabel: "6am Finish",
-          cellClass: "bg-sky-200 text-slate-950 border-sky-400",
-          pillClass: "bg-sky-200 text-slate-950 border border-sky-400 font-bold",
-          subTextClass: "text-sky-950"
+          pillClass: "bg-sky-200 text-slate-950 border border-sky-400 font-bold"
         };
       }
 
-      // Starting at 06:00 (0600) -> Light Yellow
-      if (startPart === "0600" || /^0?6:?00|start\s*06/i.test(raw)) {
+      if (startPart === "0600") {
         return {
-          category: "START_0600",
+          category: "YELLOW_START_0600",
           badgeLabel: "0600 Start",
-          cellClass: "bg-amber-200 text-slate-950 border-amber-400",
-          pillClass: "bg-amber-200 text-slate-950 border border-amber-400 font-bold",
-          subTextClass: "text-amber-950"
+          pillClass: "bg-amber-200 text-slate-950 border border-amber-400 font-bold"
         };
       }
 
       return {
-        category: "OTHER",
-        badgeLabel: raw,
-        cellClass: "bg-slate-800 text-slate-100 border-slate-700",
-        pillClass: "bg-slate-800 text-slate-100 border border-slate-600 font-semibold",
-        subTextClass: "text-slate-300"
+        category: "CUSTOM",
+        badgeLabel: "Custom",
+        pillClass: "bg-slate-200 text-slate-950 border border-slate-400 font-bold"
       };
     }
 
-    // Date & 06:00-06:00 Operational Window Helpers
+    // 06:00 to 06:00 Operational Date Helpers
     const formatDateISO = (dateObj) => {
       const y = dateObj.getFullYear();
       const m = String(dateObj.getMonth() + 1).padStart(2, "0");
@@ -331,7 +423,6 @@
       return Math.floor((utcB - utcA) / (1000 * 60 * 60 * 24));
     };
 
-    // Operational handover day runs 06:00 to 06:00 (before 06:00 belongs to prior calendar day)
     const getOperationalHandoverDateISO = (nowDate = new Date()) => {
       const adjusted = new Date(nowDate.getTime());
       if (adjusted.getHours() < 6) {
@@ -361,203 +452,21 @@
           .sort((a, b) => (a.sequence ?? 9999) - (b.sequence ?? 9999));
         group.forEach((person, idx) => {
           const lineNum = idx + 1;
+          const defaultPat = trk === "TL"
+            ? (idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_TL_B)
+            : (idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_GATE_A : DEFAULT_14_DAY_PATTERN_GATE_B);
           result.push({
             ...person,
             track: trk,
+            area: person.area || person.role || (trk === "TL" ? "TL" : "Gate"),
             sequence: lineNum,
             lineNumber: lineNum,
             linkLabel: person.linkLabel || `${trk} Link ${lineNum}`,
-            days: ensure14DayPattern(person.days, idx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_A : DEFAULT_14_DAY_PATTERN_B)
+            days: ensure14DayPattern(person.days, defaultPat)
           });
         });
       });
-      (Array.isArray(list) ? list : [])
-        .filter((item) => item && !tracks.includes(item.track))
-        .forEach((person, idx) => {
-          const lineNum = idx + 1;
-          result.push({
-            ...person,
-            track: person.track || "Gate",
-            sequence: lineNum,
-            lineNumber: lineNum,
-            linkLabel: person.linkLabel || `Link ${lineNum}`,
-            days: ensure14DayPattern(person.days, DEFAULT_14_DAY_PATTERN_A)
-          });
-        });
       return result;
-    }
-
-    function detectRosterTrack(rawText, fallbackTrack = "Gate") {
-      const t = String(rawText || "").toLowerCase();
-      if (/\b(tl|team\s*leader|acting\s*tl|shift\s*lead|train\s*planner)\b/.test(t)) {
-        return "TL";
-      }
-      if (/\b(gate|reefer|rfr|hoist|yard)\b/.test(t)) {
-        return "Gate";
-      }
-      return fallbackTrack;
-    }
-
-    function isSkippableRosterRow(cols) {
-      const nonEmpty = cols.map((c) => String(c || "").trim()).filter(Boolean);
-      if (nonEmpty.length === 0) return true;
-      const joined = nonEmpty.join(" ").toLowerCase();
-      if (/^(total|subtotal|summary|headcount|legend|notes?|week\s*\d+|block\s*\d+)\b/.test(joined)) {
-        return true;
-      }
-      const first = nonEmpty[0].toLowerCase();
-      const second = (nonEmpty[1] || "").toLowerCase();
-      if (
-        (first === "name" || first === "staff" || first === "operator" || first === "employee" || first === "line" || first === "link") &&
-        (second.includes("track") || second.includes("role") || second.includes("mon") || second.includes("day") || second.includes("name") || second === "")
-      ) {
-        return true;
-      }
-      // Header row of weekday names e.g. Mon, Tue, Wed...
-      if (/^(mon|tue|wed|thu|fri|sat|sun)\b/i.test(first) && /^(mon|tue|wed|thu|fri|sat|sun)\b/i.test(second)) {
-        return true;
-      }
-      return false;
-    }
-
-    // Parse 2D rows (from Excel sheet or pasted TSV/CSV) into Master Roster rows with 14-day shift patterns
-    function parseMatrixToMasterRoster(rowArrays, existingMaster) {
-      if (!Array.isArray(rowArrays) || rowArrays.length === 0) return [];
-
-      const existingByName = new Map();
-      (existingMaster || []).forEach((p) => existingByName.set(normRosterKey(p.name), p));
-
-      let currentSectionTrack = null;
-      const parsedRows = [];
-
-      rowArrays.forEach((rawCols, rowIdx) => {
-        const cols = (Array.isArray(rawCols) ? rawCols : [rawCols]).map((c) => String(c ?? "").trim());
-        const nonEmpty = cols.filter(Boolean);
-        if (nonEmpty.length === 0) return;
-
-        // Detect section headers like "TL ROSTER" or "GATE ROSTER"
-        if (nonEmpty.length <= 2) {
-          const headerTxt = nonEmpty.join(" ");
-          if (/team\s*leader|\btl\b/i.test(headerTxt) && !/\d{2}:?\d{2}|rdo/i.test(headerTxt)) {
-            currentSectionTrack = "TL";
-            return;
-          }
-          if (/gate|yard|hoist/i.test(headerTxt) && !/\d{2}:?\d{2}|rdo/i.test(headerTxt)) {
-            currentSectionTrack = "Gate";
-            return;
-          }
-        }
-
-        if (isSkippableRosterRow(cols)) return;
-
-        let idxPtr = 0;
-        let lineNum = null;
-        let linkLabel = "";
-
-        // Column 0 might be line number ("1") or Link label ("TL Link 1")
-        if (/^\d+$/.test(cols[0]) && cols[1] && !/^\d+$/.test(cols[1])) {
-          lineNum = Number(cols[0]);
-          idxPtr = 1;
-        } else if (/link\s*\d+|line\s*\d+/i.test(cols[0]) && cols[1]) {
-          linkLabel = cols[0];
-          const m = cols[0].match(/(\d+)/);
-          if (m) lineNum = Number(m[1]);
-          idxPtr = 1;
-        }
-
-        const rawName = (cols[idxPtr] || "").replace(/\s+/g, " ").trim();
-        if (!rawName || /^[\d\W]+$/.test(rawName)) return;
-        idxPtr += 1;
-
-        let track = "";
-        let role = "";
-        const shiftCells = [];
-
-        for (let i = idxPtr; i < cols.length; i++) {
-          const val = cols[i];
-          if (!val && shiftCells.length === 0) continue;
-
-          // Check if column is Track (TL / Gate) or Role before shifts begin
-          if (shiftCells.length === 0 && !track && /^(tl|team\s*leader|acting\s*tl|gate|yard|hoist)$/i.test(val)) {
-            track = detectRosterTrack(val, "Gate");
-            if (/acting/i.test(val) && !role) role = "Acting TL";
-            else if (/team\s*leader|\btl\b/i.test(val) && !role) role = "Team Leader";
-            else if (/gate/i.test(val) && !role) role = "Gate Officer";
-            continue;
-          }
-
-          if (shiftCells.length === 0 && !role && HANDOVER_ROLE_OPTIONS.some((r) => r.toLowerCase() === val.toLowerCase())) {
-            role = val;
-            continue;
-          }
-
-          // Otherwise treat remaining columns (up to 14) as Day 1 .. Day 14 shifts
-          if (shiftCells.length < 14) {
-            shiftCells.push(normalizeShiftToken(val));
-          }
-        }
-
-        const match = existingByName.get(normRosterKey(rawName));
-        const resolvedTrack = track || currentSectionTrack || match?.track || detectRosterTrack(`${linkLabel} ${rawName}`, "Gate");
-        const resolvedRole = role || match?.role || (resolvedTrack === "TL" ? "Team Leader" : "Gate Officer");
-        const days14 = ensure14DayPattern(
-          shiftCells,
-          match?.days || (rowIdx % 2 === 0 ? DEFAULT_14_DAY_PATTERN_A : DEFAULT_14_DAY_PATTERN_B)
-        );
-
-        parsedRows.push({
-          id: match?.id || `m-${Date.now()}-${rowIdx}`,
-          name: rawName,
-          track: resolvedTrack,
-          role: resolvedRole,
-          lineNumber: lineNum ?? match?.lineNumber ?? null,
-          linkLabel: linkLabel || match?.linkLabel || "",
-          days: days14,
-          _rawIdx: rowIdx
-        });
-      });
-
-      const sequenced = [];
-      ["TL", "Gate"].forEach((trk) => {
-        const group = parsedRows
-          .filter((r) => r.track === trk)
-          .sort((a, b) => {
-            if (a.lineNumber !== null && b.lineNumber !== null) return a.lineNumber - b.lineNumber;
-            if (a.lineNumber !== null) return -1;
-            if (b.lineNumber !== null) return 1;
-            return a._rawIdx - b._rawIdx;
-          });
-
-        group.forEach((item, idx) => {
-          const { _rawIdx, ...clean } = item;
-          const seq = idx + 1;
-          sequenced.push({
-            ...clean,
-            track: trk,
-            sequence: seq,
-            lineNumber: seq,
-            linkLabel: clean.linkLabel || `${trk} Link ${seq}`
-          });
-        });
-      });
-
-      return sequenced;
-    }
-
-    function parsePastedMasterText(rawText, existingMaster) {
-      const lines = String(rawText || "")
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-      if (lines.length === 0) return [];
-
-      const matrix = lines.map((line) =>
-        line.includes("\t")
-          ? line.split("\t").map((c) => c.trim())
-          : line.split(/\s{2,}|,/).map((c) => c.trim())
-      );
-
-      return parseMatrixToMasterRoster(matrix, existingMaster);
     }
 
     const getAssignedPPark = (gridStr, zones, customGrids = []) => {
@@ -1236,7 +1145,7 @@
 
       const [handoverDate, setHandoverDate] = useState(() => getOperationalHandoverDateISO(new Date()));
       const [handoverSubTab, setHandoverSubTab] = useState("daily"); // "daily" | "master"
-      const [showHandoverChangesOnly, setShowHandoverChangesOnly] = useState(false);
+      const [showWorkingOnly, setShowWorkingOnly] = useState(false);
       const [handoverMaster, setHandoverMaster] = useState(() =>
         normalizeMasterSequences(DEFAULT_HANDOVER_MASTER)
       );
@@ -1257,39 +1166,29 @@
       const [newLeaveEntry, setNewLeaveEntry] = useState(() => {
         const todayOp = getOperationalHandoverDateISO(new Date());
         return {
-          personKey: normRosterKey(DEFAULT_HANDOVER_MASTER[0].name),
+          personKey: normRosterKey(TL_STAFF_NAMES[0]),
           startDate: todayOp,
           endDate: addDaysISO(todayOp, 2),
-          status: "Off / Leave",
+          status: "Leave",
           notes: ""
         };
       });
 
-      // Saved Daily Handover Records (06:00 to 06:00 history) & Two-Week Block Archive
+      // Daily Shift Assignments & Handover Category Tasks (stored by 06:00-06:00 dateISO)
+      const [handoverDailyMap, setHandoverDailyMap] = useState({});
+      const [handoverTasksByDate, setHandoverTasksByDate] = useState({});
       const [savedHandovers, setSavedHandovers] = useState({});
       const [selectedArchiveDate, setSelectedArchiveDate] = useState("");
-      const [savedTwoWeekBlocks, setSavedTwoWeekBlocks] = useState({});
-      const [blockSaveFeedback, setBlockSaveFeedback] = useState("");
+      const [handoverSearchQuery, setHandoverSearchQuery] = useState("");
+      const [categoryBoxFilter, setCategoryBoxFilter] = useState("all"); // "all" | "active" | "open"
+      const [taskDrafts, setTaskDrafts] = useState({});
+      const [carryOverFeedback, setCarryOverFeedback] = useState("");
 
-      // Two-week block offset relative to current active 2-week block
-      const [twoWeekOffset, setTwoWeekOffset] = useState(0);
-
-      // Paste / Excel Upload Master Roster state
-      const [showHandoverPasteBox, setShowHandoverPasteBox] = useState(false);
-      const [handoverPasteText, setHandoverPasteText] = useState("");
-      const [handoverPasteMessage, setHandoverPasteMessage] = useState("");
-      const [excelSheetOptions, setExcelSheetOptions] = useState([]);
-      const [excelWorkbookData, setExcelWorkbookData] = useState({});
-      const [selectedExcelSheet, setSelectedExcelSheet] = useState("");
-      const excelFileInputRef = useRef(null);
-
-      const [handoverDailyMap, setHandoverDailyMap] = useState({});
-      const [handoverNotesText, setHandoverNotesText] = useState("");
       const [newRosterPerson, setNewRosterPerson] = useState({
         name: "",
         track: "Gate",
-        role: "Gate Officer",
-        presetPattern: "A"
+        area: "Gate",
+        presetPattern: "GATE_A"
       });
 
       const dropdownRef = useRef(null);
@@ -1461,16 +1360,6 @@
           }
         });
 
-        const hoBlocksArchiveRef = db.ref("handover_twoweek_blocks");
-        hoBlocksArchiveRef.on("value", (snapshot) => {
-          const data = snapshot.val();
-          if (data && typeof data === "object") {
-            setSavedTwoWeekBlocks(data);
-          } else {
-            setSavedTwoWeekBlocks({});
-          }
-        });
-
         const hoDailyOverridesRef = db.ref("handover_daily_overrides");
         hoDailyOverridesRef.on("value", (snapshot) => {
           const data = snapshot.val();
@@ -1479,10 +1368,14 @@
           }
         });
 
-        const hoNotesRef = db.ref("handover_general_notes");
-        hoNotesRef.on("value", (snapshot) => {
+        const hoTasksRef = db.ref("handover_category_tasks");
+        hoTasksRef.on("value", (snapshot) => {
           const data = snapshot.val();
-          if (typeof data === "string") setHandoverNotesText(data);
+          if (data && typeof data === "object") {
+            setHandoverTasksByDate(data);
+          } else {
+            setHandoverTasksByDate({});
+          }
         });
 
         return () => {
@@ -1500,9 +1393,8 @@
           hoLockedRangeRef.off();
           hoMultiOffRef.off();
           hoSavedRecordsRef.off();
-          hoBlocksArchiveRef.off();
           hoDailyOverridesRef.off();
-          hoNotesRef.off();
+          hoTasksRef.off();
           snoozeTimersRef.current.forEach(clearTimeout);
         };
       }, []);
@@ -2294,10 +2186,9 @@
         );
       });
 
-      // Roster rotation engine anchored to locked load-out start date:
-      // - dayDelta = days since lockedRange.startDate
-      // - blockIndex = Math.floor(dayDelta / 14) (each 2-week block rotates staff across links)
-      // - dayInBlock = ((dayDelta % 14) + 14) % 14 (0..13 index into the link's 14-day schedule pattern)
+      // =========================================================================
+      // HANDOVER ROSTER ENGINE (06:00-06:00 CYCLE + LOCKED START DATE ROTATION)
+      // =========================================================================
       const getRosterStateForDate = useMemo(() => {
         return (targetDateIso) => {
           const anchor = lockedRange?.startDate || opWindowInfo.opDate;
@@ -2314,12 +2205,13 @@
             const step = ((blockIndex % len) + len) % len;
 
             return group.map((lineSlot, idx) => {
-              // Staff member rotates through each link/line every 2-week block from lockedRange.startDate
               const assignedPerson = group[(idx - step + len * 64) % len];
               const pKey = normRosterKey(assignedPerson.name);
 
-              // Shift for this specific day (0..13) comes from the Link's 14-day Master Roster pattern
-              const pattern14 = ensure14DayPattern(lineSlot.days, DEFAULT_14_DAY_PATTERN_A);
+              const pattern14 = ensure14DayPattern(
+                lineSlot.days,
+                trackName === "TL" ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_GATE_A
+              );
               const scheduledShift = pattern14[dayInBlock] || "RDO";
 
               const leaveMatch = multiDayOffList.find((lv) => {
@@ -2330,7 +2222,7 @@
               });
 
               const dailyOverride = handoverDailyMap[`${targetDateIso}::${pKey}`];
-              const role = dailyOverride?.role || assignedPerson.role;
+              const area = dailyOverride?.area || assignedPerson.area || (trackName === "TL" ? "TL" : "Gate");
               const shift = leaveMatch
                 ? (leaveMatch.status || "Leave")
                 : (dailyOverride?.shift || scheduledShift);
@@ -2343,7 +2235,7 @@
 
               const isRdo = String(shift || "").trim().toUpperCase() === "RDO";
               const isOff = isRdo || /off|leave|sick|absent/i.test(shift) || Boolean(leaveMatch);
-              const isChanged = Boolean(leaveMatch || dailyOverride || role !== assignedPerson.role || shift !== scheduledShift);
+              const isChanged = Boolean(leaveMatch || dailyOverride);
 
               return {
                 lineSlotId: lineSlot.id,
@@ -2353,7 +2245,7 @@
                 track: trackName,
                 name: assignedPerson.name,
                 personKey: pKey,
-                role,
+                area,
                 shift,
                 scheduledShift,
                 notes,
@@ -2384,59 +2276,80 @@
         [getRosterStateForDate, handoverDate]
       );
 
-      const visibleHandoverRows = showHandoverChangesOnly
-        ? currentHandoverDay.all.filter((r) => r.isChanged)
-        : currentHandoverDay.all;
+      const visibleTlStaff = showWorkingOnly
+        ? currentHandoverDay.tl.filter((r) => !r.isOff)
+        : currentHandoverDay.tl;
 
-      const handoverChangeCount = currentHandoverDay.all.filter((r) => r.isChanged).length;
+      const visibleGateStaff = showWorkingOnly
+        ? currentHandoverDay.gate.filter((r) => !r.isOff)
+        : currentHandoverDay.gate;
 
-      // Two-Week Block calculation: defaults to current operational 2-week block (offset = 0)
-      const currentBaseBlockStart = useMemo(() => {
-        const anchor = lockedRange?.startDate || opWindowInfo.opDate;
-        const delta = diffDaysISO(anchor, opWindowInfo.opDate);
-        const currentBlockIdx = Math.floor(delta / 14);
-        return addDaysISO(anchor, currentBlockIdx * 14);
-      }, [lockedRange, opWindowInfo.opDate]);
+      const workingTlCount = currentHandoverDay.tl.filter((r) => !r.isOff).length;
+      const workingGateCount = currentHandoverDay.gate.filter((r) => !r.isOff).length;
 
-      const activeTwoWeekStart = useMemo(
-        () => addDaysISO(currentBaseBlockStart, twoWeekOffset * 14),
-        [currentBaseBlockStart, twoWeekOffset]
-      );
+      // Current 06:00-06:00 handover tasks grouped by category
+      const currentDateTasksMap = useMemo(() => {
+        const dayObj = handoverTasksByDate[handoverDate];
+        return dayObj && typeof dayObj === "object" ? dayObj : {};
+      }, [handoverTasksByDate, handoverDate]);
 
-      const activeTwoWeekDays = useMemo(
-        () => Array.from({ length: 14 }, (_, i) => addDaysISO(activeTwoWeekStart, i)),
-        [activeTwoWeekStart]
-      );
+      const getTasksForCategory = (catId) => {
+        const raw = currentDateTasksMap[catId];
+        if (Array.isArray(raw)) return raw;
+        if (raw && typeof raw === "object") return Object.values(raw);
+        return [];
+      };
 
-      const activeTwoWeekEnd = activeTwoWeekDays[13];
+      const totalCurrentTasksCount = useMemo(() => {
+        return HANDOVER_CATEGORIES.reduce((sum, cat) => sum + getTasksForCategory(cat.id).length, 0);
+      }, [currentDateTasksMap]);
 
-      const activeTwoWeekMatrix = useMemo(() => {
-        const perDay = activeTwoWeekDays.map((iso) => getRosterStateForDate(iso));
-        const linkSlots = [
-          ...handoverMaster.filter((p) => p.track === "TL").sort((a, b) => a.sequence - b.sequence),
-          ...handoverMaster.filter((p) => p.track === "Gate").sort((a, b) => a.sequence - b.sequence)
-        ];
+      const unresolvedCurrentTasksCount = useMemo(() => {
+        return HANDOVER_CATEGORIES.reduce(
+          (sum, cat) => sum + getTasksForCategory(cat.id).filter((t) => t.status !== "Completed").length,
+          0
+        );
+      }, [currentDateTasksMap]);
 
-        return linkSlots.map((slot) => {
-          const daysMap = {};
-          perDay.forEach((dayState) => {
-            const found = dayState.all.find((item) => item.lineSlotId === slot.id);
-            daysMap[dayState.dateIso] = found || null;
+      // Cross-Handover Search across ALL dates (current + all previous 06:00-06:00 handovers)
+      const handoverSearchResults = useMemo(() => {
+        const q = handoverSearchQuery.trim().toLowerCase();
+        if (!q) return [];
+
+        const matches = [];
+        const allDatesSet = new Set([
+          ...Object.keys(handoverTasksByDate || {}),
+          ...Object.keys(savedHandovers || {})
+        ]);
+
+        const sortedDates = Array.from(allDatesSet).sort().reverse();
+
+        sortedDates.forEach((dIso) => {
+          const catMap = handoverTasksByDate[dIso] || {};
+          HANDOVER_CATEGORIES.forEach((cat) => {
+            const rawList = catMap[cat.id];
+            const list = Array.isArray(rawList)
+              ? rawList
+              : rawList && typeof rawList === "object"
+              ? Object.values(rawList)
+              : [];
+            list.forEach((task) => {
+              const hay = `${task.containerRef || ""} ${task.text || ""} ${task.status || ""} ${cat.label}`.toLowerCase();
+              if (hay.includes(q)) {
+                matches.push({
+                  dateIso: dIso,
+                  windowLabel: `06:00 (${dIso}) → 06:00 (${addDaysISO(dIso, 1)})`,
+                  categoryId: cat.id,
+                  categoryLabel: cat.label,
+                  task
+                });
+              }
+            });
           });
-          return {
-            slot,
-            daysMap
-          };
         });
-      }, [activeTwoWeekDays, getRosterStateForDate, handoverMaster]);
 
-      // Master Roster paste / Excel sheet preview
-      const handoverPastePreview = useMemo(() => {
-        if (selectedExcelSheet && excelWorkbookData[selectedExcelSheet]) {
-          return parseMatrixToMasterRoster(excelWorkbookData[selectedExcelSheet], handoverMaster);
-        }
-        return parsePastedMasterText(handoverPasteText, handoverMaster);
-      }, [handoverPasteText, selectedExcelSheet, excelWorkbookData, handoverMaster]);
+        return matches;
+      }, [handoverSearchQuery, handoverTasksByDate, savedHandovers]);
 
       const saveHandoverMasterList = (updated) => {
         const normalized = normalizeMasterSequences(updated);
@@ -2446,41 +2359,9 @@
         }
       };
 
-      const handleExcelFileUpload = (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = (evt) => {
-          try {
-            const data = new Uint8Array(evt.target.result);
-            const workbook = XLSX.read(data, { type: "array" });
-            const sheetNames = workbook.SheetNames || [];
-            const sheetsMap = {};
-            sheetNames.forEach((sName) => {
-              const ws = workbook.Sheets[sName];
-              sheetsMap[sName] = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" });
-            });
-            setExcelWorkbookData(sheetsMap);
-            setExcelSheetOptions(sheetNames);
-            setSelectedExcelSheet(sheetNames[0] || "");
-            setHandoverPasteText("");
-            setHandoverPasteMessage(`Loaded Excel workbook "${file.name}" (${sheetNames.length} tab${sheetNames.length === 1 ? "" : "s"}). Review preview below and click Apply.`);
-          } catch (err) {
-            setHandoverPasteMessage("Could not read Excel file. Try saving as .xlsx or pasting cells directly.");
-          }
-        };
-        reader.readAsArrayBuffer(file);
-        e.target.value = "";
-      };
-
-      const handleApplyHandoverPaste = () => {
-        if (handoverPastePreview.length === 0) return;
-        saveHandoverMasterList(handoverPastePreview);
-        setHandoverPasteText("");
-        setExcelSheetOptions([]);
-        setExcelWorkbookData({});
-        setSelectedExcelSheet("");
-        setHandoverPasteMessage(`Applied ${handoverPastePreview.length} staff & their 14-day shift patterns to Master Roster.`);
+      const handleResetDefaultStaffPools = () => {
+        const resetList = normalizeMasterSequences(DEFAULT_HANDOVER_MASTER);
+        saveHandoverMasterList(resetList);
       };
 
       const handleLockCurrentDateRange = (e) => {
@@ -2493,11 +2374,10 @@
           lockedAt: `${opWindowInfo.opDate} (${opWindowInfo.clockStr})`
         };
         setLockedRange(updated);
-        setTwoWeekOffset(0);
         if (firebase.apps.length) {
           firebase.database().ref("handover_locked_range").set(updated);
         }
-        setLockRangeFeedback(`Load-out locked for ${updated.startDate} → ${updated.endDate}. Day 1 starts on ${updated.startDate} and rotates forward.`);
+        setLockRangeFeedback(`Load-out locked for ${updated.startDate} → ${updated.endDate}. Day 1 starts on ${updated.startDate}.`);
       };
 
       const handleAddMultiDayOff = (e) => {
@@ -2514,7 +2394,7 @@
           personName: personObj?.name || newLeaveEntry.personKey,
           startDate: newLeaveEntry.startDate,
           endDate: endIso,
-          status: newLeaveEntry.status || "Off / Leave",
+          status: newLeaveEntry.status || "Leave",
           notes: newLeaveEntry.notes.trim()
         };
 
@@ -2534,58 +2414,12 @@
         }
       };
 
-      // Save Daily Handover (06:00 to 06:00 record)
-      const handleSaveDailyHandoverRecord = () => {
-        const recordKey = `${handoverDate}`;
-        const recordObj = {
-          handoverDate,
-          windowLabel: `06:00 (${handoverDate}) → 06:00 (${addDaysISO(handoverDate, 1)})`,
-          savedAt: `${opWindowInfo.opDate} ${opWindowInfo.clockStr}`,
-          notes: handoverNotesText,
-          rows: currentHandoverDay.all
-        };
-        const nextSaved = { ...savedHandovers, [recordKey]: recordObj };
-        setSavedHandovers(nextSaved);
-        setSelectedArchiveDate(recordKey);
-        if (firebase.apps.length) {
-          firebase.database().ref(`handover_saved_records/${recordKey}`).set(recordObj);
-        }
-      };
-
-      // Save Two-Week Block snapshot for historical review
-      const handleSaveTwoWeekBlockSnapshot = () => {
-        const blockKey = `${activeTwoWeekStart}_to_${activeTwoWeekEnd}`;
-        const snapshotObj = {
-          startDate: activeTwoWeekStart,
-          endDate: activeTwoWeekEnd,
-          savedAt: `${opWindowInfo.opDate} ${opWindowInfo.clockStr}`,
-          days: activeTwoWeekDays,
-          matrix: activeTwoWeekMatrix.map((m) => ({
-            linkLabel: m.slot.linkLabel,
-            track: m.slot.track,
-            lineNumber: m.slot.lineNumber,
-            assignments: activeTwoWeekDays.map((dIso) => ({
-              date: dIso,
-              name: m.daysMap[dIso]?.name || "",
-              shift: m.daysMap[dIso]?.shift || "",
-              role: m.daysMap[dIso]?.role || ""
-            }))
-          }))
-        };
-        const nextBlocks = { ...savedTwoWeekBlocks, [blockKey]: snapshotObj };
-        setSavedTwoWeekBlocks(nextBlocks);
-        if (firebase.apps.length) {
-          firebase.database().ref(`handover_twoweek_blocks/${blockKey}`).set(snapshotObj);
-        }
-        setBlockSaveFeedback(`Saved 2-Week Block (${activeTwoWeekStart} → ${activeTwoWeekEnd}) to history.`);
-      };
-
       const handleEditHandoverDailyField = (row, field, value) => {
         const key = `${handoverDate}::${row.personKey}`;
         const updatedMap = {
           ...handoverDailyMap,
           [key]: {
-            role: row.role,
+            area: row.area,
             shift: row.shift,
             notes: row.notes,
             ...handoverDailyMap[key],
@@ -2598,10 +2432,154 @@
         }
       };
 
-      const handleSaveHandoverNotes = (val) => {
-        setHandoverNotesText(val);
+      // Add / Update / Delete Tasks inside any of the 11 Handover Category Boxes
+      const handleDraftChange = (catId, field, value) => {
+        setTaskDrafts((prev) => ({
+          ...prev,
+          [catId]: {
+            containerRef: "",
+            text: "",
+            status: "Follow Up",
+            ...(prev[catId] || {}),
+            [field]: value
+          }
+        }));
+      };
+
+      const handleAddCategoryTask = (e, catId) => {
+        e.preventDefault();
+        const draft = taskDrafts[catId] || {};
+        const text = (draft.text || "").trim();
+        const containerRef = (draft.containerRef || "").trim().toUpperCase();
+        if (!text && !containerRef) return;
+
+        const newTask = {
+          id: "t-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+          containerRef,
+          text: text || "Check container",
+          status: draft.status || "Follow Up",
+          createdAt: `${opWindowInfo.opDate} ${opWindowInfo.clockStr}`
+        };
+
+        const existingList = getTasksForCategory(catId);
+        const updatedList = [...existingList, newTask];
+        const nextByDate = {
+          ...handoverTasksByDate,
+          [handoverDate]: {
+            ...currentDateTasksMap,
+            [catId]: updatedList
+          }
+        };
+
+        setHandoverTasksByDate(nextByDate);
         if (firebase.apps.length) {
-          firebase.database().ref("handover_general_notes").set(val);
+          firebase.database().ref(`handover_category_tasks/${handoverDate}/${catId}`).set(updatedList);
+        }
+
+        setTaskDrafts((prev) => ({
+          ...prev,
+          [catId]: { containerRef: "", text: "", status: "Follow Up" }
+        }));
+      };
+
+      const handleUpdateTaskStatus = (catId, taskId, newStatus) => {
+        const existingList = getTasksForCategory(catId);
+        const updatedList = existingList.map((t) =>
+          t.id === taskId ? { ...t, status: newStatus } : t
+        );
+        const nextByDate = {
+          ...handoverTasksByDate,
+          [handoverDate]: {
+            ...currentDateTasksMap,
+            [catId]: updatedList
+          }
+        };
+        setHandoverTasksByDate(nextByDate);
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_category_tasks/${handoverDate}/${catId}`).set(updatedList);
+        }
+      };
+
+      const handleDeleteCategoryTask = (catId, taskId) => {
+        const existingList = getTasksForCategory(catId);
+        const updatedList = existingList.filter((t) => t.id !== taskId);
+        const nextByDate = {
+          ...handoverTasksByDate,
+          [handoverDate]: {
+            ...currentDateTasksMap,
+            [catId]: updatedList
+          }
+        };
+        setHandoverTasksByDate(nextByDate);
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_category_tasks/${handoverDate}/${catId}`).set(updatedList);
+        }
+      };
+
+      // Carry forward all unresolved ("Follow Up" or "Awaiting More Info") tasks to the next 06:00-06:00 day
+      const handleCarryUnresolvedToNextDay = () => {
+        const nextDayIso = addDaysISO(handoverDate, 1);
+        const nextDayMap = { ...(handoverTasksByDate[nextDayIso] || {}) };
+        let carriedCount = 0;
+
+        HANDOVER_CATEGORIES.forEach((cat) => {
+          const currentList = getTasksForCategory(cat.id);
+          const unresolved = currentList.filter((t) => t.status !== "Completed");
+          if (unresolved.length > 0) {
+            const existingNext = Array.isArray(nextDayMap[cat.id])
+              ? nextDayMap[cat.id]
+              : nextDayMap[cat.id]
+              ? Object.values(nextDayMap[cat.id])
+              : [];
+
+            const clones = unresolved.map((item, idx) => ({
+              ...item,
+              id: `carry-${Date.now()}-${cat.id}-${idx}`,
+              carriedFrom: handoverDate
+            }));
+
+            nextDayMap[cat.id] = [...existingNext, ...clones];
+            carriedCount += clones.length;
+          }
+        });
+
+        if (carriedCount === 0) {
+          setCarryOverFeedback("No open 'Follow Up' or 'Awaiting More Info' tasks to carry forward.");
+          return;
+        }
+
+        const updatedAll = {
+          ...handoverTasksByDate,
+          [nextDayIso]: nextDayMap
+        };
+        setHandoverTasksByDate(updatedAll);
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_category_tasks/${nextDayIso}`).set(nextDayMap);
+        }
+        setCarryOverFeedback(`Carried ${carriedCount} open task${carriedCount === 1 ? "" : "s"} into ${nextDayIso} (06:00–06:00).`);
+      };
+
+      // Save Daily Handover Snapshot (06:00 to 06:00 record)
+      const handleSaveDailyHandoverRecord = () => {
+        const recordKey = `${handoverDate}`;
+        const tasksSnapshot = {};
+        HANDOVER_CATEGORIES.forEach((cat) => {
+          const list = getTasksForCategory(cat.id);
+          if (list.length > 0) tasksSnapshot[cat.id] = list;
+        });
+
+        const recordObj = {
+          handoverDate,
+          windowLabel: `06:00 (${handoverDate}) → 06:00 (${addDaysISO(handoverDate, 1)})`,
+          savedAt: `${opWindowInfo.opDate} ${opWindowInfo.clockStr}`,
+          rows: currentHandoverDay.all,
+          tasks: tasksSnapshot
+        };
+        const nextSaved = { ...savedHandovers, [recordKey]: recordObj };
+        setSavedHandovers(nextSaved);
+        setSelectedArchiveDate(recordKey);
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_saved_records/${recordKey}`).set(recordObj);
         }
       };
 
@@ -2610,12 +2588,13 @@
         if (!newRosterPerson.name.trim()) return;
         const trackCount = handoverMaster.filter((p) => p.track === newRosterPerson.track).length;
         const lineNumber = trackCount + 1;
-        const patternChoice =
-          newRosterPerson.presetPattern === "B"
-            ? DEFAULT_14_DAY_PATTERN_B
-            : newRosterPerson.presetPattern === "C"
-            ? DEFAULT_14_DAY_PATTERN_C
-            : DEFAULT_14_DAY_PATTERN_A;
+        const patternMap = {
+          TL_A: DEFAULT_14_DAY_PATTERN_TL_A,
+          TL_B: DEFAULT_14_DAY_PATTERN_TL_B,
+          GATE_A: DEFAULT_14_DAY_PATTERN_GATE_A,
+          GATE_B: DEFAULT_14_DAY_PATTERN_GATE_B
+        };
+        const chosenPat = patternMap[newRosterPerson.presetPattern] || DEFAULT_14_DAY_PATTERN_GATE_A;
 
         const next = [
           ...handoverMaster,
@@ -2623,19 +2602,19 @@
             id: "m-" + Date.now(),
             name: newRosterPerson.name.trim(),
             track: newRosterPerson.track,
-            role: newRosterPerson.role,
+            area: newRosterPerson.area,
             lineNumber,
             linkLabel: `${newRosterPerson.track} Link ${lineNumber}`,
             sequence: lineNumber,
-            days: [...patternChoice]
+            days: [...chosenPat]
           }
         ];
         saveHandoverMasterList(next);
         setNewRosterPerson({
           name: "",
           track: "Gate",
-          role: "Gate Officer",
-          presetPattern: "A"
+          area: "Gate",
+          presetPattern: "GATE_A"
         });
       };
 
@@ -2648,7 +2627,10 @@
         const normalizedShift = normalizeShiftToken(value);
         const updated = handoverMaster.map((p) => {
           if (p.id !== id) return p;
-          const nextDays = ensure14DayPattern(p.days, DEFAULT_14_DAY_PATTERN_A);
+          const nextDays = ensure14DayPattern(
+            p.days,
+            p.track === "TL" ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_GATE_A
+          );
           nextDays[dayIdx] = normalizedShift;
           return { ...p, days: nextDays };
         });
@@ -2671,9 +2653,10 @@
       const modalTargetRow = rows.find(r => r.id === trainBlockRowId);
       const activeTimedCount = timedNotifications.filter(n => n.enabled !== false).length;
       const totalN4BlockedCount = n4BlockedGrids.length + n4BlockedSlots.length;
-      const archiveDatesList = Object.keys(savedHandovers).sort().reverse();
+      const archiveDatesList = Array.from(
+        new Set([...Object.keys(savedHandovers), ...Object.keys(handoverTasksByDate)])
+      ).sort().reverse();
       const activeArchiveRecord = selectedArchiveDate ? savedHandovers[selectedArchiveDate] : null;
-      const savedBlockKeys = Object.keys(savedTwoWeekBlocks).sort();
 
       return (
         <div className="min-h-screen bg-slate-900 text-slate-100 p-4 md:p-6 font-sans">
@@ -2681,7 +2664,7 @@
             {P_PARK_OPTIONS.map(opt => <option key={opt} value={opt} />)}
           </datalist>
           <datalist id="shift-preset-list">
-            {SHIFT_PRESET_OPTIONS.map(opt => <option key={opt} value={opt} />)}
+            {SHIFT_OPTIONS.map(opt => <option key={opt} value={opt} />)}
           </datalist>
 
           {/* Timed Notification Pop-Up Alert Modal */}
@@ -2929,7 +2912,7 @@
                   {isSynced ? "Live Multi-User Connected" : "Connecting..."}
                 </span>
                 <span className="text-xs px-2.5 py-0.5 rounded font-mono bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                  06:00–06:00 Window: {opWindowInfo.opDate} ({opWindowInfo.shiftLabel})
+                  06:00–06:00 Cycle: {opWindowInfo.opDate} ({opWindowInfo.shiftLabel})
                 </span>
               </h1>
               <p className="text-sm text-slate-400">{rows.length} Active Container Lines (Drag handle :: to reorder)</p>
@@ -2957,19 +2940,14 @@
                     setIsRemoveMode(false);
                     setActiveTab("handover");
                   }}
-                  className={`px-3.5 py-2 rounded-md text-sm font-medium ${activeTab === "handover" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200"}`}
+                  className={`px-3.5 py-2 rounded-md text-sm font-medium flex items-center gap-1.5 ${activeTab === "handover" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200"}`}
                 >
-                  Handover
-                </button>
-                <button
-                  onClick={() => {
-                    setIsRemoveMode(false);
-                    setTwoWeekOffset(0);
-                    setActiveTab("twoweek");
-                  }}
-                  className={`px-3.5 py-2 rounded-md text-sm font-medium ${activeTab === "twoweek" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200"}`}
-                >
-                  2-Week Block
+                  <span>Handover</span>
+                  {unresolvedCurrentTasksCount > 0 && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950">
+                      {unresolvedCurrentTasksCount}
+                    </span>
+                  )}
                 </button>
               </div>
 
@@ -3098,7 +3076,7 @@
             </div>
           </header>
 
-          {/* Timed Notifications (Multi-Time Pop-Up Reminders) Drawer */}
+          {/* Timed Notifications Drawer */}
           {showTimedNotificationsDrawer && (
             <div className="max-w-7xl mx-auto mb-6 bg-slate-800 border border-indigo-500/40 p-5 rounded-xl shadow-xl space-y-5">
               <div className="flex justify-between items-start gap-3">
@@ -3956,6 +3934,7 @@
             </main>
           )}
 
+          {/* MOVEMENT LOG TAB */}
           {activeTab === "history" && (
             <main className="max-w-7xl mx-auto bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-4 shadow-2xl">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
@@ -4012,362 +3991,700 @@
             </main>
           )}
 
-          {/* HANDOVER TAB: Daily Handover (06:00-06:00), Multi-Day Off, Saved History & Master Roster 14-Day Pattern */}
+          {/* ===================================================================== */}
+          {/* HANDOVER TAB (06:00 -> 06:00 CYCLE)                                   */}
+          {/* ===================================================================== */}
           {activeTab === "handover" && (
-            <main className="max-w-7xl mx-auto bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-5 shadow-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
-                <div>
-                  <h2 className="text-lg font-semibold text-white">
-                    Handover &amp; Master Roster ({handoverMaster.length} Links)
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Handover Window: <strong className="text-indigo-300">06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})</strong> &bull; Locked Block Start: <strong className="text-emerald-300">{lockedRange.startDate}</strong> (Day {currentHandoverDay.dayInBlock + 1} of 14)
-                  </p>
+            <main className="max-w-7xl mx-auto space-y-5">
+              {/* Top Bar: 06:00-06:00 Cycle Selector, Cross-Handover Search & Sub-Tab Switch */}
+              <div className="bg-slate-800/90 rounded-xl border border-slate-700 p-4 shadow-xl space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-bold text-white flex items-center gap-2 flex-wrap">
+                      <span>Shift Handover</span>
+                      <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-indigo-500/20 text-indigo-200 border border-indigo-400/40">
+                        06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})
+                      </span>
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Locked Block Start: <strong className="text-emerald-300">{lockedRange.startDate}</strong> (Day {currentHandoverDay.dayInBlock + 1} of 14)
+                    </p>
+                  </div>
+
+                  {/* Cross-Handover Container # & Keyword Search */}
+                  <div className="relative flex-1 min-w-[260px] max-w-md">
+                    <input
+                      type="text"
+                      value={handoverSearchQuery}
+                      onChange={(e) => setHandoverSearchQuery(e.target.value)}
+                      placeholder="Search container #, keyword across current & past handovers..."
+                      className="w-full bg-slate-950 border border-slate-700 text-white text-xs rounded-lg pl-8 pr-8 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none placeholder-slate-500"
+                    />
+                    <span className="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
+                    {handoverSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setHandoverSearchQuery("")}
+                        className="absolute right-2 top-1.5 text-slate-400 hover:text-white text-xs bg-slate-800 rounded-full w-5 h-5 flex items-center justify-center"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Date Navigation & View Switcher */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setHandoverDate(addDaysISO(handoverDate, -1))}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                      title="Previous 06:00-06:00 Handover"
+                    >
+                      ← Prev Day
+                    </button>
+                    <input
+                      type="date"
+                      value={handoverDate}
+                      onChange={(e) => setHandoverDate(e.target.value)}
+                      className="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setHandoverDate(addDaysISO(handoverDate, 1))}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                      title="Next 06:00-06:00 Handover"
+                    >
+                      Next Day →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHandoverDate(opWindowInfo.opDate)}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/50"
+                    >
+                      Today (06:00)
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setHandoverSubTab("daily")}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                      handoverSubTab === "daily"
-                        ? "bg-blue-600 text-white"
-                        : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
-                    }`}
-                  >
-                    Daily Handover (06:00–06:00)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHandoverSubTab("master")}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                      handoverSubTab === "master"
-                        ? "bg-blue-600 text-white"
-                        : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
-                    }`}
-                  >
-                    Master Roster (14-Day Setup &amp; Lock)
-                  </button>
-                  <input
-                    type="date"
-                    value={handoverDate}
-                    onChange={(e) => setHandoverDate(e.target.value)}
-                    className="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setHandoverDate(opWindowInfo.opDate)}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-indigo-300 border border-slate-700"
-                  >
-                    Current 06:00 Day
-                  </button>
-                </div>
-              </div>
+                {/* Sub-tabs & Shift Color Legend */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-700/70">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setHandoverSubTab("daily")}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                        handoverSubTab === "daily"
+                          ? "bg-blue-600 text-white"
+                          : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
+                      }`}
+                    >
+                      1. Who Is Working &amp; Handover Tasks
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHandoverSubTab("master")}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                        handoverSubTab === "master"
+                          ? "bg-blue-600 text-white"
+                          : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
+                      }`}
+                    >
+                      2. Master Roster &amp; Lock Start Date
+                    </button>
+                  </div>
 
-              {/* Shift Color Legend */}
-              <div className="flex flex-wrap items-center gap-3 bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs">
-                <span className="font-bold text-slate-400 uppercase tracking-wider">Shift Key:</span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-amber-200 text-slate-950 font-bold border border-amber-400">
-                  06:00 Start (Light Yellow)
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-sky-200 text-slate-950 font-bold border border-sky-400">
-                  6am / 06:00 Finish (Light Blue)
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-pink-200 text-slate-950 font-bold border border-pink-400">
-                  2am / 02:00 Finish (Pink)
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-white text-slate-950 font-bold border border-slate-300">
-                  RDO (White)
-                </span>
+                  {/* Compact Color Legend */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="px-2 py-0.5 rounded bg-amber-200 text-slate-950 font-bold border border-amber-400">0600 Start</span>
+                    <span className="px-2 py-0.5 rounded bg-emerald-300 text-slate-950 font-bold border border-emerald-500">1000–2200</span>
+                    <span className="px-2 py-0.5 rounded bg-orange-300 text-slate-950 font-bold border border-orange-500">1400–2200</span>
+                    <span className="px-2 py-0.5 rounded bg-pink-200 text-slate-950 font-bold border border-pink-400">2am Finish</span>
+                    <span className="px-2 py-0.5 rounded bg-sky-200 text-slate-950 font-bold border border-sky-400">6am Finish</span>
+                    <span className="px-2 py-0.5 rounded bg-purple-200 text-slate-950 font-bold border border-purple-400">TL Meeting</span>
+                    <span className="px-2 py-0.5 rounded bg-teal-200 text-slate-950 font-bold border border-teal-400">Course</span>
+                    <span className="px-2 py-0.5 rounded bg-white text-slate-950 font-bold border border-slate-300">RDO</span>
+                  </div>
+                </div>
+
+                {/* Live Search Results Panel (Current + All Previous 06:00-06:00 Handovers) */}
+                {handoverSearchQuery.trim() !== "" && (
+                  <div className="bg-slate-950 border border-blue-500/50 rounded-xl p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-blue-300">
+                        Search Results for &ldquo;{handoverSearchQuery.trim()}&rdquo; across all 06:00–06:00 Handovers ({handoverSearchResults.length} match{handoverSearchResults.length === 1 ? "" : "es"})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setHandoverSearchQuery("")}
+                        className="text-slate-400 hover:text-white underline"
+                      >
+                        Close Search
+                      </button>
+                    </div>
+
+                    {handoverSearchResults.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No matching container numbers or keywords found in current or previous handovers.</p>
+                    ) : (
+                      <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                        {handoverSearchResults.map((hit, idx) => {
+                          const statusMeta = TASK_STATUS_OPTIONS.find((s) => s.value === hit.task.status) || TASK_STATUS_OPTIONS[0];
+                          return (
+                            <div
+                              key={`${hit.dateIso}-${hit.task.id}-${idx}`}
+                              className="bg-slate-900 border border-slate-800 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-mono font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 rounded">
+                                    {hit.windowLabel}
+                                  </span>
+                                  <span className="font-bold text-slate-200 bg-slate-800 px-2 py-0.5 rounded border border-slate-700">
+                                    {hit.categoryLabel}
+                                  </span>
+                                  {hit.task.containerRef && (
+                                    <span className="font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 px-2 py-0.5 rounded">
+                                      {hit.task.containerRef}
+                                    </span>
+                                  )}
+                                  <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${statusMeta.badgeClass}`}>
+                                    {hit.task.status}
+                                  </span>
+                                </div>
+                                <div className="text-slate-200">{hit.task.text}</div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setHandoverDate(hit.dateIso);
+                                  setHandoverSubTab("daily");
+                                  setHandoverSearchQuery("");
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold shrink-0"
+                              >
+                                Open Handover →
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {handoverSubTab === "daily" ? (
                 <div className="space-y-5">
-                  {/* Multi-Day Off / Leave Scheduler */}
-                  <div className="bg-slate-900/90 border border-slate-700 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                  {/* ================================================================= */}
+                  {/* SECTION 1 (FIRST ON HANDOVER): WHO IS WORKING                     */}
+                  {/* ================================================================= */}
+                  <section className="bg-slate-800/80 rounded-xl border border-slate-700 p-4 space-y-4 shadow-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
                       <div>
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
-                          Multi-Day Off / Leave (Carries into 2-Week Block Tab)
+                        <h3 className="text-base font-bold text-white flex items-center gap-2">
+                          <span>👷 Who Is Working</span>
+                          <span className="text-xs font-normal text-slate-400">
+                            ({workingTlCount}/{currentHandoverDay.tl.length} TL/Trains on shift &bull; {workingGateCount}/{currentHandoverDay.gate.length} Gate/Reefers on shift)
+                          </span>
                         </h3>
-                        <p className="text-xs text-slate-400">
-                          Mark staff off across a date range so daily handovers and upcoming 2-week blocks automatically reflect it.
-                        </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowHandoverChangesOnly(!showHandoverChangesOnly)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-                          showHandoverChangesOnly
-                            ? "bg-amber-500 text-slate-950 border-amber-400"
-                            : "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700"
-                        }`}
-                      >
-                        {showHandoverChangesOnly
-                          ? `Showing Changes Only (${handoverChangeCount})`
-                          : `Show Changes Only (${handoverChangeCount})`}
-                      </button>
-                    </div>
 
-                    <form onSubmit={handleAddMultiDayOff} className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-xs">
-                      <select
-                        value={newLeaveEntry.personKey}
-                        onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, personKey: e.target.value })}
-                        className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-2"
-                      >
-                        {handoverMaster.map((p) => (
-                          <option key={p.id} value={normRosterKey(p.name)}>
-                            {p.name} ({p.track})
-                          </option>
-                        ))}
-                      </select>
-
-                      <input
-                        type="date"
-                        value={newLeaveEntry.startDate}
-                        onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, startDate: e.target.value })}
-                        className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-2"
-                      />
-
-                      <input
-                        type="date"
-                        value={newLeaveEntry.endDate}
-                        onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, endDate: e.target.value })}
-                        className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-2"
-                      />
-
-                      <select
-                        value={newLeaveEntry.status}
-                        onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, status: e.target.value })}
-                        className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-2"
-                      >
-                        <option value="Leave">Leave</option>
-                        <option value="Sick">Sick</option>
-                        <option value="RDO">RDO</option>
-                        <option value="Training">Training</option>
-                      </select>
-
-                      <input
-                        type="text"
-                        value={newLeaveEntry.notes}
-                        onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, notes: e.target.value })}
-                        placeholder="Reason / note..."
-                        className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-2"
-                      />
-
-                      <button
-                        type="submit"
-                        className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-3 py-2 transition"
-                      >
-                        + Add Multi-Day Off
-                      </button>
-                    </form>
-
-                    {multiDayOffList.length > 0 && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {multiDayOffList.map((lv) => (
-                          <span
-                            key={lv.id}
-                            className="inline-flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs px-2.5 py-1 rounded-lg"
-                          >
-                            <strong>{lv.personName}</strong>: {lv.status} ({lv.startDate} → {lv.endDate})
-                            {lv.notes ? ` • ${lv.notes}` : ""}
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteMultiDayOff(lv.id)}
-                              className="text-amber-300 hover:text-white font-bold"
-                            >
-                              ✕
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Who Is Working Today Table */}
-                  <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-slate-950 text-slate-400 uppercase tracking-wider border-b border-slate-700">
-                          <th className="py-3 px-3">Link / Line</th>
-                          <th className="py-3 px-3">Track</th>
-                          <th className="py-3 px-3">Who Is Working</th>
-                          <th className="py-3 px-3">Role</th>
-                          <th className="py-3 px-3">Shift Time (06:00–06:00)</th>
-                          <th className="py-3 px-3">Note</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800">
-                        {visibleHandoverRows.length === 0 ? (
-                          <tr>
-                            <td colSpan="6" className="py-6 text-center text-slate-400">
-                              No staff entries match this filter for {handoverDate}.
-                            </td>
-                          </tr>
-                        ) : (
-                          visibleHandoverRows.map((row) => {
-                            const shiftStyle = getShiftVisualStyle(row.shift);
-                            return (
-                              <tr key={`${row.track}-${row.sequence}-${row.personKey}`} className="hover:bg-slate-800/40">
-                                <td className="py-2.5 px-3 font-mono font-bold text-blue-300 whitespace-nowrap">
-                                  {row.linkLabel}
-                                </td>
-                                <td className="py-2.5 px-3 font-mono font-bold">
-                                  <span className={`px-2 py-0.5 rounded text-[11px] ${
-                                    row.track === "TL"
-                                      ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"
-                                      : "bg-slate-800 text-slate-300 border border-slate-700"
-                                  }`}>
-                                    {row.track}
-                                  </span>
-                                </td>
-                                <td className="py-2.5 px-3 font-semibold text-white whitespace-nowrap">
-                                  {row.name}
-                                  {row.isChanged && (
-                                    <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-500/25 text-amber-200 border border-amber-500/40">
-                                      Modified
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <select
-                                    value={row.role}
-                                    onChange={(e) => handleEditHandoverDailyField(row, "role", e.target.value)}
-                                    className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
-                                  >
-                                    {!HANDOVER_ROLE_OPTIONS.includes(row.role) && (
-                                      <option value={row.role}>{row.role}</option>
-                                    )}
-                                    {HANDOVER_ROLE_OPTIONS.map((opt) => (
-                                      <option key={opt} value={opt}>{opt}</option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <div className="flex items-center gap-2">
-                                    <input
-                                      type="text"
-                                      list="shift-preset-list"
-                                      value={row.shift}
-                                      onChange={(e) => handleEditHandoverDailyField(row, "shift", e.target.value)}
-                                      onBlur={(e) => handleEditHandoverDailyField(row, "shift", normalizeShiftToken(e.target.value))}
-                                      className={`w-32 rounded-lg px-2.5 py-1 text-xs font-mono focus:outline-none ${shiftStyle.pillClass}`}
-                                    />
-                                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded ${shiftStyle.pillClass}`}>
-                                      {shiftStyle.badgeLabel}
-                                    </span>
-                                  </div>
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <input
-                                    type="text"
-                                    value={row.notes}
-                                    onChange={(e) => handleEditHandoverDailyField(row, "notes", e.target.value)}
-                                    placeholder="Handover note..."
-                                    className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none"
-                                  />
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Handover Notes & Save Daily Handover (06:00 to 06:00 Record) */}
-                  <div className="bg-slate-900/90 border border-slate-700 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                        06:00–06:00 Handover Notes &amp; Record ({handoverDate})
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handleSaveDailyHandoverRecord}
-                        className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow transition"
-                      >
-                        💾 Save Daily Handover Record
-                      </button>
-                    </div>
-                    <textarea
-                      rows="3"
-                      value={handoverNotesText}
-                      onChange={(e) => handleSaveHandoverNotes(e.target.value)}
-                      placeholder="Enter shift handover notes for the 06:00–06:00 cycle..."
-                      className="w-full bg-slate-950 border border-slate-700 text-white text-sm rounded-xl p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                    />
-                  </div>
-
-                  {/* Saved Daily Handover History */}
-                  <div className="bg-slate-900/90 border border-slate-700 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                        Saved 06:00–06:00 Handover History ({archiveDatesList.length} Saved)
-                      </h3>
-                      {archiveDatesList.length > 0 && (
-                        <select
-                          value={selectedArchiveDate}
-                          onChange={(e) => setSelectedArchiveDate(e.target.value)}
-                          className="bg-slate-800 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5"
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowWorkingOnly(!showWorkingOnly)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            showWorkingOnly
+                              ? "bg-emerald-600 text-white border-emerald-400"
+                              : "bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-700"
+                          }`}
                         >
-                          <option value="">-- Select Saved Handover Date --</option>
-                          {archiveDatesList.map((dKey) => (
-                            <option key={dKey} value={dKey}>
-                              {dKey} (06:00–06:00)
-                            </option>
-                          ))}
-                        </select>
-                      )}
+                          {showWorkingOnly ? "Showing Working Staff Only" : "Hide RDO / Off"}
+                        </button>
+                      </div>
                     </div>
 
-                    {activeArchiveRecord ? (
-                      <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-slate-300">
-                          <span>
-                            Window: <strong className="text-white">{activeArchiveRecord.windowLabel}</strong>
+                    {/* Side-by-Side Clear Cards: TLs / Trains Pool & Gate / Reefers Pool */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {/* TLs / Trains Card */}
+                      <div className="bg-slate-900/90 border border-slate-700 rounded-xl overflow-hidden">
+                        <div className="bg-slate-950 px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                            TLs &amp; Trains ({visibleTlStaff.length})
                           </span>
-                          <span className="text-slate-400 font-mono">Saved: {activeArchiveRecord.savedAt}</span>
+                          <span className="text-[11px] text-slate-400">Area • Shift • Note</span>
                         </div>
-                        {activeArchiveRecord.notes && (
-                          <div className="bg-slate-900 border border-slate-800 rounded-lg p-2.5 text-slate-200">
-                            {activeArchiveRecord.notes}
-                          </div>
-                        )}
-                        <div className="flex flex-wrap gap-2">
-                          {(activeArchiveRecord.rows || []).map((r, i) => {
-                            const st = getShiftVisualStyle(r.shift);
+                        <div className="divide-y divide-slate-800/80">
+                          {visibleTlStaff.map((person) => {
+                            const st = getShiftVisualStyle(person.shift);
                             return (
-                              <span
-                                key={i}
-                                className={`px-2.5 py-1 rounded-md text-xs ${st.pillClass}`}
+                              <div
+                                key={person.personKey}
+                                className={`px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs ${
+                                  person.isOff ? "opacity-60" : ""
+                                }`}
                               >
-                                {r.linkLabel}: {r.name} ({r.shift})
-                              </span>
+                                <div className="w-36 shrink-0 font-bold text-white truncate" title={person.name}>
+                                  {person.name}
+                                </div>
+
+                                <select
+                                  value={person.area}
+                                  onChange={(e) => handleEditHandoverDailyField(person, "area", e.target.value)}
+                                  className="w-28 shrink-0 bg-slate-800 border border-slate-700 text-slate-200 rounded-md px-2 py-1 text-xs"
+                                >
+                                  {!TL_AREA_OPTIONS.includes(person.area) && (
+                                    <option value={person.area}>{person.area}</option>
+                                  )}
+                                  {TL_AREA_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+
+                                <input
+                                  type="text"
+                                  list="shift-preset-list"
+                                  value={person.shift}
+                                  onChange={(e) => handleEditHandoverDailyField(person, "shift", e.target.value)}
+                                  onBlur={(e) => handleEditHandoverDailyField(person, "shift", normalizeShiftToken(e.target.value))}
+                                  className={`w-40 shrink-0 rounded-md px-2 py-1 text-xs font-mono focus:outline-none ${st.pillClass}`}
+                                />
+
+                                <input
+                                  type="text"
+                                  value={person.notes}
+                                  onChange={(e) => handleEditHandoverDailyField(person, "notes", e.target.value)}
+                                  placeholder="Note..."
+                                  className="flex-1 min-w-[80px] bg-slate-800/80 border border-slate-700/80 text-slate-200 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                />
+                              </div>
                             );
                           })}
                         </div>
                       </div>
-                    ) : (
-                      <p className="text-xs text-slate-500">
-                        {archiveDatesList.length > 0
-                          ? "Choose a date from the dropdown above to review a saved 06:00–06:00 handover."
-                          : "No saved handover records yet. Click 'Save Daily Handover Record' above to store a snapshot."}
-                      </p>
+
+                      {/* Gate / Reefers Card */}
+                      <div className="bg-slate-900/90 border border-slate-700 rounded-xl overflow-hidden">
+                        <div className="bg-slate-950 px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                            Gate &amp; Reefers ({visibleGateStaff.length})
+                          </span>
+                          <span className="text-[11px] text-slate-400">Area • Shift • Note</span>
+                        </div>
+                        <div className="divide-y divide-slate-800/80">
+                          {visibleGateStaff.map((person) => {
+                            const st = getShiftVisualStyle(person.shift);
+                            return (
+                              <div
+                                key={person.personKey}
+                                className={`px-3 py-2 flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs ${
+                                  person.isOff ? "opacity-60" : ""
+                                }`}
+                              >
+                                <div className="w-36 shrink-0 font-bold text-white truncate" title={person.name}>
+                                  {person.name}
+                                </div>
+
+                                <select
+                                  value={person.area}
+                                  onChange={(e) => handleEditHandoverDailyField(person, "area", e.target.value)}
+                                  className="w-28 shrink-0 bg-slate-800 border border-slate-700 text-slate-200 rounded-md px-2 py-1 text-xs"
+                                >
+                                  {!GATE_AREA_OPTIONS.includes(person.area) && (
+                                    <option value={person.area}>{person.area}</option>
+                                  )}
+                                  {GATE_AREA_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+
+                                <input
+                                  type="text"
+                                  list="shift-preset-list"
+                                  value={person.shift}
+                                  onChange={(e) => handleEditHandoverDailyField(person, "shift", e.target.value)}
+                                  onBlur={(e) => handleEditHandoverDailyField(person, "shift", normalizeShiftToken(e.target.value))}
+                                  className={`w-40 shrink-0 rounded-md px-2 py-1 text-xs font-mono focus:outline-none ${st.pillClass}`}
+                                />
+
+                                <input
+                                  type="text"
+                                  value={person.notes}
+                                  onChange={(e) => handleEditHandoverDailyField(person, "notes", e.target.value)}
+                                  placeholder="Note..."
+                                  className="flex-1 min-w-[80px] bg-slate-800/80 border border-slate-700/80 text-slate-200 rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* ================================================================= */}
+                  {/* SECTION 2: 11 HANDOVER CATEGORY BOXES WITH TASK STATUS & CARRY    */}
+                  {/* ================================================================= */}
+                  <section className="space-y-3">
+                    <div className="bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-bold text-white">Handover Notes &amp; Tasks</h3>
+                        <span className="text-xs bg-slate-900 border border-slate-700 text-slate-300 px-2.5 py-0.5 rounded-full">
+                          {totalCurrentTasksCount} Total &bull; {unresolvedCurrentTasksCount} Open
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {/* Quick View Filter to reduce clutter */}
+                        <div className="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700">
+                          <button
+                            type="button"
+                            onClick={() => setCategoryBoxFilter("all")}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                              categoryBoxFilter === "all" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            All Boxes (11)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCategoryBoxFilter("active")}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                              categoryBoxFilter === "active" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            With Tasks Only
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCategoryBoxFilter("open")}
+                            className={`px-2.5 py-1 rounded-md font-semibold transition ${
+                              categoryBoxFilter === "open" ? "bg-amber-600 text-white" : "text-slate-400 hover:text-white"
+                            }`}
+                          >
+                            Open Follow-Ups
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleCarryUnresolvedToNextDay}
+                          className="px-3 py-1.5 rounded-lg bg-amber-600/25 hover:bg-amber-600/40 text-amber-200 border border-amber-500/50 font-semibold transition"
+                          title="Copy all 'Follow Up' and 'Awaiting More Info' tasks to tomorrow's 06:00-06:00 handover"
+                        >
+                          ↪ Carry Open to Next 06:00
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleSaveDailyHandoverRecord}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold shadow transition"
+                        >
+                          💾 Save Handover
+                        </button>
+                      </div>
+                    </div>
+
+                    {carryOverFeedback && (
+                      <div className="bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs px-3.5 py-2 rounded-lg flex items-center justify-between">
+                        <span>{carryOverFeedback}</span>
+                        <button type="button" onClick={() => setCarryOverFeedback("")} className="text-amber-300 hover:text-white">✕</button>
+                      </div>
                     )}
+
+                    {/* Clean 2-Column Grid of Category Boxes */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {HANDOVER_CATEGORIES.map((cat) => {
+                        const tasks = getTasksForCategory(cat.id);
+                        const openCount = tasks.filter((t) => t.status !== "Completed").length;
+
+                        if (categoryBoxFilter === "active" && tasks.length === 0) return null;
+                        if (categoryBoxFilter === "open" && openCount === 0) return null;
+
+                        const draft = taskDrafts[cat.id] || { containerRef: "", text: "", status: "Follow Up" };
+                        const isPriority = Boolean(cat.priority);
+
+                        return (
+                          <div
+                            key={cat.id}
+                            className={`bg-slate-800/90 rounded-xl border p-3.5 flex flex-col justify-between gap-3 shadow-lg ${
+                              isPriority
+                                ? "border-rose-500/60 bg-rose-950/15 md:col-span-2"
+                                : openCount > 0
+                                ? "border-slate-600"
+                                : "border-slate-700/80"
+                            }`}
+                          >
+                            <div className="space-y-2.5">
+                              {/* Box Header */}
+                              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
+                                <div className="flex items-center gap-2">
+                                  <span className={`text-sm font-bold ${isPriority ? "text-rose-300" : "text-white"}`}>
+                                    {isPriority ? "🚨 " : ""}{cat.label}
+                                  </span>
+                                  {tasks.length > 0 && (
+                                    <span className="text-[11px] font-mono bg-slate-900 border border-slate-700 text-slate-300 px-2 py-0.5 rounded-full">
+                                      {openCount} open / {tasks.length}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Existing Tasks List */}
+                              {tasks.length === 0 ? (
+                                <p className="text-xs text-slate-500 italic py-1">No items logged for this shift.</p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {tasks.map((task) => {
+                                    const statusMeta =
+                                      TASK_STATUS_OPTIONS.find((s) => s.value === task.status) || TASK_STATUS_OPTIONS[0];
+                                    return (
+                                      <div
+                                        key={task.id}
+                                        className={`bg-slate-900/95 border border-slate-700/90 rounded-lg p-2.5 flex flex-wrap sm:flex-nowrap items-start justify-between gap-2 text-xs ${statusMeta.cardBorder}`}
+                                      >
+                                        <div className="space-y-1 flex-1 min-w-0">
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            {task.containerRef && (
+                                              <span className="font-mono font-bold text-amber-300 bg-amber-500/15 border border-amber-500/40 px-1.5 py-0.5 rounded text-[11px]">
+                                                {task.containerRef}
+                                              </span>
+                                            )}
+                                            {task.carriedFrom && (
+                                              <span className="text-[10px] text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 rounded">
+                                                Carried from {task.carriedFrom}
+                                              </span>
+                                            )}
+                                            <span className="text-slate-100 font-medium break-words">
+                                              {task.text}
+                                            </span>
+                                          </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <select
+                                            value={task.status}
+                                            onChange={(e) => handleUpdateTaskStatus(cat.id, task.id, e.target.value)}
+                                            className={`rounded-md px-2 py-1 text-[11px] font-bold border focus:outline-none cursor-pointer ${statusMeta.badgeClass}`}
+                                          >
+                                            {TASK_STATUS_OPTIONS.map((opt) => (
+                                              <option key={opt.value} value={opt.value} className="bg-slate-900 text-white">
+                                                {opt.value}
+                                              </option>
+                                            ))}
+                                          </select>
+
+                                          <button
+                                            type="button"
+                                            onClick={() => handleDeleteCategoryTask(cat.id, task.id)}
+                                            className="text-slate-500 hover:text-red-400 px-1.5 py-1"
+                                            title="Remove task"
+                                          >
+                                            ✕
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Quick One-Line Add Task Form */}
+                            <form
+                              onSubmit={(e) => handleAddCategoryTask(e, cat.id)}
+                              className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 pt-2 border-t border-slate-700/60 text-xs"
+                            >
+                              <input
+                                type="text"
+                                value={draft.containerRef}
+                                onChange={(e) => handleDraftChange(cat.id, "containerRef", e.target.value.toUpperCase())}
+                                placeholder="Cont / Ref #"
+                                className="w-28 shrink-0 bg-slate-900 border border-slate-700 text-amber-200 font-mono rounded-lg px-2 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder-slate-500"
+                              />
+                              <input
+                                type="text"
+                                value={draft.text}
+                                onChange={(e) => handleDraftChange(cat.id, "text", e.target.value)}
+                                placeholder={`Add ${cat.label} task or note...`}
+                                className="flex-1 min-w-[120px] bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 placeholder-slate-500"
+                              />
+                              <select
+                                value={draft.status}
+                                onChange={(e) => handleDraftChange(cat.id, "status", e.target.value)}
+                                className="bg-slate-900 border border-slate-700 text-slate-200 rounded-lg px-2 py-1.5 text-[11px] font-semibold"
+                              >
+                                {TASK_STATUS_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>{opt.value}</option>
+                                ))}
+                              </select>
+                              <button
+                                type="submit"
+                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold shrink-0 transition"
+                              >
+                                + Add
+                              </button>
+                            </form>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  {/* ================================================================= */}
+                  {/* SECTION 3: MULTI-DAY OFF & SAVED 06:00-06:00 HANDOVER HISTORY     */}
+                  {/* ================================================================= */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Multi-Day Off / Leave Scheduler */}
+                    <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 space-y-3">
+                      <div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                          Multi-Day Off / Leave
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                          Mark staff on Leave, Sick, or Training across multiple days.
+                        </p>
+                      </div>
+
+                      <form onSubmit={handleAddMultiDayOff} className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                        <select
+                          value={newLeaveEntry.personKey}
+                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, personKey: e.target.value })}
+                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 col-span-2 sm:col-span-1"
+                        >
+                          {handoverMaster.map((p) => (
+                            <option key={p.id} value={normRosterKey(p.name)}>
+                              {p.name} ({p.track})
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          type="date"
+                          value={newLeaveEntry.startDate}
+                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, startDate: e.target.value })}
+                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                        />
+
+                        <input
+                          type="date"
+                          value={newLeaveEntry.endDate}
+                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, endDate: e.target.value })}
+                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                        />
+
+                        <select
+                          value={newLeaveEntry.status}
+                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, status: e.target.value })}
+                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                        >
+                          <option value="Leave">Leave</option>
+                          <option value="Sick">Sick</option>
+                          <option value="RDO">RDO</option>
+                          <option value="Course">Course</option>
+                        </select>
+
+                        <input
+                          type="text"
+                          value={newLeaveEntry.notes}
+                          onChange={(e) => setNewLeaveEntry({ ...newLeaveEntry, notes: e.target.value })}
+                          placeholder="Reason / note..."
+                          className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5"
+                        />
+
+                        <button
+                          type="submit"
+                          className="bg-amber-600 hover:bg-amber-500 text-white font-semibold rounded-lg px-3 py-1.5 transition"
+                        >
+                          + Add Off Range
+                        </button>
+                      </form>
+
+                      {multiDayOffList.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {multiDayOffList.map((lv) => (
+                            <span
+                              key={lv.id}
+                              className="inline-flex items-center gap-2 bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs px-2.5 py-1 rounded-lg"
+                            >
+                              <strong>{lv.personName}</strong>: {lv.status} ({lv.startDate} → {lv.endDate})
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteMultiDayOff(lv.id)}
+                                className="text-amber-300 hover:text-white font-bold"
+                              >
+                                ✕
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Browse Previous 06:00-06:00 Handovers */}
+                    <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                            Previous 06:00–06:00 Handovers ({archiveDatesList.length})
+                          </h3>
+                          <p className="text-xs text-slate-400">
+                            Jump directly to any past 06:00–06:00 shift handover.
+                          </p>
+                        </div>
+
+                        {archiveDatesList.length > 0 && (
+                          <select
+                            value={selectedArchiveDate}
+                            onChange={(e) => {
+                              const dVal = e.target.value;
+                              setSelectedArchiveDate(dVal);
+                              if (dVal) setHandoverDate(dVal);
+                            }}
+                            className="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5"
+                          >
+                            <option value="">-- Jump to Date --</option>
+                            {archiveDatesList.map((dKey) => (
+                              <option key={dKey} value={dKey}>
+                                06:00 ({dKey}) → 06:00 ({addDaysISO(dKey, 1)})
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                        {archiveDatesList.slice(0, 12).map((dKey) => (
+                          <button
+                            key={dKey}
+                            type="button"
+                            onClick={() => setHandoverDate(dKey)}
+                            className={`px-2.5 py-1 rounded-lg text-xs font-mono border transition ${
+                              handoverDate === dKey
+                                ? "bg-indigo-600 text-white border-indigo-400 font-bold"
+                                : "bg-slate-900 hover:bg-slate-700 text-slate-300 border-slate-700"
+                            }`}
+                          >
+                            {dKey}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
               ) : (
-                /* MASTER ROSTER: LOCK LOAD-OUT START DATE + 14-DAY EDITABLE ROSTER PATTERN & EXCEL IMPORT */
-                <div className="space-y-4 text-xs">
+                /* =================================================================== */
+                /* MASTER ROSTER SUB-TAB: LOCK START DATE + 14-DAY EDITABLE PATTERNS   */
+                /* =================================================================== */
+                <div className="bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-4 text-xs shadow-xl">
                   <form onSubmit={handleLockCurrentDateRange} className="bg-slate-900 border border-emerald-500/30 rounded-xl p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                          Lock In Load-Out Start Date (Day 1 of 14-Day Block)
+                          Lock In Load-Out Start Date (Day 1 of 14-Day Pattern)
                         </h3>
                         <p className="text-xs text-slate-400">
-                          Choose the start date of the current 2-week block to lock it in. Day 1 through Day 14 below map directly from that date and rotate across future 2-week blocks.
+                          Set the start date of your 2-week rotation block. Day 1 through Day 14 below map directly from that date and rotate forward automatically.
                         </p>
                       </div>
                       {lockedRange.lockedAt && (
@@ -4403,132 +4720,21 @@
                       >
                         🔒 Lock Load-Out Date
                       </button>
-
-                      <input
-                        ref={excelFileInputRef}
-                        type="file"
-                        accept=".xlsx,.xls,.csv"
-                        onChange={handleExcelFileUpload}
-                        className="hidden"
-                      />
                       <button
                         type="button"
-                        onClick={() => {
-                          setShowHandoverPasteBox(true);
-                          excelFileInputRef.current && excelFileInputRef.current.click();
-                        }}
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold px-3.5 py-1.5 rounded-lg transition"
+                        onClick={handleResetDefaultStaffPools}
+                        className="ml-auto bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-semibold px-3 py-1.5 rounded-lg transition"
                       >
-                        📂 Upload Excel Sheet (.xlsx)
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowHandoverPasteBox(!showHandoverPasteBox);
-                          setHandoverPasteMessage("");
-                        }}
-                        className="bg-slate-800 hover:bg-slate-700 text-blue-300 border border-slate-700 font-semibold px-3 py-1.5 rounded-lg transition"
-                      >
-                        {showHandoverPasteBox ? "Hide Excel Paste / Import" : "📋 Paste From Excel"}
+                        Reset Default TL &amp; Gate Staff Lists
                       </button>
                     </div>
 
                     {lockRangeFeedback && (
                       <div className="text-xs text-emerald-300 font-medium">{lockRangeFeedback}</div>
                     )}
-                    {handoverPasteMessage && (
-                      <div className="text-xs text-blue-300 font-medium">{handoverPasteMessage}</div>
-                    )}
                   </form>
 
-                  {showHandoverPasteBox && (
-                    <div className="bg-slate-900 border border-blue-500/30 rounded-xl p-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-blue-300">
-                          Paste rows directly from Excel (Name + up to 14 days of shifts) or select a sheet tab from an uploaded workbook:
-                        </span>
-                        {excelSheetOptions.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <span className="text-slate-400">Excel Tab:</span>
-                            <select
-                              value={selectedExcelSheet}
-                              onChange={(e) => setSelectedExcelSheet(e.target.value)}
-                              className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs"
-                            >
-                              {excelSheetOptions.map((sName) => (
-                                <option key={sName} value={sName}>{sName}</option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </div>
-
-                      <textarea
-                        rows="4"
-                        value={handoverPasteText}
-                        onChange={(e) => {
-                          setSelectedExcelSheet("");
-                          setHandoverPasteText(e.target.value);
-                        }}
-                        placeholder={`Copy cells from Excel and paste here (Name [Tab] Day1 [Tab] Day2 ... Day14):\nGareth Selby\t06:00-18:00\t06:00-18:00\tRDO\tRDO\t18:00-06:00\t18:00-06:00\tRDO\t06:00-18:00\t06:00-18:00\tRDO\tRDO\t18:00-06:00\t18:00-06:00\tRDO`}
-                        className="w-full bg-slate-950 border border-slate-700 text-slate-100 rounded-lg p-3 text-xs font-mono focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                      />
-
-                      {handoverPastePreview.length > 0 && (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs text-emerald-300 font-semibold">
-                              Ready to import {handoverPastePreview.length} staff rows with 14-day shift patterns:
-                            </span>
-                            <button
-                              type="button"
-                              onClick={handleApplyHandoverPaste}
-                              className="bg-blue-600 hover:bg-blue-500 text-white font-bold px-4 py-1.5 rounded-lg text-xs"
-                            >
-                              Apply {handoverPastePreview.length} Staff to Master Roster
-                            </button>
-                          </div>
-
-                          <div className="overflow-x-auto bg-slate-950 border border-slate-800 rounded-lg p-2">
-                            <table className="w-full text-left border-collapse text-[11px] min-w-max">
-                              <thead>
-                                <tr className="text-slate-400 border-b border-slate-800">
-                                  <th className="py-1 px-2">Link</th>
-                                  <th className="py-1 px-2">Name</th>
-                                  <th className="py-1 px-2">Track</th>
-                                  {Array.from({ length: 14 }, (_, d) => (
-                                    <th key={d} className="py-1 px-1.5 text-center">D{d + 1}</th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {handoverPastePreview.map((p, idx) => (
-                                  <tr key={idx} className="border-b border-slate-900">
-                                    <td className="py-1 px-2 font-mono text-blue-300">{p.linkLabel}</td>
-                                    <td className="py-1 px-2 font-bold text-white">{p.name}</td>
-                                    <td className="py-1 px-2 text-slate-300">{p.track}</td>
-                                    {p.days.map((dShift, dIdx) => {
-                                      const st = getShiftVisualStyle(dShift);
-                                      return (
-                                        <td key={dIdx} className="py-1 px-1">
-                                          <span className={`block text-center px-1.5 py-0.5 rounded font-mono text-[10px] ${st.pillClass}`}>
-                                            {dShift}
-                                          </span>
-                                        </td>
-                                      );
-                                    })}
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Add New Link / Staff Row */}
+                  {/* Add Staff Member Form */}
                   <form onSubmit={handleAddMasterPerson} className="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-slate-900 p-3 rounded-xl border border-slate-700">
                     <input
                       type="text"
@@ -4539,46 +4745,54 @@
                     />
                     <select
                       value={newRosterPerson.track}
-                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, track: e.target.value })}
+                      onChange={(e) =>
+                        setNewRosterPerson({
+                          ...newRosterPerson,
+                          track: e.target.value,
+                          area: e.target.value === "TL" ? "TL" : "Gate"
+                        })
+                      }
                       className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
                     >
-                      <option value="TL">TL Track</option>
-                      <option value="Gate">Gate Track</option>
+                      <option value="TL">TL / Trains Pool</option>
+                      <option value="Gate">Gate / Reefers Pool</option>
                     </select>
                     <select
-                      value={newRosterPerson.role}
-                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, role: e.target.value })}
+                      value={newRosterPerson.area}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, area: e.target.value })}
                       className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
                     >
-                      {HANDOVER_ROLE_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                      {(newRosterPerson.track === "TL" ? TL_AREA_OPTIONS : GATE_AREA_OPTIONS).map((opt) => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
                     </select>
                     <select
                       value={newRosterPerson.presetPattern}
                       onChange={(e) => setNewRosterPerson({ ...newRosterPerson, presetPattern: e.target.value })}
                       className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
                     >
-                      <option value="A">Starter Pattern A (06:00 / 18:00)</option>
-                      <option value="B">Starter Pattern B (18:00 / 06:00)</option>
-                      <option value="C">Starter Pattern C (06:00 / 14:00–02:00)</option>
+                      <option value="TL_A">Pattern: 0600-1800 / 1800-0600</option>
+                      <option value="TL_B">Pattern: 1800-0600 / 0600-1800</option>
+                      <option value="GATE_A">Pattern: 0600-1400 / 1400-2200</option>
+                      <option value="GATE_B">Pattern: 1000-2200 / 1400-0200</option>
                     </select>
                     <button
                       type="submit"
                       className="bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg px-3 py-1.5 transition"
                     >
-                      + Add Link Line
+                      + Add Staff
                     </button>
                   </form>
 
-                  {/* Editable 14-Day Master Roster Grid */}
+                  {/* Editable 14-Day Master Roster Table */}
                   <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
                     <table className="w-full text-left border-collapse min-w-max">
                       <thead>
                         <tr className="bg-slate-950 text-slate-400 uppercase border-b border-slate-700 text-[11px]">
-                          <th className="py-2.5 px-2.5 sticky left-0 bg-slate-950 z-10">Link</th>
+                          <th className="py-2.5 px-2.5 sticky left-0 bg-slate-950 z-10">Pool</th>
                           <th className="py-2.5 px-2">Order</th>
-                          <th className="py-2.5 px-2">Track</th>
-                          <th className="py-2.5 px-2.5">Assigned Name</th>
-                          <th className="py-2.5 px-2">Role</th>
+                          <th className="py-2.5 px-2.5">Staff Name</th>
+                          <th className="py-2.5 px-2">Default Area</th>
                           {Array.from({ length: 14 }, (_, dIdx) => {
                             const sampleDate = lockedRange.startDate ? addDaysISO(lockedRange.startDate, dIdx) : "";
                             return (
@@ -4597,16 +4811,22 @@
                       </thead>
                       <tbody className="divide-y divide-slate-800">
                         {handoverMaster.map((person, idx) => {
-                          const days14 = ensure14DayPattern(person.days, DEFAULT_14_DAY_PATTERN_A);
+                          const days14 = ensure14DayPattern(
+                            person.days,
+                            person.track === "TL" ? DEFAULT_14_DAY_PATTERN_TL_A : DEFAULT_14_DAY_PATTERN_GATE_A
+                          );
+                          const areaOpts = person.track === "TL" ? TL_AREA_OPTIONS : GATE_AREA_OPTIONS;
+
                           return (
                             <tr key={person.id} className="hover:bg-slate-800/40">
-                              <td className="py-2 px-2.5 sticky left-0 bg-slate-900 z-10 font-mono font-bold text-blue-300">
-                                <input
-                                  type="text"
-                                  value={person.linkLabel || `${person.track} Link ${person.lineNumber || person.sequence}`}
-                                  onChange={(e) => handleUpdateMasterField(person.id, "linkLabel", e.target.value)}
-                                  className="w-24 bg-slate-800 border border-slate-700 text-blue-200 rounded px-2 py-1 text-xs font-mono"
-                                />
+                              <td className="py-2 px-2.5 sticky left-0 bg-slate-900 z-10 font-mono font-bold">
+                                <span className={`px-2 py-0.5 rounded text-[11px] ${
+                                  person.track === "TL"
+                                    ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"
+                                    : "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
+                                }`}>
+                                  {person.track === "TL" ? "TL / Trains" : "Gate / RFR"}
+                                </span>
                               </td>
                               <td className="py-2 px-2 space-x-1 whitespace-nowrap">
                                 <button
@@ -4624,22 +4844,24 @@
                                   ↓
                                 </button>
                               </td>
-                              <td className="py-2 px-2 font-mono font-bold">{person.track}</td>
                               <td className="py-2 px-2.5">
                                 <input
                                   type="text"
                                   value={person.name}
                                   onChange={(e) => handleUpdateMasterField(person.id, "name", e.target.value)}
-                                  className="w-36 bg-slate-800 border border-slate-700 text-white font-semibold rounded px-2 py-1 text-xs"
+                                  className="w-40 bg-slate-800 border border-slate-700 text-white font-semibold rounded px-2 py-1 text-xs"
                                 />
                               </td>
                               <td className="py-2 px-2">
                                 <select
-                                  value={person.role}
-                                  onChange={(e) => handleUpdateMasterField(person.id, "role", e.target.value)}
+                                  value={person.area}
+                                  onChange={(e) => handleUpdateMasterField(person.id, "area", e.target.value)}
                                   className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
                                 >
-                                  {HANDOVER_ROLE_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                                  {!areaOpts.includes(person.area) && (
+                                    <option value={person.area}>{person.area}</option>
+                                  )}
+                                  {areaOpts.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
                                 </select>
                               </td>
                               {days14.map((shiftVal, dIdx) => {
@@ -4651,7 +4873,7 @@
                                       list="shift-preset-list"
                                       value={shiftVal}
                                       onChange={(e) => handleUpdateMasterDayCell(person.id, dIdx, e.target.value)}
-                                      className={`w-24 text-center rounded px-1.5 py-1 text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 ${st.pillClass}`}
+                                      className={`w-32 text-center rounded px-1.5 py-1 text-[11px] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 ${st.pillClass}`}
                                     />
                                   </td>
                                 );
@@ -4670,197 +4892,6 @@
                         })}
                       </tbody>
                     </table>
-                  </div>
-                </div>
-              )}
-            </main>
-          )}
-
-          {/* SEPARATE TWO-WEEK BLOCK TAB: Color-coded shifts, Current Block default, 6+ Month Lookahead & Saved Archive */}
-          {activeTab === "twoweek" && (
-            <main className="max-w-7xl mx-auto bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-4 shadow-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
-                <div>
-                  <h2 className="text-lg font-semibold text-white flex items-center gap-2 flex-wrap">
-                    <span>Two-Week Block Schedule ({activeTwoWeekStart} → {activeTwoWeekEnd})</span>
-                    {twoWeekOffset === 0 ? (
-                      <span className="text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full">
-                        Current Block
-                      </span>
-                    ) : twoWeekOffset > 0 ? (
-                      <span className="text-xs bg-blue-500/20 text-blue-300 border border-blue-500/40 px-2.5 py-0.5 rounded-full">
-                        +{twoWeekOffset} Block{twoWeekOffset > 1 ? "s" : ""} Ahead (~{Math.round((twoWeekOffset * 14) / 30 * 10) / 10} mos)
-                      </span>
-                    ) : (
-                      <span className="text-xs bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full">
-                        {twoWeekOffset} Block{twoWeekOffset < -1 ? "s" : ""} Past
-                      </span>
-                    )}
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    Carries Master Roster 14-day patterns &amp; multi-day leave across all 14 days &bull; Click any cell to open that day&apos;s 06:00–06:00 Handover
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTwoWeekOffset((prev) => prev - 1)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700"
-                  >
-                    ← Prev 2 Wks
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTwoWeekOffset(0)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white"
-                  >
-                    Current Block
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTwoWeekOffset((prev) => prev + 1)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700"
-                  >
-                    Next 2 Wks →
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveTwoWeekBlockSnapshot}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white"
-                  >
-                    💾 Save Block Record
-                  </button>
-                </div>
-              </div>
-
-              {/* Color Key & 6+ Month Forward Quick Jump Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-700 rounded-xl p-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-amber-200 text-slate-950 font-bold border border-amber-400">
-                    06:00 Start
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-sky-200 text-slate-950 font-bold border border-sky-400">
-                    6am Finish
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-pink-200 text-slate-950 font-bold border border-pink-400">
-                    2am Finish
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-white text-slate-950 font-bold border border-slate-300">
-                    RDO
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-slate-400 font-semibold mr-1">6-Month+ Jump:</span>
-                  {[0, 1, 2, 4, 6, 8, 10, 12, 14].map((blkOffset) => {
-                    const label = blkOffset === 0 ? "Current" : `+${blkOffset} (${Math.round((blkOffset * 2) / 4.33)}m)`;
-                    return (
-                      <button
-                        key={blkOffset}
-                        type="button"
-                        onClick={() => setTwoWeekOffset(blkOffset)}
-                        className={`px-2 py-1 rounded-md font-mono font-semibold transition ${
-                          twoWeekOffset === blkOffset
-                            ? "bg-blue-600 text-white"
-                            : "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {blockSaveFeedback && (
-                <div className="text-xs text-emerald-300 font-medium">{blockSaveFeedback}</div>
-              )}
-
-              {/* 14-Day Link Schedule Grid */}
-              <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs min-w-max">
-                  <thead>
-                    <tr className="bg-slate-950 text-slate-400 uppercase tracking-wider border-b border-slate-700">
-                      <th className="py-3 px-3 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">Link / Line</th>
-                      {activeTwoWeekDays.map((dayIso) => {
-                        const isTodayOp = dayIso === opWindowInfo.opDate;
-                        return (
-                          <th
-                            key={dayIso}
-                            className={`py-2.5 px-2.5 text-center border-r border-slate-800/70 ${
-                              isTodayOp ? "bg-indigo-950/90 text-indigo-200 ring-1 ring-inset ring-indigo-500/60" : ""
-                            }`}
-                          >
-                            <div className="font-bold">{formatShortDayLabel(dayIso)}</div>
-                            <div className="text-[10px] font-mono text-slate-400">{dayIso.slice(5)}</div>
-                          </th>
-                        );
-                      })}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    {activeTwoWeekMatrix.map(({ slot, daysMap }) => (
-                      <tr key={slot.id} className="hover:bg-slate-800/30">
-                        <td className="py-2.5 px-3 font-mono font-bold text-blue-300 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 whitespace-nowrap">
-                          <div>{slot.linkLabel || `${slot.track} Link ${slot.lineNumber}`}</div>
-                          <div className="text-[10px] text-slate-400 font-sans">{slot.track}</div>
-                        </td>
-                        {activeTwoWeekDays.map((dayIso) => {
-                          const cell = daysMap[dayIso];
-                          if (!cell) {
-                            return <td key={dayIso} className="py-2 px-2 text-center text-slate-600 border-r border-slate-800/50">--</td>;
-                          }
-                          const st = getShiftVisualStyle(cell.shift);
-                          return (
-                            <td
-                              key={dayIso}
-                              onClick={() => {
-                                setHandoverDate(dayIso);
-                                setHandoverSubTab("daily");
-                                setActiveTab("handover");
-                              }}
-                              title={`${cell.name} — ${cell.shift} (${dayIso}). Click to open 06:00–06:00 Handover for this day.`}
-                              className={`py-2 px-2 border-r border-slate-400/30 cursor-pointer transition hover:brightness-95 ${st.cellClass}`}
-                            >
-                              <div className="font-extrabold truncate max-w-[115px]">{cell.name}</div>
-                              <div className={`text-[11px] font-mono font-bold mt-0.5 ${st.subTextClass}`}>
-                                {cell.shift}
-                              </div>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Saved Two-Week Block History for Review */}
-              {savedBlockKeys.length > 0 && (
-                <div className="bg-slate-900/90 border border-slate-700 rounded-xl p-4 space-y-2 text-xs">
-                  <h3 className="font-bold uppercase tracking-wider text-slate-300">
-                    Saved 2-Week Block Records ({savedBlockKeys.length})
-                  </h3>
-                  <div className="flex flex-wrap gap-2">
-                    {savedBlockKeys.map((k) => {
-                      const rec = savedTwoWeekBlocks[k];
-                      return (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => {
-                            if (rec?.startDate) {
-                              const blkDiff = Math.round(diffDaysISO(currentBaseBlockStart, rec.startDate) / 14);
-                              setTwoWeekOffset(blkDiff);
-                            }
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-mono"
-                        >
-                          {rec?.startDate} → {rec?.endDate} (Saved {rec?.savedAt || ""})
-                        </button>
-                      );
-                    })}
                   </div>
                 </div>
               )}
