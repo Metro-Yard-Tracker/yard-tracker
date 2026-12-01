@@ -9,7 +9,7 @@
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   
-  <!-- SheetJS for Excel Export -->
+  <!-- SheetJS for Excel Export / Import -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
   <!-- Firebase Scripts -->
@@ -130,6 +130,19 @@
       trainBlocked: false,
       tempGrid: "N/A"
     }));
+
+    // Master Roster defaults for Handover Tab (TL & Gate tracks rotate independently every 2 weeks)
+    const DEFAULT_HANDOVER_MASTER = [
+      { id: "tl-1", name: "Gareth Selby", track: "TL", role: "Acting TL", shift: "Day (06:00-18:00)" },
+      { id: "tl-2", name: "Fernando De Mattos", track: "TL", role: "Team Leader", shift: "Night (18:00-06:00)" },
+      { id: "tl-3", name: "JT", track: "TL", role: "Team Leader", shift: "Day (06:00-18:00)" },
+      { id: "gt-1", name: "Saia Mataele", track: "Gate", role: "Gate Officer", shift: "Day (06:00-18:00)" },
+      { id: "gt-2", name: "Lance", track: "Gate", role: "Gate Officer", shift: "Night (18:00-06:00)" }
+    ];
+
+    const HANDOVER_ROLE_OPTIONS = ["Team Leader", "Acting TL", "Gate Officer", "Yard / Hoist", "Off / Absent"];
+    const HANDOVER_SHIFT_OPTIONS = ["Day (06:00-18:00)", "Night (18:00-06:00)", "Leave / Off", "Sick", "Acting Up", "Training"];
+    const normRosterKey = (val) => String(val || "").trim().toLowerCase();
 
     const getAssignedPPark = (gridStr, zones, customGrids = []) => {
       if (!gridStr) return null;
@@ -385,7 +398,6 @@
 
       return (
         <div className="bg-slate-950/95 backdrop-blur-md border border-slate-700/90 rounded-2xl shadow-2xl p-4 w-full overflow-x-auto">
-          {/* Top Header & Legend */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-800/90">
             <div className="flex flex-wrap items-center gap-4 text-xs">
               <span className="font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
@@ -426,7 +438,6 @@
             </button>
           </div>
 
-          {/* CTMS -> N4 Grid & Individual Cell Block Action Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 mb-3.5 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-slate-300 font-medium">
@@ -525,7 +536,6 @@
             </div>
           </div>
 
-          {/* Active CTMS -> N4 Blocked Grids & Cells Summary Strip */}
           {(n4BlockedGrids.length > 0 || n4BlockedSlots.length > 0) && (
             <div className="mb-3.5 bg-rose-950/40 border border-rose-500/40 rounded-xl px-3 py-2 flex flex-col gap-2 text-xs">
               {n4BlockedGrids.length > 0 && (
@@ -601,7 +611,6 @@
             </div>
           )}
 
-          {/* 7 Vertical Grid Blocks */}
           <div className="flex items-stretch justify-between gap-3.5 pb-1 min-w-max">
             {YARD_MAP_BLOCKS.map((block) => {
               const pParkSegments = getBlockPParkSegments(block.grids, gridZones);
@@ -799,6 +808,24 @@
 
       const [logSearchQuery, setLogSearchQuery] = useState("");
 
+      // Daily Handover & 3-Layer Roster State
+      const [handoverDate, setHandoverDate] = useState(() => new Date().toISOString().split("T")[0]);
+      const [handoverSubTab, setHandoverSubTab] = useState("daily"); // "daily" | "master"
+      const [showHandoverChangesOnly, setShowHandoverChangesOnly] = useState(false);
+      const [handoverMaster, setHandoverMaster] = useState(DEFAULT_HANDOVER_MASTER);
+      const [handoverAnchorDate, setHandoverAnchorDate] = useState("2026-11-30");
+      const [handoverFortnightMap, setHandoverFortnightMap] = useState({});
+      const [handoverFortnightFile, setHandoverFortnightFile] = useState("");
+      const [handoverDailyMap, setHandoverDailyMap] = useState({});
+      const [handoverDailyFile, setHandoverDailyFile] = useState("");
+      const [handoverNotesText, setHandoverNotesText] = useState("");
+      const [newRosterPerson, setNewRosterPerson] = useState({
+        name: "",
+        track: "Gate",
+        role: "Gate Officer",
+        shift: "Day (06:00-18:00)"
+      });
+
       const dropdownRef = useRef(null);
       const filterDropdownRef = useRef(null);
 
@@ -901,6 +928,24 @@
           setNotificationText(snapshot.val() || "");
         });
 
+        const hoMasterRef = db.ref("handover_master");
+        hoMasterRef.on("value", (snapshot) => {
+          const data = snapshot.val();
+          if (data && Array.isArray(data) && data.length > 0) setHandoverMaster(data);
+        });
+
+        const hoFortnightRef = db.ref("handover_fortnight");
+        hoFortnightRef.on("value", (snapshot) => {
+          const data = snapshot.val();
+          if (data && typeof data === "object") setHandoverFortnightMap(data);
+        });
+
+        const hoNotesRef = db.ref("handover_general_notes");
+        hoNotesRef.on("value", (snapshot) => {
+          const data = snapshot.val();
+          if (typeof data === "string") setHandoverNotesText(data);
+        });
+
         return () => {
           rowsRef.off();
           servicesRef.off();
@@ -912,6 +957,9 @@
           timedNotifRef.off();
           historyRef.off();
           notificationRef.off();
+          hoMasterRef.off();
+          hoFortnightRef.off();
+          hoNotesRef.off();
           snoozeTimersRef.current.forEach(clearTimeout);
         };
       }, []);
@@ -1703,6 +1751,154 @@
         );
       });
 
+      // Independent 2-week rotation (TL & Gate tracks rotate separately and wrap to top)
+      const handoverCycleOffset = (() => {
+        const start = new Date(handoverAnchorDate + "T00:00:00");
+        const curr = new Date(handoverDate + "T00:00:00");
+        if (isNaN(start.getTime()) || isNaN(curr.getTime())) return 0;
+        const diffDays = Math.floor((curr - start) / (1000 * 60 * 60 * 24));
+        return Math.floor(diffDays / 14);
+      })();
+
+      const rotatedHandoverMaster = (() => {
+        const rotateTrack = (trackName) => {
+          const group = handoverMaster.filter((p) => p.track === trackName);
+          if (!group.length) return [];
+          const len = group.length;
+          const step = ((handoverCycleOffset % len) + len) % len;
+          return group.map((person, idx) => {
+            const slotPerson = group[(idx + step) % len];
+            return {
+              ...person,
+              rotatedRole: slotPerson.role,
+              rotatedShift: slotPerson.shift
+            };
+          });
+        };
+        return [...rotateTrack("TL"), ...rotateTrack("Gate")];
+      })();
+
+      const handoverRows = rotatedHandoverMaster.map((person) => {
+        const key = normRosterKey(person.name);
+        const fn = handoverFortnightMap[key];
+        const dy = handoverDailyMap[key];
+
+        const fnRole = fn?.role || person.rotatedRole;
+        const fnShift = fn?.shift || person.rotatedShift;
+        const role = dy?.role || fnRole;
+        const shift = dy?.shift || fnShift;
+        const notes = dy?.notes !== undefined ? dy.notes : (fn?.notes || "");
+
+        const isChanged = Boolean(
+          (dy && (dy.role !== fnRole || dy.shift !== fnShift)) ||
+          role !== person.rotatedRole ||
+          shift !== person.rotatedShift
+        );
+
+        return {
+          ...person,
+          key,
+          fortnightSummary: `${fnRole} • ${fnShift}`,
+          role,
+          shift,
+          notes,
+          isChanged
+        };
+      });
+
+      const visibleHandoverRows = showHandoverChangesOnly
+        ? handoverRows.filter((r) => r.isChanged)
+        : handoverRows;
+
+      const handoverChangeCount = handoverRows.filter((r) => r.isChanged).length;
+
+      const handleHandoverUpload = (e, layer) => {
+        const file = e.target.files?.[0];
+        if (!file || typeof XLSX === "undefined") return;
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          const wb = XLSX.read(evt.target.result, { type: "binary" });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+          const parsed = {};
+
+          json.forEach((r) => {
+            const rawName = String(r.Name || r.name || r.Staff || r.Operator || r["Full Name"] || "").trim();
+            if (!rawName) return;
+            parsed[normRosterKey(rawName)] = {
+              role: String(r.Role || r.Position || "").trim(),
+              shift: String(r.Shift || r.Hours || r.Status || "").trim(),
+              notes: String(r.Notes || r.Comments || "").trim()
+            };
+          });
+
+          if (layer === "fortnight") {
+            setHandoverFortnightMap(parsed);
+            setHandoverFortnightFile(file.name);
+            if (firebase.apps.length) {
+              firebase.database().ref("handover_fortnight").set(parsed);
+            }
+          } else {
+            setHandoverDailyMap(parsed);
+            setHandoverDailyFile(file.name);
+            setShowHandoverChangesOnly(true);
+          }
+        };
+        reader.readAsBinaryString(file);
+        e.target.value = "";
+      };
+
+      const handleEditHandoverDailyField = (row, field, value) => {
+        setHandoverDailyMap((prev) => ({
+          ...prev,
+          [row.key]: {
+            role: row.role,
+            shift: row.shift,
+            notes: row.notes,
+            ...prev[row.key],
+            [field]: value
+          }
+        }));
+      };
+
+      const handleSaveHandoverNotes = (val) => {
+        setHandoverNotesText(val);
+        if (firebase.apps.length) {
+          firebase.database().ref("handover_general_notes").set(val);
+        }
+      };
+
+      const saveHandoverMasterList = (updated) => {
+        setHandoverMaster(updated);
+        if (firebase.apps.length) {
+          firebase.database().ref("handover_master").set(updated);
+        }
+      };
+
+      const handleAddMasterPerson = (e) => {
+        e.preventDefault();
+        if (!newRosterPerson.name.trim()) return;
+        const next = [
+          ...handoverMaster,
+          { ...newRosterPerson, id: "m-" + Date.now(), name: newRosterPerson.name.trim() }
+        ];
+        saveHandoverMasterList(next);
+        setNewRosterPerson({ name: "", track: "Gate", role: "Gate Officer", shift: "Day (06:00-18:00)" });
+      };
+
+      const handleMoveMasterPerson = (idx, dir) => {
+        const target = idx + dir;
+        if (target < 0 || target >= handoverMaster.length) return;
+        if (handoverMaster[idx].track !== handoverMaster[target].track) return;
+        const copy = [...handoverMaster];
+        [copy[idx], copy[target]] = [copy[target], copy[idx]];
+        saveHandoverMasterList(copy);
+      };
+
+      const handleRemoveMasterPerson = (id) => {
+        saveHandoverMasterList(handoverMaster.filter((p) => p.id !== id));
+      };
+
       const modalTargetRow = rows.find(r => r.id === trainBlockRowId);
       const activeTimedCount = timedNotifications.filter(n => n.enabled !== false).length;
       const totalN4BlockedCount = n4BlockedGrids.length + n4BlockedSlots.length;
@@ -1978,6 +2174,15 @@
                 >
                   Movement Log
                 </button>
+                <button
+                  onClick={() => {
+                    setIsRemoveMode(false);
+                    setActiveTab("handover");
+                  }}
+                  className={`px-4 py-2 rounded-md text-sm font-medium ${activeTab === "handover" ? "bg-blue-600 text-white" : "text-slate-400"}`}
+                >
+                  Handover
+                </button>
               </div>
 
               {/* X Grid Map Toggle Button */}
@@ -2120,7 +2325,6 @@
                 <button onClick={() => setShowTimedNotificationsDrawer(false)} className="text-slate-400 hover:text-white text-xs">✕ Close</button>
               </div>
 
-              {/* Create New Timed Notification */}
               <form onSubmit={handleCreateTimedNotification} className="bg-slate-900/90 border border-slate-700 rounded-xl p-4 space-y-3">
                 <div className="text-xs font-bold text-slate-300 uppercase tracking-wider">Create New Timed Reminder</div>
                 <div className="flex flex-col md:flex-row gap-3">
@@ -2149,7 +2353,6 @@
                   </div>
                 </div>
 
-                {/* Selected Times Chips for New Reminder */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-slate-400">Set times:</span>
@@ -2184,7 +2387,6 @@
                 </div>
               </form>
 
-              {/* Existing Timed Notifications List */}
               <div className="space-y-2.5">
                 {timedNotifications.length === 0 ? (
                   <p className="text-xs text-slate-500 italic py-2">No timed pop-up notifications configured yet.</p>
@@ -2233,7 +2435,6 @@
                           </div>
                         </div>
 
-                        {/* Multiple Set Times on This Notification */}
                         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
                           <span className="text-xs text-slate-400">Times:</span>
                           {(item.times || []).map((t) => (
@@ -2667,7 +2868,6 @@
                 </div>
               )}
 
-              {/* Grid Table Container */}
               <div className={`bg-slate-800/80 rounded-xl border shadow-2xl ${isRemoveMode ? "border-red-500/50" : "border-slate-700"}`}>
                 <div className="overflow-x-auto md:overflow-visible">
                   <table className="w-full text-left border-collapse">
@@ -2843,7 +3043,6 @@
                                 />
                               </div>
 
-                              {/* Slot Info & Train / N4 Block Warning Badge */}
                               {status && (
                                 <div className="mt-1.5 flex flex-col gap-1">
                                   {isBlocked && (
@@ -2917,7 +3116,6 @@
                             </td>
                             <td className="py-3 px-4 align-top pt-4 text-xs text-slate-400 font-mono">{formatTo24Hour(row.lastUpdated)}</td>
                             
-                            {/* ACTION COLUMN (Direct Inline Buttons) */}
                             <td className="py-3 px-4 align-top pt-3.5 text-right">
                               {isRemoveMode ? (
                                 <span className="inline-block text-red-300 group-hover:text-white bg-red-600/30 group-hover:bg-red-600 border border-red-500/50 text-xs font-semibold px-2.5 py-1.5 rounded-md transition">
@@ -3023,6 +3221,307 @@
                   ))
                 )}
               </div>
+            </main>
+          )}
+
+          {activeTab === "handover" && (
+            <main className="max-w-7xl mx-auto bg-slate-800/80 rounded-xl border border-slate-700 p-5 space-y-4 shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700/80 pb-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-white">Daily TL Handover & Roster</h2>
+                  <p className="text-xs text-slate-400">
+                    Master Roster (2-wk independent TL & Gate rotation) &rarr; Fortnightly Plan &rarr; Single-Day Changes
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHandoverSubTab("daily")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      handoverSubTab === "daily"
+                        ? "bg-blue-600 text-white"
+                        : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
+                    }`}
+                  >
+                    Daily Handover
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHandoverSubTab("master")}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      handoverSubTab === "master"
+                        ? "bg-blue-600 text-white"
+                        : "bg-slate-900 text-slate-300 border border-slate-700 hover:bg-slate-800"
+                    }`}
+                  >
+                    Master Roster ({handoverMaster.length})
+                  </button>
+                  <input
+                    type="date"
+                    value={handoverDate}
+                    onChange={(e) => setHandoverDate(e.target.value)}
+                    className="bg-slate-900 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-1.5"
+                  />
+                </div>
+              </div>
+
+              {handoverSubTab === "daily" ? (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <label className="flex items-center justify-between bg-slate-900/90 border border-dashed border-slate-600 hover:border-blue-400 rounded-xl p-3 text-xs cursor-pointer transition">
+                      <span className="font-semibold text-slate-200 truncate pr-2">
+                        {handoverFortnightFile ? `Fortnightly Plan: ${handoverFortnightFile}` : "1. Upload Fortnightly Roster (.xlsx / .csv)"}
+                      </span>
+                      <span className="px-2.5 py-1 rounded bg-slate-800 text-blue-300 border border-slate-700 font-bold shrink-0">
+                        Upload
+                      </span>
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={(e) => handleHandoverUpload(e, "fortnight")}
+                        className="hidden"
+                      />
+                    </label>
+
+                    <label className="flex items-center justify-between bg-amber-500/10 border border-dashed border-amber-500/50 hover:border-amber-400 rounded-xl p-3 text-xs cursor-pointer transition">
+                      <span className="font-semibold text-amber-200 truncate pr-2">
+                        {handoverDailyFile ? `Single-Day Sheet: ${handoverDailyFile}` : "2. Upload Single-Day Roster (.xlsx / .csv)"}
+                      </span>
+                      <span className="px-2.5 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-500/40 font-bold shrink-0">
+                        Upload
+                      </span>
+                      <input
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={(e) => handleHandoverUpload(e, "daily")}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowHandoverChangesOnly(!showHandoverChangesOnly)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                        showHandoverChangesOnly
+                          ? "bg-amber-500 text-slate-950 border-amber-400"
+                          : "bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800"
+                      }`}
+                    >
+                      {showHandoverChangesOnly
+                        ? `Showing Changes Only (${handoverChangeCount})`
+                        : `Show Changes Only (${handoverChangeCount})`}
+                    </button>
+                    <span className="text-xs text-slate-400">
+                      Cycle step: {handoverCycleOffset >= 0 ? `+${handoverCycleOffset}` : handoverCycleOffset} (2-week blocks)
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-950 text-slate-400 uppercase tracking-wider border-b border-slate-700">
+                          <th className="py-3 px-3">Track</th>
+                          <th className="py-3 px-3">Name</th>
+                          <th className="py-3 px-3">Fortnight Plan</th>
+                          <th className="py-3 px-3">Today's Role</th>
+                          <th className="py-3 px-3">Today's Shift / Status</th>
+                          <th className="py-3 px-3">Handover Note</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800">
+                        {visibleHandoverRows.length === 0 ? (
+                          <tr>
+                            <td colSpan="6" className="py-6 text-center text-slate-400">
+                              No changes detected for this filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          visibleHandoverRows.map((row) => (
+                            <tr key={row.id} className={row.isChanged ? "bg-amber-500/10" : "hover:bg-slate-800/40"}>
+                              <td className="py-2.5 px-3 font-mono font-bold">
+                                <span className={`px-2 py-0.5 rounded text-[11px] ${
+                                  row.track === "TL"
+                                    ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"
+                                    : "bg-slate-800 text-slate-300 border border-slate-700"
+                                }`}>
+                                  {row.track}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 font-semibold text-white whitespace-nowrap">
+                                {row.name}
+                                {row.isChanged && (
+                                  <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-500/25 text-amber-200 border border-amber-500/40">
+                                    Changed
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-400 whitespace-nowrap">{row.fortnightSummary}</td>
+                              <td className="py-2.5 px-3">
+                                <select
+                                  value={row.role}
+                                  onChange={(e) => handleEditHandoverDailyField(row, "role", e.target.value)}
+                                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
+                                >
+                                  {!HANDOVER_ROLE_OPTIONS.includes(row.role) && (
+                                    <option value={row.role}>{row.role}</option>
+                                  )}
+                                  {HANDOVER_ROLE_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <select
+                                  value={row.shift}
+                                  onChange={(e) => handleEditHandoverDailyField(row, "shift", e.target.value)}
+                                  className="bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2 py-1 text-xs"
+                                >
+                                  {!HANDOVER_SHIFT_OPTIONS.includes(row.shift) && (
+                                    <option value={row.shift}>{row.shift}</option>
+                                  )}
+                                  {HANDOVER_SHIFT_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>{opt}</option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <input
+                                  type="text"
+                                  value={row.notes}
+                                  onChange={(e) => handleEditHandoverDailyField(row, "notes", e.target.value)}
+                                  placeholder="Quick note..."
+                                  className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1 text-xs focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                                />
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                      General TL Shift Handover Notes
+                    </label>
+                    <textarea
+                      rows="3"
+                      value={handoverNotesText}
+                      onChange={(e) => handleSaveHandoverNotes(e.target.value)}
+                      placeholder="Enter shift handover notes for incoming TL..."
+                      className="w-full bg-slate-900 border border-slate-700 text-white text-sm rounded-xl p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 p-3.5 rounded-xl border border-slate-700">
+                    <div className="text-slate-300">
+                      TL/Acting TL and Gate Team rotate independently every 2 weeks down their own list and wrap to the top.
+                    </div>
+                    <label className="flex items-center gap-2 text-slate-300 font-medium">
+                      <span>Cycle Start Date:</span>
+                      <input
+                        type="date"
+                        value={handoverAnchorDate}
+                        onChange={(e) => setHandoverAnchorDate(e.target.value)}
+                        className="bg-slate-800 border border-slate-700 text-white rounded-lg px-2.5 py-1"
+                      />
+                    </label>
+                  </div>
+
+                  <form onSubmit={handleAddMasterPerson} className="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-slate-900 p-3 rounded-xl border border-slate-700">
+                    <input
+                      type="text"
+                      value={newRosterPerson.name}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, name: e.target.value })}
+                      placeholder="Staff Name"
+                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
+                    />
+                    <select
+                      value={newRosterPerson.track}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, track: e.target.value })}
+                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
+                    >
+                      <option value="TL">TL Track</option>
+                      <option value="Gate">Gate Track</option>
+                    </select>
+                    <select
+                      value={newRosterPerson.role}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, role: e.target.value })}
+                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
+                    >
+                      {HANDOVER_ROLE_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                    <select
+                      value={newRosterPerson.shift}
+                      onChange={(e) => setNewRosterPerson({ ...newRosterPerson, shift: e.target.value })}
+                      className="bg-slate-800 border border-slate-700 text-white rounded-lg px-3 py-1.5"
+                    >
+                      {HANDOVER_SHIFT_OPTIONS.slice(0, 2).map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                    <button
+                      type="submit"
+                      className="bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg px-3 py-1.5 transition"
+                    >
+                      + Add to Master
+                    </button>
+                  </form>
+
+                  <div className="bg-slate-900 rounded-xl border border-slate-700 overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-950 text-slate-400 uppercase border-b border-slate-700">
+                          <th className="py-2.5 px-3">Order</th>
+                          <th className="py-2.5 px-3">Track</th>
+                          <th className="py-2.5 px-3">Name</th>
+                          <th className="py-2.5 px-3">Default Role</th>
+                          <th className="py-2.5 px-3">Default Shift</th>
+                          <th className="py-2.5 px-3 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800">
+                        {handoverMaster.map((person, idx) => (
+                          <tr key={person.id} className="hover:bg-slate-800/40">
+                            <td className="py-2 px-3 space-x-1">
+                              <button
+                                type="button"
+                                onClick={() => handleMoveMasterPerson(idx, -1)}
+                                className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveMasterPerson(idx, 1)}
+                                className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded font-bold"
+                              >
+                                ↓
+                              </button>
+                            </td>
+                            <td className="py-2 px-3 font-mono font-bold">{person.track}</td>
+                            <td className="py-2 px-3 font-semibold text-white">{person.name}</td>
+                            <td className="py-2 px-3 text-slate-300">{person.role}</td>
+                            <td className="py-2 px-3 text-slate-300">{person.shift}</td>
+                            <td className="py-2 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMasterPerson(person.id)}
+                                className="text-red-400 hover:text-red-300"
+                              >
+                                Remove
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </main>
           )}
         </div>
