@@ -1,36 +1,34 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Southdown PCC — 06:00 Shift Handover &amp; Roster</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-
   <!-- SheetJS for Excel Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-
-  <!-- Firebase Scripts -->
+  <!-- Firebase Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
-<body class="bg-slate-100 text-slate-900 font-sans antialiased">
+<body class="bg-slate-100 text-slate-900 font-sans antialiased selection:bg-blue-500/20">
   <div id="root"></div>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo } = React;
 
-    // Live Singapore Firebase Database URL (handover_* nodes only; yard_* nodes untouched)
+    // Live Singapore Firebase Database URL (Strictly isolated under handover_* nodes)
     const FIREBASE_DB_URL = "https://yard-tracker-2ac18-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
-    if (!firebase.apps.length && FIREBASE_DB_URL !== "YOUR_DATABASE_URL_HERE") {
+    if (!firebase.apps.length && FIREBASE_DB_URL) {
       firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
     }
 
     // =========================================================================
-    // PCC OFFICE STAFF POOLS (Exact Full Names)
+    // EXACT PCC OFFICE STAFF ROSTERS
     // =========================================================================
     const TL_TRAINS_ROSTER = [
       "Bonnie Falasi",
@@ -55,6 +53,21 @@
       "Peter Herk",
       "Shania Shabneez",
       "Terence Bailey"
+    ];
+
+    const DEFAULT_STAFF_POOL = [
+      ...TL_TRAINS_ROSTER.map((name, idx) => ({
+        id: `tl-${idx + 1}`,
+        name,
+        section: "TL",
+        defaultRole: "TL"
+      })),
+      ...GATE_REEFERS_ROSTER.map((name, idx) => ({
+        id: `gt-${idx + 1}`,
+        name,
+        section: "Gate",
+        defaultRole: "Gate"
+      }))
     ];
 
     const ROLE_OPTIONS = ["TL", "Train", "Gate", "Reefer", "Hoist", "Yard Cover", "Split / Other"];
@@ -129,7 +142,7 @@
     ];
 
     // =========================================================================
-    // HELPERS: 06:00-06:00 DATES, SHIFT COLORS, & RESILIENT QRS PARSER
+    // DATE, SHIFT COLOR, & RESILIENT QRS PDF PARSER HELPERS
     // =========================================================================
     const formatDateISO = (dateObj) => {
       const y = dateObj.getFullYear();
@@ -158,9 +171,10 @@
       return formatDateISO(adjusted);
     };
 
-    const getCurrentShiftWindowLabel = (nowDate = new Date()) => {
-      const h = nowDate.getHours();
-      return h >= 6 && h < 18 ? "Day Window (06:00–18:00)" : "Night Window (18:00–06:00)";
+    const formatReadableDate = (isoStr) => {
+      const dt = parseDateISO(isoStr);
+      if (!dt) return isoStr;
+      return dt.toLocaleDateString("en-NZ", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
     };
 
     const normalize4DigitTime = (raw) => {
@@ -187,7 +201,7 @@
       return `${surname}, ${firstInitial}`;
     };
 
-    // Light-mode high-contrast shift pill colors
+    // High-contrast light-mode shift pill colors
     function getShiftColorClasses(start4, finish4, isOff, offLabel = "") {
       const offUpper = String(offLabel || "").toUpperCase();
       if (isOff || offUpper.includes("SICK") || offUpper.includes("RDO") || offUpper.includes("OFF")) {
@@ -200,23 +214,22 @@
       const st = normalize4DigitTime(start4);
       const fn = normalize4DigitTime(finish4);
 
-      if (st === "0600" && fn === "1800") return "bg-emerald-100 text-emerald-950 border-emerald-400 font-bold";
-      if (st === "0600") return "bg-amber-100 text-amber-950 border-amber-400 font-bold";
-      if (st === "1000" && fn === "2200") return "bg-teal-100 text-teal-950 border-teal-400 font-bold";
-      if (st === "1000") return "bg-lime-100 text-lime-950 border-lime-400 font-bold";
-      if (st === "1400" && fn === "2200") return "bg-indigo-100 text-indigo-950 border-indigo-400 font-bold";
-      if (fn === "0200") return "bg-pink-100 text-pink-950 border-pink-400 font-bold";
-      if (st === "1800" && fn === "0600") return "bg-cyan-100 text-cyan-950 border-cyan-400 font-bold";
-      if (st === "2200" && fn === "0600") return "bg-purple-100 text-purple-950 border-purple-400 font-bold";
+      if (st === "0600" && fn === "1800") return "bg-emerald-100 text-emerald-900 border-emerald-300 font-bold";
+      if (st === "0600") return "bg-amber-100 text-amber-900 border-amber-300 font-bold";
+      if (st === "1000" && fn === "2200") return "bg-teal-100 text-teal-900 border-teal-300 font-bold";
+      if (st === "1000") return "bg-lime-100 text-lime-900 border-lime-300 font-bold";
+      if (st === "1400" && fn === "2200") return "bg-indigo-100 text-indigo-900 border-indigo-300 font-bold";
+      if (fn === "0200") return "bg-pink-100 text-pink-900 border-pink-300 font-bold";
+      if (st === "1800" && fn === "0600") return "bg-cyan-100 text-cyan-900 border-cyan-300 font-bold";
+      if (st === "2200" && fn === "0600") return "bg-purple-100 text-purple-900 border-purple-300 font-bold";
 
-      return "bg-sky-100 text-sky-950 border-sky-300 font-bold";
+      return "bg-sky-100 text-sky-900 border-sky-300 font-bold";
     }
 
     const startSortWeight = (start4) => {
       const s = normalize4DigitTime(start4);
       if (!s || !/^\d{4}$/.test(s)) return 9999;
       const num = parseInt(s, 10);
-      // 06:00 operational cycle starts at 0600 and runs through 0559 next morning
       return num < 600 ? num + 2400 : num;
     };
 
@@ -227,7 +240,6 @@
       return num <= 600 ? num + 2400 : num;
     };
 
-    // Map QRS Shift text -> Role + clean shift detail note
     function mapQrsShiftToRoleAndNote(shiftRaw) {
       const clean = String(shiftRaw || "").replace(/\s+/g, " ").trim();
       const upper = clean.toUpperCase();
@@ -260,7 +272,6 @@
       return { role: "Split / Other", note: clean, isOff: false, offLabel: "" };
     }
 
-    // Parse full English date line like "Wednesday December 2, 2026" -> "2026-12-02"
     function parseQrsHeaderDate(line) {
       const m = line.match(/\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)?\s*(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
       if (!m) return null;
@@ -274,17 +285,8 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
-    // =========================================================================
-    // RESILIENT QRS PDF COPY-PASTE PARSER
-    // Handles:
-    //  - Table-only paste ("Roster Employee On Off Hrs Shift Status...")
-    //  - Full-page paste ("QRS - Southdown PCC ... Wednesday December 2, 2026 ...")
-    //  - Glued text ("1. TEAM LEADERHutchinson, K", "01. TEAM LEADERDe Mattos, F")
-    //  - 1-digit or 2-digit prefixes ("1." or "01.", "2." or "02.")
-    //  - Wrapped multi-line PDF selections
-    // =========================================================================
+    // Resilient QRS PDF Copy-Paste Parser with Redundancies
     function parseQrsRosterPaste(rawText, staffPool, fallbackDateIso) {
-      // Build lookup indices from current staffPool
       const byQrsCode = {};
       const byFullName = {};
       const bySurnameAndInitial = {};
@@ -306,31 +308,25 @@
         const cleaned = String(rawNameToken || "").replace(/\|/g, " ").replace(/\s+/g, " ").trim();
         if (!cleaned) return null;
 
-        // 1. Exact QRS "Surname, I"
         const directQrs = byQrsCode[normKey(cleaned)];
         if (directQrs) return directQrs;
 
-        // 2. Regex extract "Surname, Initial" anywhere in token
         const qrsMatch = cleaned.match(/([A-Za-z][A-Za-z\s'-]+?),\s*([A-Za-z])\b/);
         if (qrsMatch) {
           const key = `${qrsMatch[1].trim().toLowerCase()}|${qrsMatch[2].toLowerCase()}`;
           if (bySurnameAndInitial[key]) return bySurnameAndInitial[key];
         }
 
-        // 3. Full name match ("Gareth Selby")
         const directFull = byFullName[normKey(cleaned)];
         if (directFull) return directFull;
 
         return null;
       };
 
-      // Pre-normalize glued PDF copy-paste quirks into clean line breaks
       let normalized = String(rawText || "")
         .replace(/\r\n?/g, "\n")
         .replace(/\|/g, " ")
-        // Split if two records got glued onto one line before "01." / "1." / "02." / "2."
         .replace(/([^\n])\s+(0?[12]\.\s*(?:TEAM\s*LEADER|GATE\s*IN))/gi, "$1\n$2")
-        // Insert space between glued "TEAM LEADERHutchinson, K" or "GATE INCollenette, M"
         .replace(/(TEAM\s*LEADER|GATE\s*IN)(?=[A-Z][a-z])/gi, "$1 ");
 
       const rawLines = normalized
@@ -338,7 +334,6 @@
         .map((l) => l.replace(/\s+/g, " ").trim())
         .filter(Boolean);
 
-      // Reassemble wrapped PDF lines (e.g. "TEAM LEADER" + "01." + "Selby, G 14:00 22:00 8:00 TEAM LEADER")
       const logicalRows = [];
       let activeDate = fallbackDateIso;
       let sawExplicitDate = false;
@@ -347,7 +342,6 @@
       for (let i = 0; i < rawLines.length; i++) {
         const line = rawLines[i];
 
-        // Check for date header
         const detectedDate = parseQrsHeaderDate(line);
         if (detectedDate) {
           activeDate = detectedDate;
@@ -356,7 +350,6 @@
           continue;
         }
 
-        // Skip document noise headers
         if (
           /^QRS\s*-\s*Southdown/i.test(line) ||
           /^Generated on:/i.test(line) ||
@@ -367,7 +360,6 @@
           continue;
         }
 
-        // Standalone prefix fragments from wrapped table cells
         if (/^(0?[12]\.|TEAM\s*LEADER|GATE\s*IN|0?[12]\.\s*TEAM\s*LEADER|0?[12]\.\s*GATE\s*IN)$/i.test(line)) {
           pendingPrefix = `${pendingPrefix} ${line}`.trim();
           continue;
@@ -383,12 +375,10 @@
       let matchedCount = 0;
 
       logicalRows.forEach(({ dateIso, text }) => {
-        // Strip leading roster classification ("01. TEAM LEADER", "1. TEAM LEADER", "02. GATE IN", "2. GATE IN", or reversed "TEAM LEADER 01.")
         let body = text
           .replace(/^(?:0?[12]\.\s*)?(?:TEAM\s*LEADER|GATE\s*IN)(?:\s*0?[12]\.)?\s*/i, "")
           .trim();
 
-        // Extract Employee ("Surname, I" or "First Last") at start of body
         let namePart = "";
         let remainder = "";
 
@@ -397,7 +387,6 @@
           namePart = commaNameMatch[1].trim();
           remainder = commaNameMatch[2].trim();
         } else {
-          // Fallback if full name pasted without comma
           const twoWordMatch = body.match(/^([A-Za-z'-]+\s+[A-Za-z'-]+)(.*)$/);
           if (twoWordMatch) {
             namePart = twoWordMatch[1].trim();
@@ -411,7 +400,6 @@
           return;
         }
 
-        // Extract On, Off, Hrs if present (e.g. "6:00 14:00 8:00 ..." or "0600 1400 ...")
         let start4 = "";
         let finish4 = "";
         let shiftText = remainder;
@@ -427,7 +415,6 @@
         const isOff = mapped.isOff || (!start4 && !finish4);
         const offLabel = mapped.offLabel || (isOff ? (shiftText || "RDO") : "");
 
-        // Decide section: TL/Train roles default to TL section unless Gate/Reefer/Hoist/Yard Cover
         const homeSection = staffMember.section || "TL";
         let targetSection = homeSection;
         if (!isOff && mapped.role) {
@@ -463,12 +450,11 @@
       };
     }
 
-    function App() {
+    function HandoverApp() {
       const [opWindowInfo, setOpWindowInfo] = useState(() => {
         const now = new Date();
         return {
           opDate: getOperationalHandoverDateISO(now),
-          shiftLabel: getCurrentShiftWindowLabel(now),
           clockStr: now.toTimeString().slice(0, 5)
         };
       });
@@ -476,32 +462,21 @@
       const [handoverDate, setHandoverDate] = useState(() => getOperationalHandoverDateISO(new Date()));
       const [isSynced, setIsSynced] = useState(false);
 
-      // PCC Staff Pool (Editable: Add / Remove / Section)
-      const [staffPool, setStaffPool] = useState(() => [
-        ...TL_TRAINS_ROSTER.map((name, idx) => ({
-          id: `tl-${idx + 1}`,
-          name,
-          section: "TL",
-          defaultRole: "TL"
-        })),
-        ...GATE_REEFERS_ROSTER.map((name, idx) => ({
-          id: `gt-${idx + 1}`,
-          name,
-          section: "Gate",
-          defaultRole: "Gate"
-        }))
-      ]);
+      // PCC Office Staff Pool
+      const [staffPool, setStaffPool] = useState(DEFAULT_STAFF_POOL);
 
       // Daily Shift Assignments keyed by "YYYY-MM-DD" -> { [staffId]: assignmentObj }
       const [dailyRosterByDate, setDailyRosterByDate] = useState({});
       const [showOffDuty, setShowOffDuty] = useState(false);
+      const [expandedStaffId, setExpandedStaffId] = useState(null);
 
-      // Modals / Drawers for Roster & QRS Paste
-      const [showQrsPasteModal, setShowQrsPasteModal] = useState(false);
+      // Inline Quick-Paste Drawer inside Who Is Working
+      const [showQuickPasteBox, setShowQuickPasteBox] = useState(false);
       const [qrsPasteText, setQrsPasteText] = useState("");
       const [qrsParsePreview, setQrsParsePreview] = useState(null);
       const [qrsImportFeedback, setQrsImportFeedback] = useState("");
 
+      // Manage Staff Modal
       const [showManageStaffModal, setShowManageStaffModal] = useState(false);
       const [newStaffName, setNewStaffName] = useState("");
       const [newStaffSection, setNewStaffSection] = useState("Gate");
@@ -548,18 +523,17 @@
       const [lateStatusFilter, setLateStatusFilter] = useState("all");
       const [lateFilterQuery, setLateFilterQuery] = useState("");
 
-      // Keep 06:00-06:00 operational window clock active
+      // 06:00-06:00 Operational Window Clock
       useEffect(() => {
         const tick = () => {
           const now = new Date();
           const nextOp = getOperationalHandoverDateISO(now);
-          const nextLabel = getCurrentShiftWindowLabel(now);
           const nextClock = now.toTimeString().slice(0, 5);
           setOpWindowInfo((prev) => {
             if (prev.opDate !== nextOp) {
               setHandoverDate((curr) => (curr === prev.opDate ? nextOp : curr));
             }
-            return { opDate: nextOp, shiftLabel: nextLabel, clockStr: nextClock };
+            return { opDate: nextOp, clockStr: nextClock };
           });
         };
         tick();
@@ -567,7 +541,7 @@
         return () => clearInterval(timer);
       }, []);
 
-      // Firebase live sync (handover_* nodes only)
+      // Firebase Realtime Sync (handover_* nodes only)
       useEffect(() => {
         if (!FIREBASE_DB_URL || !firebase.apps.length) return;
         const db = firebase.database();
@@ -622,7 +596,7 @@
       }, []);
 
       // =======================================================================
-      // COMPUTED DAILY ROSTER (No Random Names — Blank/Unset Until Assigned/Pasted)
+      // COMPUTED DAILY ROSTER
       // =======================================================================
       const currentDayAssignments = useMemo(() => {
         const dayObj = dailyRosterByDate[handoverDate];
@@ -653,7 +627,6 @@
 
       const sortCrewRows = (list) => {
         return [...list].sort((a, b) => {
-          // Active working first, then Sick/Off, then Unassigned/RDO
           const rankA = !a.hasShift ? 3 : a.isOff ? 2 : 1;
           const rankB = !b.hasShift ? 3 : b.isOff ? 2 : 1;
           if (rankA !== rankB) return rankA - rankB;
@@ -735,13 +708,14 @@
         const nextAll = { ...dailyRosterByDate };
         delete nextAll[handoverDate];
         setDailyRosterByDate(nextAll);
+        setExpandedStaffId(null);
         if (firebase.apps.length) {
           firebase.database().ref(`handover_daily_roster_v2/${handoverDate}`).remove();
         }
       };
 
       // =======================================================================
-      // QRS COPY-PASTE PREVIEW & IMPORT
+      // INLINE QRS PDF COPY-PASTE HANDLERS
       // =======================================================================
       const handleQrsTextChange = (txt) => {
         setQrsPasteText(txt);
@@ -779,13 +753,13 @@
         setQrsImportFeedback(
           `Populated ${qrsParsePreview.matchedCount} shift entries for ${dateSummary}.`
         );
-        setShowQrsPasteModal(false);
+        setShowQuickPasteBox(false);
         setQrsPasteText("");
         setQrsParsePreview(null);
       };
 
       // =======================================================================
-      // MANAGE STAFF POOL (Add / Remove / Reset)
+      // MANAGE STAFF POOL
       // =======================================================================
       const saveStaffPool = (updated) => {
         setStaffPool(updated);
@@ -813,21 +787,7 @@
       };
 
       const handleResetDefaultStaffPool = () => {
-        const defaults = [
-          ...TL_TRAINS_ROSTER.map((name, idx) => ({
-            id: `tl-${idx + 1}`,
-            name,
-            section: "TL",
-            defaultRole: "TL"
-          })),
-          ...GATE_REEFERS_ROSTER.map((name, idx) => ({
-            id: `gt-${idx + 1}`,
-            name,
-            section: "Gate",
-            defaultRole: "Gate"
-          }))
-        ];
-        saveStaffPool(defaults);
+        saveStaffPool(DEFAULT_STAFF_POOL);
       };
 
       // =======================================================================
@@ -1164,138 +1124,176 @@
         ])
       ).sort().reverse();
 
-      const renderCompactStaffRow = (person) => {
+      // =======================================================================
+      // ULTRA-COMPACT SINGLE-LINE STAFF ROW WITH CLICK-TO-EXPAND INLINE EDITOR
+      // =======================================================================
+      const renderCompactStaffLine = (person) => {
         const shiftPillClass = getShiftColorClasses(person.start, person.finish, person.isOff, person.offLabel);
         const roleBadgeClass = ROLE_BADGE_STYLES[person.role] || ROLE_BADGE_STYLES["Split / Other"];
+        const isExpanded = expandedStaffId === person.id;
+
+        const timeLabel = person.isOff
+          ? person.offLabel || "OFF"
+          : person.start || person.finish
+          ? `${person.start || "----"}-${person.finish || "----"}`
+          : "UNSET";
 
         return (
-          <tr
+          <div
             key={person.id}
-            className={`border-b border-slate-200/80 text-xs transition ${
+            className={`border-b border-slate-200/80 last:border-b-0 transition ${
               person.isSick
-                ? "bg-rose-50/90"
+                ? "bg-rose-50/75"
                 : person.isOff
-                ? "bg-slate-100/80 opacity-70"
+                ? "bg-slate-50/90 opacity-75"
                 : "bg-white hover:bg-slate-50"
             }`}
           >
-            {/* Full Name + QRS Cross-Ref Tooltip */}
-            <td className="py-1.5 px-2.5 font-semibold text-slate-900 whitespace-nowrap">
-              <div className="flex items-center gap-1.5">
-                <span className={person.isSick ? "line-through text-rose-800" : ""}>
+            {/* Slim Single-Line Summary Strip */}
+            <div
+              onClick={() => setExpandedStaffId(isExpanded ? null : person.id)}
+              className="px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer select-none"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {/* 1. Color-coded 4-digit HHmm Shift Pill */}
+                <span className={`font-mono tabular-nums text-[11px] px-2 py-0.5 rounded border shrink-0 ${shiftPillClass}`}>
+                  {timeLabel}
+                </span>
+
+                {/* 2. Full Name */}
+                <span
+                  className={`text-xs font-bold truncate ${
+                    person.isSick ? "line-through text-rose-800" : "text-slate-900"
+                  }`}
+                >
                   {person.name}
                 </span>
-                <span className="text-[10px] font-mono text-slate-400" title={`QRS PDF Code: ${person.qrsCode}`}>
-                  ({person.qrsCode})
-                </span>
-              </div>
-            </td>
 
-            {/* Section Switch (TL/Trains vs Gate/Reefers) */}
-            <td className="py-1.5 px-1.5 whitespace-nowrap">
-              <select
-                value={person.section}
-                onChange={(e) => updateStaffAssignment(person.id, { section: e.target.value })}
-                className="bg-slate-50 border border-slate-300 text-slate-700 rounded px-1.5 py-0.5 text-[11px] font-medium focus:outline-none focus:ring-1 focus:ring-blue-500"
-              >
-                <option value="TL">TL/Train</option>
-                <option value="Gate">Gate/RFR</option>
-              </select>
-            </td>
-
-            {/* Role Selector */}
-            <td className="py-1.5 px-1.5 whitespace-nowrap">
-              <select
-                value={person.role}
-                disabled={person.isOff}
-                onChange={(e) => updateStaffAssignment(person.id, { role: e.target.value })}
-                className={`border rounded px-1.5 py-0.5 text-[11px] font-bold focus:outline-none disabled:opacity-50 ${roleBadgeClass}`}
-              >
-                {ROLE_OPTIONS.map((r) => (
-                  <option key={r} value={r} className="bg-white text-slate-900">
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </td>
-
-            {/* Start / Finish HHmm + Quick Shift Preset */}
-            <td className="py-1.5 px-1.5 whitespace-nowrap">
-              {person.isOff ? (
-                <div className="flex items-center gap-1">
-                  <span className={`px-2 py-0.5 rounded border text-[11px] ${shiftPillClass}`}>
-                    {person.offLabel || "OFF"}
+                {/* 3. Role Pill */}
+                {!person.isOff && (
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${roleBadgeClass}`}>
+                    {person.role}
                   </span>
-                  <select
-                    value=""
-                    onChange={(e) => applyPresetToMember(person, e.target.value)}
-                    className="bg-white border border-slate-300 text-slate-600 rounded px-1 py-0.5 text-[10px]"
-                    title="Assign shift"
-                  >
-                    <option value="">Set...</option>
-                    {SHIFT_PRESETS.map((p) => (
-                      <option key={p.label} value={p.label}>{p.label}</option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
+                )}
+
+                {/* 4. Sick / Cover / Note Tag */}
+                {person.isSick && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-600 text-white shrink-0">
+                    {person.coveredBy ? `Cover: ${person.coveredBy}` : "SICK"}
+                  </span>
+                )}
+                {!person.isSick && person.notes && (
+                  <span className="text-[11px] text-slate-500 truncate hidden sm:inline">
+                    — {person.notes}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setExpandedStaffId(isExpanded ? null : person.id);
+                }}
+                className="text-[10px] font-semibold text-slate-500 hover:text-blue-700 px-1.5 py-0.5 rounded hover:bg-slate-100 shrink-0"
+              >
+                {isExpanded ? "▲ Done" : "Edit"}
+              </button>
+            </div>
+
+            {/* Compact Click-to-Expand Inline Editor */}
+            {isExpanded && (
+              <div className="px-2.5 py-2 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-1.5 text-xs">
+                <select
+                  value={person.section}
+                  onChange={(e) => updateStaffAssignment(person.id, { section: e.target.value })}
+                  className="bg-white border border-slate-300 text-slate-800 rounded px-1.5 py-1 text-[11px] font-semibold"
+                  title="Roster Group"
+                >
+                  <option value="TL">TL / Trains</option>
+                  <option value="Gate">Gate / Reefers</option>
+                </select>
+
+                <select
+                  value={person.role}
+                  disabled={person.isOff}
+                  onChange={(e) => updateStaffAssignment(person.id, { role: e.target.value })}
+                  className={`border rounded px-1.5 py-1 text-[11px] font-bold disabled:opacity-50 ${roleBadgeClass}`}
+                  title="Role"
+                >
+                  {ROLE_OPTIONS.map((r) => (
+                    <option key={r} value={r} className="bg-white text-slate-900">
+                      {r}
+                    </option>
+                  ))}
+                </select>
+
                 <div className="inline-flex items-center gap-1">
                   <input
                     type="text"
                     maxLength={4}
+                    disabled={person.isOff}
                     value={person.start}
                     placeholder="0600"
-                    onChange={(e) => updateStaffAssignment(person.id, { start: e.target.value.replace(/\D/g, ""), isOff: false, offLabel: "" })}
+                    onChange={(e) =>
+                      updateStaffAssignment(person.id, {
+                        start: e.target.value.replace(/\D/g, ""),
+                        isOff: false,
+                        offLabel: ""
+                      })
+                    }
                     onBlur={(e) => updateStaffAssignment(person.id, { start: normalize4DigitTime(e.target.value) })}
-                    className={`w-12 text-center font-mono text-[11px] rounded border px-1 py-0.5 focus:outline-none ${shiftPillClass}`}
+                    className="w-12 text-center font-mono text-[11px] bg-white border border-slate-300 rounded px-1 py-1 font-bold disabled:opacity-40"
                   />
                   <span className="text-slate-400 font-bold">-</span>
                   <input
                     type="text"
                     maxLength={4}
+                    disabled={person.isOff}
                     value={person.finish}
                     placeholder="1400"
-                    onChange={(e) => updateStaffAssignment(person.id, { finish: e.target.value.replace(/\D/g, ""), isOff: false, offLabel: "" })}
+                    onChange={(e) =>
+                      updateStaffAssignment(person.id, {
+                        finish: e.target.value.replace(/\D/g, ""),
+                        isOff: false,
+                        offLabel: ""
+                      })
+                    }
                     onBlur={(e) => updateStaffAssignment(person.id, { finish: normalize4DigitTime(e.target.value) })}
-                    className={`w-12 text-center font-mono text-[11px] rounded border px-1 py-0.5 focus:outline-none ${shiftPillClass}`}
+                    className="w-12 text-center font-mono text-[11px] bg-white border border-slate-300 rounded px-1 py-1 font-bold disabled:opacity-40"
                   />
-                  <select
-                    value=""
-                    onChange={(e) => applyPresetToMember(person, e.target.value)}
-                    className="w-5 bg-white border border-slate-300 text-slate-600 rounded py-0.5 text-[10px] cursor-pointer"
-                    title="Quick shift / RDO / Sick"
-                  >
-                    <option value="">▼</option>
-                    {SHIFT_PRESETS.map((p) => (
-                      <option key={p.label} value={p.label}>{p.label}</option>
-                    ))}
-                  </select>
                 </div>
-              )}
-            </td>
 
-            {/* Sick Call-In Toggle & Replacement / Cover Selector */}
-            <td className="py-1.5 px-1.5 whitespace-nowrap">
-              <div className="flex items-center gap-1">
+                <select
+                  value=""
+                  onChange={(e) => applyPresetToMember(person, e.target.value)}
+                  className="bg-white border border-slate-300 text-slate-700 rounded px-1.5 py-1 text-[11px]"
+                >
+                  <option value="">Shift Preset...</option>
+                  {SHIFT_PRESETS.map((p) => (
+                    <option key={p.label} value={p.label}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+
                 <button
                   type="button"
                   onClick={() => toggleSickStatus(person)}
-                  className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition ${
+                  className={`px-2 py-1 rounded text-[11px] font-bold border transition ${
                     person.isSick
                       ? "bg-rose-600 text-white border-rose-700"
-                      : "bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-800 border-slate-300"
+                      : "bg-white hover:bg-rose-50 text-slate-700 border-slate-300"
                   }`}
-                  title={person.isSick ? "Clear Sick Leave" : "Mark Sick Leave"}
                 >
-                  {person.isSick ? "SICK" : "Sick?"}
+                  {person.isSick ? "SICK ✓" : "Mark Sick"}
                 </button>
 
                 {person.isSick && (
                   <select
                     value={person.coveredBy}
                     onChange={(e) => updateStaffAssignment(person.id, { coveredBy: e.target.value })}
-                    className="max-w-[115px] bg-amber-50 border border-amber-400 text-amber-950 font-semibold rounded px-1 py-0.5 text-[10px]"
-                    title="Covered / Replaced by"
+                    className="bg-amber-50 border border-amber-400 text-amber-950 font-semibold rounded px-1.5 py-1 text-[11px]"
                   >
                     <option value="">Cover: None</option>
                     {staffPool
@@ -1307,20 +1305,17 @@
                       ))}
                   </select>
                 )}
-              </div>
-            </td>
 
-            {/* Inline Note (Split shift, D/UP, Yard Cover, etc.) */}
-            <td className="py-1.5 px-2 min-w-[95px]">
-              <input
-                type="text"
-                value={person.notes}
-                onChange={(e) => updateStaffAssignment(person.id, { notes: e.target.value })}
-                placeholder="Note..."
-                className="w-full bg-slate-50 border border-slate-200 focus:border-blue-400 text-slate-800 rounded px-1.5 py-0.5 text-[11px] focus:outline-none"
-              />
-            </td>
-          </tr>
+                <input
+                  type="text"
+                  value={person.notes}
+                  onChange={(e) => updateStaffAssignment(person.id, { notes: e.target.value })}
+                  placeholder="Note..."
+                  className="flex-1 min-w-[110px] bg-white border border-slate-300 text-slate-800 rounded px-2 py-1 text-[11px]"
+                />
+              </div>
+            )}
+          </div>
         );
       };
 
@@ -1335,123 +1330,20 @@
           </datalist>
 
           {/* ================================================================= */}
-          {/* QRS PDF COPY & PASTE MODAL (NO FILE UPLOAD NEEDED)                */}
-          {/* ================================================================= */}
-          {showQrsPasteModal && (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-3xl w-full p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                      <span>📋 Paste QRS Daily Operations Roster</span>
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Copy the roster text directly from the emailed QRS PDF and paste below. Works with full-page pastes or table-only pastes.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowQrsPasteModal(false);
-                      setQrsParsePreview(null);
-                    }}
-                    className="text-slate-500 hover:text-slate-900 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg border border-slate-300"
-                  >
-                    ✕ Close
-                  </button>
-                </div>
-
-                <textarea
-                  rows={8}
-                  value={qrsPasteText}
-                  onChange={(e) => handleQrsTextChange(e.target.value)}
-                  placeholder={`Paste QRS PDF text here, e.g.:\nRoster Employee On Off Hrs Shift Status\n1. TEAM LEADERHutchinson, K   RDO\n01. TEAM LEADERVora, H 6:00 18:00 12:00 TRAIN\n02. GATE IN Bola, N 6:00 14:00 8:00 REEFER ...`}
-                  className="w-full bg-slate-50 border border-slate-300 text-slate-900 font-mono text-xs rounded-xl p-3 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-
-                {qrsParsePreview && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-emerald-700">
-                        ✓ Matched {qrsParsePreview.matchedCount} shift entries
-                        {qrsParsePreview.sawExplicitDate
-                          ? ` across ${qrsParsePreview.datesFound.length} day(s): ${qrsParsePreview.datesFound.join(", ")}`
-                          : ` (will apply to selected date: ${handoverDate})`}
-                      </span>
-                      {qrsParsePreview.unmatchedRows.length > 0 && (
-                        <span className="text-amber-700 font-semibold">
-                          {qrsParsePreview.unmatchedRows.length} unrecognized line(s) skipped
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Quick Preview Chips of Matched Staff */}
-                    {qrsParsePreview.datesFound.map((dIso) => {
-                      const entries = Object.values(qrsParsePreview.parsedByDate[dIso] || {});
-                      return (
-                        <div key={dIso} className="space-y-1 pt-1 border-t border-slate-200">
-                          <div className="font-mono font-bold text-indigo-700 text-[11px]">
-                            Date: {dIso} ({entries.length} staff)
-                          </div>
-                          <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
-                            {entries.map((ent) => {
-                              const stf = staffPool.find((s) => s.id === ent.staffId);
-                              const pill = getShiftColorClasses(ent.start, ent.finish, ent.isOff, ent.offLabel);
-                              return (
-                                <span
-                                  key={ent.staffId}
-                                  className={`px-2 py-0.5 rounded border text-[11px] ${pill}`}
-                                >
-                                  {stf?.name}: {ent.isOff ? ent.offLabel : `${ent.start}-${ent.finish} (${ent.role})`}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowQrsPasteModal(false);
-                      setQrsParsePreview(null);
-                    }}
-                    className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!qrsParsePreview || qrsParsePreview.matchedCount === 0}
-                    onClick={handleApplyQrsImport}
-                    className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-bold shadow"
-                  >
-                    Populate Roster ({qrsParsePreview?.matchedCount || 0})
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ================================================================= */}
-          {/* MANAGE PCC STAFF MODAL (ADD / REMOVE ANY MEMBER)                  */}
+          {/* MANAGE PCC STAFF MODAL                                            */}
           {/* ================================================================= */}
           {showManageStaffModal && (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-2xl w-full p-5 space-y-4">
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full p-5 space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">Manage PCC Office Staff</h3>
+                    <h3 className="text-base font-bold text-slate-900">Manage PCC Office Staff ({staffPool.length})</h3>
                     <p className="text-xs text-slate-500">Add or remove staff members and set their home roster group</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowManageStaffModal(false)}
-                    className="text-slate-500 hover:text-slate-900 text-xs bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300"
+                    className="text-slate-500 hover:text-slate-900 text-xs bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300 font-semibold"
                   >
                     ✕ Close
                   </button>
@@ -1468,7 +1360,7 @@
                   <select
                     value={newStaffSection}
                     onChange={(e) => setNewStaffSection(e.target.value)}
-                    className="bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5"
+                    className="bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5 font-semibold"
                   >
                     <option value="TL">TL / Trains Group</option>
                     <option value="Gate">Gate / Reefers Group</option>
@@ -1476,7 +1368,7 @@
                   <select
                     value={newStaffRole}
                     onChange={(e) => setNewStaffRole(e.target.value)}
-                    className="bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5"
+                    className="bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5 font-semibold"
                   >
                     {ROLE_OPTIONS.map((r) => (
                       <option key={r} value={r}>{r}</option>
@@ -1495,7 +1387,7 @@
                     <div key={m.id} className="px-3 py-2 flex items-center justify-between text-xs bg-white">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-900">{m.name}</span>
-                        <span className="font-mono text-[11px] text-slate-500">({getQrsCodeForFullName(m.name)})</span>
+                        <span className="font-mono text-[11px] text-slate-400">({getQrsCodeForFullName(m.name)})</span>
                         <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-semibold">
                           {m.section === "TL" ? "TL / Trains" : "Gate / Reefers"}
                         </span>
@@ -1532,29 +1424,35 @@
           )}
 
           {/* ================================================================= */}
-          {/* MAIN HEADER & 06:00-06:00 CYCLE CONTROLS                          */}
+          {/* MAIN CONTAINER                                                    */}
           {/* ================================================================= */}
           <div className="max-w-7xl mx-auto space-y-4">
+            {/* 1. HEADER & 06:00-06:00 CYCLE CONTROLS */}
             <header className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2 flex-wrap">
                     <span>Southdown PCC — 06:00 Shift Handover</span>
-                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border ${
-                      isSynced
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-300"
-                        : "bg-amber-50 text-amber-700 border-amber-300"
-                    }`}>
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border ${
+                        isSynced
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                          : "bg-amber-50 text-amber-700 border-amber-300"
+                      }`}
+                    >
                       {isSynced ? "Live Synced" : "Connecting..."}
                     </span>
                     <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
                       06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})
                     </span>
                   </h1>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Active Roster Day: <strong className="text-slate-800">{formatReadableDate(handoverDate)}</strong>
+                  </p>
                 </div>
 
                 {/* Cross-Handover Search */}
-                <div className="relative flex-1 min-w-[240px] max-w-md">
+                <div className="relative flex-1 min-w-[230px] max-w-md">
                   <input
                     type="text"
                     value={handoverSearchQuery}
@@ -1586,7 +1484,7 @@
                   <input
                     type="date"
                     value={handoverDate}
-                    onChange={(e) => setHandoverDate(e.target.value)}
+                    onChange={(e) => e.target.value && setHandoverDate(e.target.value)}
                     className="bg-white border border-slate-300 text-slate-900 text-xs font-semibold rounded-lg px-2.5 py-1.5"
                   />
                   <button
@@ -1608,15 +1506,15 @@
 
               {/* Shift Color Legend + Handover Actions */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-400 font-bold">0600-1400</span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-950 border border-emerald-400 font-bold">0600-1800</span>
-                  <span className="px-2 py-0.5 rounded bg-lime-100 text-lime-950 border border-lime-400 font-bold">1000-1800</span>
-                  <span className="px-2 py-0.5 rounded bg-teal-100 text-teal-950 border border-teal-400 font-bold">1000-2200</span>
-                  <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-950 border border-indigo-400 font-bold">1400-2200</span>
-                  <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-950 border border-pink-400 font-bold">1800-0200</span>
-                  <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-950 border border-cyan-400 font-bold">1800-0600</span>
-                  <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-950 border border-purple-400 font-bold">2200-0600</span>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-bold">0600-1400</span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold">0600-1800</span>
+                  <span className="px-2 py-0.5 rounded bg-lime-100 text-lime-900 border border-lime-300 font-bold">1000-1800</span>
+                  <span className="px-2 py-0.5 rounded bg-teal-100 text-teal-900 border border-teal-300 font-bold">1000-2200</span>
+                  <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold">1400-2200</span>
+                  <span className="px-2 py-0.5 rounded bg-pink-100 text-pink-900 border border-pink-300 font-bold">1800-0200</span>
+                  <span className="px-2 py-0.5 rounded bg-cyan-100 text-cyan-900 border border-cyan-300 font-bold">1800-0600</span>
+                  <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300 font-bold">2200-0600</span>
                   <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 font-bold">Sick</span>
                 </div>
 
@@ -1680,7 +1578,7 @@
             </header>
 
             {/* ================================================================= */}
-            {/* SECTION 1: COMPACT "WHO IS WORKING" DAILY LIST                    */}
+            {/* SECTION 1: ULTRA-COMPACT "WHO IS WORKING" + INLINE QRS PASTE BOX  */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
@@ -1698,13 +1596,19 @@
                   <button
                     type="button"
                     onClick={() => {
-                      setQrsPasteText("");
-                      setQrsParsePreview(null);
-                      setShowQrsPasteModal(true);
+                      setShowQuickPasteBox(!showQuickPasteBox);
+                      if (!showQuickPasteBox) {
+                        setQrsPasteText("");
+                        setQrsParsePreview(null);
+                      }
                     }}
-                    className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs transition flex items-center gap-1"
+                    className={`px-3 py-1 rounded-lg font-bold shadow-xs transition flex items-center gap-1 ${
+                      showQuickPasteBox
+                        ? "bg-slate-800 text-white"
+                        : "bg-blue-600 hover:bg-blue-700 text-white"
+                    }`}
                   >
-                    <span>📋 Paste QRS PDF</span>
+                    <span>📋 {showQuickPasteBox ? "Close Paste Box" : "Paste QRS Roster"}</span>
                   </button>
 
                   <button
@@ -1716,7 +1620,7 @@
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
                     }`}
                   >
-                    {showOffDuty ? "Hide RDO / Unassigned" : "Show All / RDO"}
+                    {showOffDuty ? "Hide RDO / All" : "Show All / RDO"}
                   </button>
 
                   <button
@@ -1727,18 +1631,61 @@
                     + / - Staff
                   </button>
 
-                  {(workingTlCount + workingGateCount > 0) && (
+                  {workingTlCount + workingGateCount > 0 && (
                     <button
                       type="button"
                       onClick={clearDayRoster}
                       className="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 border border-rose-200 font-semibold"
-                      title="Clear shifts for this day"
                     >
                       Clear Day
                     </button>
                   )}
                 </div>
               </div>
+
+              {/* Inline Quick-Paste Drawer Right Inside Who Is Working */}
+              {showQuickPasteBox && (
+                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-blue-950">
+                      Paste copied QRS PDF text below (works with table-only or full-page selection):
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!qrsParsePreview || qrsParsePreview.matchedCount === 0}
+                      onClick={handleApplyQrsImport}
+                      className="px-3.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold shadow-xs"
+                    >
+                      Populate Roster ({qrsParsePreview?.matchedCount || 0})
+                    </button>
+                  </div>
+
+                  <textarea
+                    rows={4}
+                    autoFocus
+                    value={qrsPasteText}
+                    onChange={(e) => handleQrsTextChange(e.target.value)}
+                    placeholder={`Paste QRS PDF lines here (e.g. Roster Employee On Off Hrs Shift Status\n1. TEAM LEADERHutchinson, K   RDO\n01. TEAM LEADERVora, H 6:00 18:00 12:00 TRAIN ...)`}
+                    className="w-full bg-white border border-blue-300 text-slate-900 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+
+                  {qrsParsePreview && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                      <span className="font-bold text-emerald-700">
+                        ✓ Matched {qrsParsePreview.matchedCount} shift entries
+                        {qrsParsePreview.sawExplicitDate
+                          ? ` (${qrsParsePreview.datesFound.join(", ")})`
+                          : ` (for ${handoverDate})`}
+                      </span>
+                      {qrsParsePreview.unmatchedRows.length > 0 && (
+                        <span className="text-amber-700 font-semibold">
+                          {qrsParsePreview.unmatchedRows.length} unrecognized line(s) skipped
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {qrsImportFeedback && (
                 <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs px-3 py-1.5 rounded-lg flex items-center justify-between">
@@ -1747,72 +1694,44 @@
                 </div>
               )}
 
-              {/* Compact Two-Column Roster Tables (TL/Trains & Gate/Reefers) */}
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-                {/* Left Table: TLs & Trains */}
-                <div className="border border-slate-200 rounded-lg overflow-x-auto">
-                  <div className="bg-slate-50 px-2.5 py-1.5 border-b border-slate-200 flex items-center justify-between">
+              {/* Slim Two-Column Side-by-Side Lists (TLs & Trains | Gate, Reefers & Hoist) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {/* Left List: TLs & Trains */}
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="bg-slate-50 px-2.5 py-1 border-b border-slate-200 flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
                       TLs &amp; Trains ({tlSectionRows.length})
                     </span>
-                    <span className="text-[10px] text-slate-500">0600-first &bull; Click Sick? to log cover</span>
+                    <span className="text-[10px] text-slate-400">Click row to edit / mark Sick</span>
                   </div>
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100/80 text-[10px] uppercase text-slate-500 border-b border-slate-200">
-                        <th className="py-1 px-2.5">Staff Member</th>
-                        <th className="py-1 px-1.5">Group</th>
-                        <th className="py-1 px-1.5">Role</th>
-                        <th className="py-1 px-1.5">Start - End</th>
-                        <th className="py-1 px-1.5">Status / Cover</th>
-                        <th className="py-1 px-2">Note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tlSectionRows.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-3 px-3 text-center text-xs text-slate-400 italic">
-                            No TL/Train shifts populated yet — click <strong>📋 Paste QRS PDF</strong> or <strong>Show All / RDO</strong>.
-                          </td>
-                        </tr>
-                      ) : (
-                        tlSectionRows.map(renderCompactStaffRow)
-                      )}
-                    </tbody>
-                  </table>
+                  <div className="divide-y divide-slate-200">
+                    {tlSectionRows.length === 0 ? (
+                      <p className="py-3 px-3 text-center text-xs text-slate-400 italic">
+                        No TL/Train shifts populated — click <strong>📋 Paste QRS Roster</strong> or <strong>Show All / RDO</strong>.
+                      </p>
+                    ) : (
+                      tlSectionRows.map(renderCompactStaffLine)
+                    )}
+                  </div>
                 </div>
 
-                {/* Right Table: Gate & Reefers */}
-                <div className="border border-slate-200 rounded-lg overflow-x-auto">
-                  <div className="bg-slate-50 px-2.5 py-1.5 border-b border-slate-200 flex items-center justify-between">
+                {/* Right List: Gate, Reefers & Hoist */}
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="bg-slate-50 px-2.5 py-1 border-b border-slate-200 flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-900">
                       Gate, Reefers &amp; Hoist ({gateSectionRows.length})
                     </span>
-                    <span className="text-[10px] text-slate-500">0600-first &bull; Click Sick? to log cover</span>
+                    <span className="text-[10px] text-slate-400">Click row to edit / mark Sick</span>
                   </div>
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-100/80 text-[10px] uppercase text-slate-500 border-b border-slate-200">
-                        <th className="py-1 px-2.5">Staff Member</th>
-                        <th className="py-1 px-1.5">Group</th>
-                        <th className="py-1 px-1.5">Role</th>
-                        <th className="py-1 px-1.5">Start - End</th>
-                        <th className="py-1 px-1.5">Status / Cover</th>
-                        <th className="py-1 px-2">Note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {gateSectionRows.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-3 px-3 text-center text-xs text-slate-400 italic">
-                            No Gate/Reefer shifts populated yet — click <strong>📋 Paste QRS PDF</strong> or <strong>Show All / RDO</strong>.
-                          </td>
-                        </tr>
-                      ) : (
-                        gateSectionRows.map(renderCompactStaffRow)
-                      )}
-                    </tbody>
-                  </table>
+                  <div className="divide-y divide-slate-200">
+                    {gateSectionRows.length === 0 ? (
+                      <p className="py-3 px-3 text-center text-xs text-slate-400 italic">
+                        No Gate/Reefer shifts populated — click <strong>📋 Paste QRS Roster</strong> or <strong>Show All / RDO</strong>.
+                      </p>
+                    ) : (
+                      gateSectionRows.map(renderCompactStaffLine)
+                    )}
+                  </div>
                 </div>
               </div>
             </section>
@@ -2335,7 +2254,7 @@
       );
     }
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    ReactDOM.createRoot(document.getElementById("root")).render(<HandoverApp />);
   </script>
 </body>
 </html>
