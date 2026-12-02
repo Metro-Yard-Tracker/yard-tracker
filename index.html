@@ -28,7 +28,7 @@
     }
 
     // =========================================================================
-    // EXACT PCC OFFICE STAFF ROSTERS
+    // EXACT 19 PCC OFFICE STAFF ROSTERS
     // =========================================================================
     const TL_TRAINS_ROSTER = [
       "Bonnie Falasi",
@@ -55,7 +55,7 @@
       "Terence Bailey"
     ];
 
-    const DEFAULT_STAFF_POOL = [
+    const DEFAULT_PCC_STAFF = [
       ...TL_TRAINS_ROSTER.map((name, idx) => ({
         id: `tl-${idx + 1}`,
         name,
@@ -177,6 +177,7 @@
       return dt.toLocaleDateString("en-NZ", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
     };
 
+    // Convert 6:00, 14:00, 18:00, 2:00, 22:00 -> 0600, 1400, 1800, 0200, 2200
     const normalize4DigitTime = (raw) => {
       const s = String(raw || "").trim();
       if (!s) return "";
@@ -192,7 +193,7 @@
 
     const normKey = (str) => String(str || "").trim().toLowerCase().replace(/\s+/g, " ");
 
-    // Build QRS lookup key "Surname, I" from full name (handles multi-word surnames like "De Mattos, F")
+    // Build QRS lookup code "Surname, I" from full name (handles multi-word surnames like "De Mattos, F")
     const getQrsCodeForFullName = (fullName) => {
       const parts = String(fullName || "").trim().split(/\s+/);
       if (parts.length < 2) return fullName;
@@ -285,17 +286,22 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
-    // Resilient QRS PDF Copy-Paste Parser with Redundancies
+    // =========================================================================
+    // RESILIENT QRS PDF COPY-PASTE PARSER
+    // - Combines live staffPool with DEFAULT_PCC_STAFF so Surname, I always matches
+    // - Handles glued prefixes ("1. TEAM LEADERHutchinson, K", "01. TEAM LEADERVora, H")
+    // - Handles pipe delimiters, wrapped lines, full-page pastes, or headerless pastes
+    // =========================================================================
     function parseQrsRosterPaste(rawText, staffPool, fallbackDateIso) {
-      const byQrsCode = {};
-      const byFullName = {};
+      const combinedPool = [...staffPool];
+      DEFAULT_PCC_STAFF.forEach((def) => {
+        if (!combinedPool.some((s) => normKey(s.name) === normKey(def.name))) {
+          combinedPool.push(def);
+        }
+      });
+
       const bySurnameAndInitial = {};
-
-      staffPool.forEach((member) => {
-        const qrsCode = normKey(getQrsCodeForFullName(member.name));
-        byQrsCode[qrsCode] = member;
-        byFullName[normKey(member.name)] = member;
-
+      combinedPool.forEach((member) => {
         const parts = member.name.trim().split(/\s+/);
         if (parts.length >= 2) {
           const initial = parts[0][0].toLowerCase();
@@ -304,50 +310,36 @@
         }
       });
 
-      const matchStaffMember = (rawNameToken) => {
-        const cleaned = String(rawNameToken || "").replace(/\|/g, " ").replace(/\s+/g, " ").trim();
-        if (!cleaned) return null;
-
-        const directQrs = byQrsCode[normKey(cleaned)];
-        if (directQrs) return directQrs;
-
-        const qrsMatch = cleaned.match(/([A-Za-z][A-Za-z\s'-]+?),\s*([A-Za-z])\b/);
-        if (qrsMatch) {
-          const key = `${qrsMatch[1].trim().toLowerCase()}|${qrsMatch[2].toLowerCase()}`;
-          if (bySurnameAndInitial[key]) return bySurnameAndInitial[key];
-        }
-
-        const directFull = byFullName[normKey(cleaned)];
-        if (directFull) return directFull;
-
-        return null;
-      };
-
+      // Pre-normalize glued PDF copy-paste quirks
       let normalized = String(rawText || "")
         .replace(/\r\n?/g, "\n")
         .replace(/\|/g, " ")
+        // Split if two records got glued onto one line before "01." / "1." / "02." / "2."
         .replace(/([^\n])\s+(0?[12]\.\s*(?:TEAM\s*LEADER|GATE\s*IN))/gi, "$1\n$2")
-        .replace(/(TEAM\s*LEADER|GATE\s*IN)(?=[A-Z][a-z])/gi, "$1 ");
+        // Separate glued "TEAM LEADERHutchinson, K" -> "TEAM LEADER Hutchinson, K"
+        // Separate glued "GATE INCollenette, M" -> "GATE IN Collenette, M"
+        .replace(/(TEAM\s*LEADER|GATE\s*IN)([A-Z][a-z])/g, "$1 $2");
 
       const rawLines = normalized
         .split("\n")
         .map((l) => l.replace(/\s+/g, " ").trim())
         .filter(Boolean);
 
-      const logicalRows = [];
+      const parsedByDate = {};
+      const unmatchedRows = [];
+      const resolvedStaffRecords = [];
+      let matchedCount = 0;
       let activeDate = fallbackDateIso;
       let sawExplicitDate = false;
       let pendingPrefix = "";
 
-      for (let i = 0; i < rawLines.length; i++) {
-        const line = rawLines[i];
-
+      rawLines.forEach((line) => {
         const detectedDate = parseQrsHeaderDate(line);
         if (detectedDate) {
           activeDate = detectedDate;
           sawExplicitDate = true;
           pendingPrefix = "";
-          continue;
+          return;
         }
 
         if (
@@ -357,66 +349,70 @@
           /^Roster\s+Employee/i.test(line) ||
           /^(Roster|Employee|On|Off|Hrs|Shift|Status)$/i.test(line)
         ) {
-          continue;
-        }
-
-        if (/^(0?[12]\.|TEAM\s*LEADER|GATE\s*IN|0?[12]\.\s*TEAM\s*LEADER|0?[12]\.\s*GATE\s*IN)$/i.test(line)) {
-          pendingPrefix = `${pendingPrefix} ${line}`.trim();
-          continue;
-        }
-
-        const combinedLine = pendingPrefix ? `${pendingPrefix} ${line}` : line;
-        pendingPrefix = "";
-        logicalRows.push({ dateIso: activeDate, text: combinedLine });
-      }
-
-      const parsedByDate = {};
-      const unmatchedRows = [];
-      let matchedCount = 0;
-
-      logicalRows.forEach(({ dateIso, text }) => {
-        let body = text
-          .replace(/^(?:0?[12]\.\s*)?(?:TEAM\s*LEADER|GATE\s*IN)(?:\s*0?[12]\.)?\s*/i, "")
-          .trim();
-
-        let namePart = "";
-        let remainder = "";
-
-        const commaNameMatch = body.match(/^([A-Za-z][A-Za-z\s'-]+?,\s*[A-Za-z])\b(.*)$/);
-        if (commaNameMatch) {
-          namePart = commaNameMatch[1].trim();
-          remainder = commaNameMatch[2].trim();
-        } else {
-          const twoWordMatch = body.match(/^([A-Za-z'-]+\s+[A-Za-z'-]+)(.*)$/);
-          if (twoWordMatch) {
-            namePart = twoWordMatch[1].trim();
-            remainder = twoWordMatch[2].trim();
-          }
-        }
-
-        const staffMember = matchStaffMember(namePart);
-        if (!staffMember) {
-          if (namePart) unmatchedRows.push(text);
           return;
         }
 
+        // Reassemble split/wrapped prefix lines
+        if (/^(0?[12]\.|TEAM\s*LEADER|GATE\s*IN|0?[12]\.\s*TEAM\s*LEADER|0?[12]\.\s*GATE\s*IN)$/i.test(line)) {
+          pendingPrefix = `${pendingPrefix} ${line}`.trim();
+          return;
+        }
+
+        const fullLine = pendingPrefix ? `${pendingPrefix} ${line}` : line;
+        pendingPrefix = "";
+
+        // Strip leading roster classification ("1. TEAM LEADER", "01. TEAM LEADER", "02. GATE IN", "2. GATE IN", or reversed "TEAM LEADER 01.")
+        const withoutPrefix = fullLine
+          .replace(/^(?:0?[12]\.\s*)?(?:TEAM\s*LEADER|GATE\s*IN)(?:\s*0?[12]\.)?\s*/i, "")
+          .trim();
+
+        // Extract "Surname, Initial" (supports multi-word surnames like "De Mattos, F")
+        const nameMatch = withoutPrefix.match(/^([A-Za-z][A-Za-z\s'-]+?),\s*([A-Za-z])\b(.*)$/);
+        let staffMember = null;
+        let remainder = "";
+
+        if (nameMatch) {
+          const surnameKey = nameMatch[1].trim().toLowerCase();
+          const initialKey = nameMatch[2].toLowerCase();
+          staffMember = bySurnameAndInitial[`${surnameKey}|${initialKey}`] || null;
+          remainder = (nameMatch[3] || "").trim();
+        } else {
+          // Fallback: check if any known full name starts the line
+          const foundFull = combinedPool.find((m) =>
+            withoutPrefix.toLowerCase().startsWith(m.name.toLowerCase())
+          );
+          if (foundFull) {
+            staffMember = foundFull;
+            remainder = withoutPrefix.slice(foundFull.name.length).trim();
+          }
+        }
+
+        if (!staffMember) {
+          unmatchedRows.push(fullLine);
+          return;
+        }
+
+        if (!resolvedStaffRecords.some((s) => s.id === staffMember.id)) {
+          resolvedStaffRecords.push(staffMember);
+        }
+
+        // Parse On, Off, Hrs if present ("6:00 14:00 8:00 ...")
         let start4 = "";
         let finish4 = "";
         let shiftText = remainder;
 
-        const timeColsMatch = remainder.match(/^(\d{1,2}:?\d{2})\s+(\d{1,2}:?\d{2})(?:\s+\d{1,2}:?\d{2})?\s*(.*)$/);
-        if (timeColsMatch) {
-          start4 = normalize4DigitTime(timeColsMatch[1]);
-          finish4 = normalize4DigitTime(timeColsMatch[2]);
-          shiftText = (timeColsMatch[3] || "").trim();
+        const timeMatch = remainder.match(/^(\d{1,2}:?\d{2})\s+(\d{1,2}:?\d{2})(?:\s+\d{1,2}:?\d{2})?\s*(.*)$/);
+        if (timeMatch) {
+          start4 = normalize4DigitTime(timeMatch[1]);
+          finish4 = normalize4DigitTime(timeMatch[2]);
+          shiftText = (timeMatch[3] || "").trim();
         }
 
         const mapped = mapQrsShiftToRoleAndNote(shiftText);
         const isOff = mapped.isOff || (!start4 && !finish4);
         const offLabel = mapped.offLabel || (isOff ? (shiftText || "RDO") : "");
 
-        const homeSection = staffMember.section || "TL";
-        let targetSection = homeSection;
+        let targetSection = staffMember.section || "TL";
         if (!isOff && mapped.role) {
           if (["Gate", "Reefer", "Hoist", "Yard Cover"].includes(mapped.role)) {
             targetSection = "Gate";
@@ -425,8 +421,8 @@
           }
         }
 
-        if (!parsedByDate[dateIso]) parsedByDate[dateIso] = {};
-        parsedByDate[dateIso][staffMember.id] = {
+        if (!parsedByDate[activeDate]) parsedByDate[activeDate] = {};
+        parsedByDate[activeDate][staffMember.id] = {
           staffId: staffMember.id,
           section: targetSection,
           role: isOff ? (staffMember.defaultRole || "Gate") : (mapped.role || staffMember.defaultRole || "Gate"),
@@ -445,6 +441,7 @@
         parsedByDate,
         matchedCount,
         unmatchedRows,
+        resolvedStaffRecords,
         sawExplicitDate,
         datesFound: Object.keys(parsedByDate).sort()
       };
@@ -462,8 +459,8 @@
       const [handoverDate, setHandoverDate] = useState(() => getOperationalHandoverDateISO(new Date()));
       const [isSynced, setIsSynced] = useState(false);
 
-      // PCC Office Staff Pool
-      const [staffPool, setStaffPool] = useState(DEFAULT_STAFF_POOL);
+      // PCC Office Staff Pool (Initialized with exact 19 PCC team members)
+      const [staffPool, setStaffPool] = useState(DEFAULT_PCC_STAFF);
 
       // Daily Shift Assignments keyed by "YYYY-MM-DD" -> { [staffId]: assignmentObj }
       const [dailyRosterByDate, setDailyRosterByDate] = useState({});
@@ -550,7 +547,18 @@
         staffRef.on("value", (snap) => {
           const val = snap.val();
           if (Array.isArray(val) && val.length > 0) {
-            setStaffPool(val);
+            // Verify that Firebase staff list actually matches PCC names; if stale test data exists, auto-seed DEFAULT_PCC_STAFF
+            const knownNames = new Set(DEFAULT_PCC_STAFF.map((d) => normKey(d.name)));
+            const hasValidPccStaff = val.some((item) => item && knownNames.has(normKey(item.name)));
+            if (hasValidPccStaff) {
+              setStaffPool(val);
+            } else {
+              setStaffPool(DEFAULT_PCC_STAFF);
+              staffRef.set(DEFAULT_PCC_STAFF);
+            }
+          } else {
+            setStaffPool(DEFAULT_PCC_STAFF);
+            staffRef.set(DEFAULT_PCC_STAFF);
           }
           setIsSynced(true);
         });
@@ -730,6 +738,17 @@
       const handleApplyQrsImport = () => {
         if (!qrsParsePreview || qrsParsePreview.matchedCount === 0) return;
 
+        // Ensure any matched PCC staff missing from staffPool are synced into staffPool
+        if (qrsParsePreview.resolvedStaffRecords && qrsParsePreview.resolvedStaffRecords.length > 0) {
+          const missing = qrsParsePreview.resolvedStaffRecords.filter(
+            (rec) => !staffPool.some((s) => s.id === rec.id)
+          );
+          if (missing.length > 0) {
+            const mergedPool = [...staffPool, ...missing];
+            saveStaffPool(mergedPool);
+          }
+        }
+
         const nextAll = { ...dailyRosterByDate };
         qrsParsePreview.datesFound.forEach((dIso) => {
           nextAll[dIso] = {
@@ -787,7 +806,7 @@
       };
 
       const handleResetDefaultStaffPool = () => {
-        saveStaffPool(DEFAULT_STAFF_POOL);
+        saveStaffPool(DEFAULT_PCC_STAFF);
       };
 
       // =======================================================================
@@ -1162,6 +1181,7 @@
 
                 {/* 2. Full Name */}
                 <span
+                  title={`QRS Code: ${person.qrsCode}`}
                   className={`text-xs font-bold truncate ${
                     person.isSick ? "line-through text-rose-800" : "text-slate-900"
                   }`}
