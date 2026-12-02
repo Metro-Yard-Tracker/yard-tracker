@@ -8,27 +8,25 @@
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <!-- SheetJS for Excel Export -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <!-- Firebase Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
-<body class="bg-slate-100 text-slate-900 font-sans antialiased selection:bg-blue-500/20">
+<body class="bg-slate-100 text-slate-900 font-sans antialiased">
   <div id="root"></div>
 
   <script type="text/babel">
     const { useState, useEffect, useMemo } = React;
 
-    // Live Singapore Firebase Database URL (Strictly isolated under handover_* nodes)
+    // Live Singapore Firebase Database URL (handover_* nodes only; yard_* nodes untouched)
     const FIREBASE_DB_URL = "https://yard-tracker-2ac18-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
-    if (!firebase.apps.length && FIREBASE_DB_URL) {
+    if (!firebase.apps.length && FIREBASE_DB_URL !== "YOUR_DATABASE_URL_HERE") {
       firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
     }
 
     // =========================================================================
-    // EXACT 19 PCC OFFICE STAFF ROSTERS
+    // PCC OFFICE STAFF POOLS (Exact Full Names)
     // =========================================================================
     const TL_TRAINS_ROSTER = [
       "Bonnie Falasi",
@@ -129,7 +127,7 @@
     ];
 
     // =========================================================================
-    // DATE, SHIFT COLOR, & RESILIENT PARSER HELPERS
+    // HELPERS: 06:00-06:00 DATES, SHIFT COLORS, & TIMESTAMPS
     // =========================================================================
     const formatDateISO = (dateObj) => {
       const y = dateObj.getFullYear();
@@ -150,6 +148,17 @@
       return formatDateISO(base);
     };
 
+    const formatDisplayDate = (isoStr) => {
+      const dt = parseDateISO(isoStr);
+      if (!dt) return isoStr;
+      return dt.toLocaleDateString("en-NZ", {
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+      });
+    };
+
     const getOperationalHandoverDateISO = (nowDate = new Date()) => {
       const adjusted = new Date(nowDate.getTime());
       if (adjusted.getHours() < 6) {
@@ -158,10 +167,9 @@
       return formatDateISO(adjusted);
     };
 
-    const formatReadableDate = (isoStr) => {
-      const dt = parseDateISO(isoStr);
-      if (!dt) return isoStr;
-      return dt.toLocaleDateString("en-NZ", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+    const getCurrentShiftWindowLabel = (nowDate = new Date()) => {
+      const h = nowDate.getHours();
+      return h >= 6 && h < 18 ? "Day Window (06:00–18:00)" : "Night Window (18:00–06:00)";
     };
 
     const normalize4DigitTime = (raw) => {
@@ -187,6 +195,26 @@
       return `${surname}, ${firstInitial}`;
     };
 
+    // Parse "03-Dec-26 11:00" or "03-Dec-2026 11:00" -> Date object
+    function parseScheduleTimestamp(tsStr) {
+      const clean = String(tsStr || "").trim();
+      const m = clean.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})\s+(\d{1,2}):(\d{2})$/);
+      if (!m) return null;
+      const months = {
+        jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+        jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
+      };
+      const mon = months[m[2].toLowerCase()];
+      if (mon === undefined) return null;
+      const day = parseInt(m[1], 10);
+      let year = parseInt(m[3], 10);
+      if (year < 100) year += 2000;
+      const hour = parseInt(m[4], 10);
+      const min = parseInt(m[5], 10);
+      return new Date(year, mon, day, hour, min, 0, 0);
+    }
+
+    // Custom Shift Color Palette
     function getShiftColorClasses(start4, finish4, isOff, offLabel = "") {
       const offUpper = String(offLabel || "").toUpperCase();
       if (isOff || offUpper.includes("SICK") || offUpper.includes("RDO") || offUpper.includes("OFF")) {
@@ -199,13 +227,29 @@
       const st = normalize4DigitTime(start4);
       const fn = normalize4DigitTime(finish4);
 
+      if (st === "0600" && (fn === "1400" || fn === "1800")) {
+        return "bg-yellow-100 text-yellow-950 border-yellow-400 font-bold";
+      }
+      if (st === "1000" && (fn === "1800" || fn === "2200")) {
+        return "bg-emerald-100 text-emerald-950 border-emerald-400 font-bold";
+      }
+      if (st === "1400" && fn === "2200") {
+        return "bg-orange-100 text-orange-950 border-orange-400 font-bold";
+      }
+      if (st === "1800" && fn === "0200") {
+        return "bg-pink-100 text-pink-950 border-pink-400 font-bold";
+      }
+      if ((st === "1800" || st === "2200") && fn === "0600") {
+        return "bg-sky-100 text-sky-950 border-sky-400 font-bold";
+      }
+
       if (st === "0600") return "bg-yellow-100 text-yellow-950 border-yellow-400 font-bold";
       if (st === "1000") return "bg-emerald-100 text-emerald-950 border-emerald-400 font-bold";
-      if (st === "1400" && fn === "2200") return "bg-orange-100 text-orange-950 border-orange-400 font-bold";
-      if (st === "1800" && fn === "0200") return "bg-pink-100 text-pink-950 border-pink-400 font-bold";
-      if ((st === "1800" || st === "2200") && fn === "0600") return "bg-sky-100 text-sky-950 border-sky-400 font-bold";
+      if (st === "1400") return "bg-orange-100 text-orange-950 border-orange-400 font-bold";
+      if (fn === "0200") return "bg-pink-100 text-pink-950 border-pink-400 font-bold";
+      if (fn === "0600") return "bg-sky-100 text-sky-950 border-sky-400 font-bold";
 
-      return "bg-sky-100 text-sky-950 border-sky-400 font-bold";
+      return "bg-slate-100 text-slate-900 border-slate-300 font-bold";
     }
 
     const startSortWeight = (start4) => {
@@ -252,7 +296,9 @@
     }
 
     function parseQrsHeaderDate(line) {
-      const m = line.match(/\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)?\s*(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i);
+      const m = line.match(
+        /\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)?\s*(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),?\s+(\d{4})\b/i
+      );
       if (!m) return null;
       const months = {
         january: "01", february: "02", march: "03", april: "04", may: "05", june: "06",
@@ -262,171 +308,6 @@
       const dd = m[2].padStart(2, "0");
       const yyyy = m[3];
       return `${yyyy}-${mm}-${dd}`;
-    }
-
-    function parseScheduleTimestamp(tsStr) {
-      const clean = String(tsStr || "").trim();
-      if (!clean || clean === "-" || /^(SAILED|WORKING|TBA)$/i.test(clean)) return null;
-      const m = clean.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})\s+(\d{1,2}):(\d{2})/);
-      if (!m) return null;
-      const months = {
-        jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-        jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
-      };
-      const mon = months[m[2].toLowerCase()];
-      if (mon === undefined) return null;
-      const day = parseInt(m[1], 10);
-      const yrRaw = parseInt(m[3], 10);
-      const year = yrRaw < 100 ? 2000 + yrRaw : yrRaw;
-      const hr = parseInt(m[4], 10);
-      const min = parseInt(m[5], 10);
-      return new Date(year, mon, day, hr, min, 0, 0);
-    }
-
-    // =========================================================================
-    // RESILIENT DUAL TCT & METROPORT VESSEL SCHEDULE COPY-PASTE PARSER
-    // =========================================================================
-    function parseVesselSchedulePaste(rawText, forcedType = "AUTO") {
-      const text = String(rawText || "").replace(/\r\n?/g, "\n").trim();
-      if (!text) return { detectedType: "TCT", records: [], skippedCount: 0 };
-
-      let detectedType = forcedType;
-      if (detectedType === "AUTO") {
-        if (/METROPORT\s+VESSEL\s+SCHEDULE|Metroport\s+Cut-?Off|Metroport\s+Receiving/i.test(text)) {
-          detectedType = "METROPORT";
-        } else if (/TCT\s+VESSEL\s+SCHEDULE|Tauranga\s+Cut-?Off|Tauranga\s+Receiving|\bBerth\b|\bStevedore\b/i.test(text)) {
-          detectedType = "TCT";
-        } else {
-          detectedType = "TCT";
-        }
-      }
-
-      const rawLines = text
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean);
-
-      const records = [];
-      let skippedCount = 0;
-      let pendingVesselName = "";
-
-      const isHeaderOrNoise = (line) => {
-        return (
-          /^Refreshed:/i.test(line) ||
-          /^(TCT|METROPORT)\s+VESSEL\s+SCHEDULE/i.test(line) ||
-          /^Vessel\s+Voyage/i.test(line) ||
-          /^\((Hazardous|Reefer)\)/i.test(line) ||
-          /^(Tauranga|Metroport)\s+(Receiving|Cut-?Off)/i.test(line)
-        );
-      };
-
-      const cleanVesselLabel = (rawName) => {
-        return rawName
-          .replace(/\s*!\s*$/g, "")
-          .replace(/\s+/g, " ")
-          .trim()
-          .toUpperCase();
-      };
-
-      const parseDetailLine = (vesselName, detailStr) => {
-        const cleanedDetail = detailStr.replace(/\s+/g, " ").trim();
-        const tokens = cleanedDetail.split(" ");
-        const voyage = (tokens[0] || "").toUpperCase();
-        if (!voyage || /^(VESSEL|VOYAGE|REFRESHED)$/i.test(voyage)) return null;
-
-        const tsMatches = [...cleanedDetail.matchAll(/\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}\b/g)].map(
-          (m) => m[0]
-        );
-        const hasStatusWord = /\b(SAILED|WORKING)\b/i.exec(cleanedDetail);
-
-        let arriveDate = "";
-        let sailDate = "";
-        let recvNormal = "";
-        let recvHaz = "";
-        let recvReefer = "";
-        let cutoff = "";
-
-        if (hasStatusWord && tsMatches.length >= 5) {
-          arriveDate = hasStatusWord[1].toUpperCase();
-          sailDate = tsMatches[0] || "";
-          recvNormal = tsMatches[1] || "";
-          recvHaz = tsMatches[2] || "";
-          recvReefer = tsMatches[3] || "";
-          cutoff = tsMatches[4] || "";
-        } else if (tsMatches.length >= 6) {
-          arriveDate = tsMatches[0] || "";
-          sailDate = tsMatches[1] || "";
-          recvNormal = tsMatches[2] || "";
-          recvHaz = tsMatches[3] || "";
-          recvReefer = tsMatches[4] || "";
-          cutoff = tsMatches[5] || "";
-        } else if (tsMatches.length > 0) {
-          if (hasStatusWord) {
-            arriveDate = hasStatusWord[1].toUpperCase();
-            sailDate = tsMatches[0] || "";
-          } else {
-            arriveDate = tsMatches[0] || "";
-            sailDate = tsMatches[1] || "";
-          }
-          cutoff = tsMatches[tsMatches.length - 1] || "";
-        } else {
-          return null;
-        }
-
-        const baseRec = {
-          vessel: vesselName,
-          voyage,
-          arriveDate,
-          sailDate
-        };
-
-        if (detectedType === "METROPORT") {
-          baseRec.metroportCutoff = cutoff;
-        } else {
-          baseRec.tctReceivingNormal = recvNormal;
-          baseRec.tctReceivingHaz = recvHaz;
-          baseRec.tctReceivingReefer = recvReefer;
-          baseRec.tctCutoff = cutoff;
-        }
-        return baseRec;
-      };
-
-      rawLines.forEach((line) => {
-        if (isHeaderOrNoise(line)) return;
-
-        const singleLineMatch = line.match(/^([A-Z0-9 .'-]+\([A-Z0-9]{2,5}\))\s*!?\s+([A-Z0-9]{1,10}\s+.*)$/i);
-        if (singleLineMatch) {
-          const vName = cleanVesselLabel(singleLineMatch[1]);
-          const parsed = parseDetailLine(vName, singleLineMatch[2]);
-          if (parsed) {
-            records.push(parsed);
-          } else {
-            skippedCount += 1;
-          }
-          pendingVesselName = "";
-          return;
-        }
-
-        if (/^[A-Z0-9 .'-]+\([A-Z0-9]{2,5}\)\s*!?\s*$/i.test(line)) {
-          pendingVesselName = cleanVesselLabel(line);
-          return;
-        }
-
-        if (pendingVesselName) {
-          const parsed = parseDetailLine(pendingVesselName, line);
-          if (parsed) {
-            records.push(parsed);
-          } else {
-            skippedCount += 1;
-          }
-          pendingVesselName = "";
-          return;
-        }
-
-        skippedCount += 1;
-      });
-
-      return { detectedType, records, skippedCount };
     }
 
     // =========================================================================
@@ -463,7 +344,6 @@
 
       const parsedByDate = {};
       const unmatchedRows = [];
-      const resolvedStaffRecords = [];
       let matchedCount = 0;
       let activeDate = fallbackDateIso;
       let sawExplicitDate = false;
@@ -524,10 +404,6 @@
           return;
         }
 
-        if (!resolvedStaffRecords.some((s) => s.id === staffMember.id)) {
-          resolvedStaffRecords.push(staffMember);
-        }
-
         let start4 = "";
         let finish4 = "";
         let shiftText = remainder;
@@ -572,10 +448,195 @@
         parsedByDate,
         matchedCount,
         unmatchedRows,
-        resolvedStaffRecords,
         sawExplicitDate,
         datesFound: Object.keys(parsedByDate).sort()
       };
+    }
+
+    // =========================================================================
+    // RESILIENT DUAL TCT & METROPORT VESSEL SCHEDULE COPY-PASTE PARSER
+    // Handles single-line, wrapped multi-line, with/without (CODE), 4-6 timestamps
+    // =========================================================================
+    function parseVesselSchedulePaste(rawText, forcedType = "AUTO") {
+      const text = String(rawText || "").replace(/\r\n?/g, "\n").trim();
+      if (!text) return { detectedType: "TCT", records: [], skippedLines: [] };
+
+      let detectedType = forcedType;
+      if (detectedType === "AUTO") {
+        if (/METROPORT\s+VESSEL\s+SCHEDULE|Metroport\s+Cut-?Off|Metroport\s+Receiving/i.test(text)) {
+          detectedType = "METROPORT";
+        } else if (/TCT\s+VESSEL\s+SCHEDULE|Tauranga\s+Cut-?Off|Tauranga\s+Receiving|\bBerth\b|\bStevedore\b/i.test(text)) {
+          detectedType = "TCT";
+        } else {
+          detectedType = "TCT";
+        }
+      }
+
+      const rawLines = text
+        .split("\n")
+        .map((l) => l.replace(/\t+/g, " ").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+
+      const records = [];
+      const skippedLines = [];
+      let pendingVesselParts = [];
+
+      const isHeaderOrNoise = (line) => {
+        return (
+          /^Refreshed:/i.test(line) ||
+          /^(TCT|METROPORT)\s+VESSEL\s+SCHEDULE/i.test(line) ||
+          /^Vessel\s+Voyage/i.test(line) ||
+          /^\((Hazardous|Reefer)\)/i.test(line) ||
+          /^(Tauranga|Metroport)\s+(Receiving|Cut-?Off)/i.test(line) ||
+          /^(Arrives|Departs|Berth|Stevedore|Operator|Service)$/i.test(line)
+        );
+      };
+
+      const cleanVesselLabel = (rawName) => {
+        return rawName
+          .replace(/\s*!\s*$/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toUpperCase();
+      };
+
+      const parseDetailLine = (vesselName, detailStr) => {
+        const cleanedDetail = detailStr.replace(/\s+/g, " ").trim();
+        const tokens = cleanedDetail.split(" ");
+        const voyage = (tokens[0] || "").toUpperCase();
+        if (!voyage || /^(VESSEL|VOYAGE|REFRESHED)$/i.test(voyage)) return null;
+
+        const tsMatches = [...cleanedDetail.matchAll(/\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}\b/g)].map(
+          (m) => m[0]
+        );
+        const hasStatusWord = /\b(SAILED|WORKING|ARRIVED|BERTHED)\b/i.exec(cleanedDetail);
+
+        let arriveDate = "";
+        let sailDate = "";
+        let recvNormal = "";
+        let recvHaz = "";
+        let recvReefer = "";
+        let cutoff = "";
+
+        if (hasStatusWord && tsMatches.length >= 5) {
+          arriveDate = hasStatusWord[1].toUpperCase();
+          sailDate = tsMatches[0] || "";
+          recvNormal = tsMatches[1] || "";
+          recvHaz = tsMatches[2] || "";
+          recvReefer = tsMatches[3] || "";
+          cutoff = tsMatches[4] || "";
+        } else if (tsMatches.length >= 6) {
+          arriveDate = tsMatches[0] || "";
+          sailDate = tsMatches[1] || "";
+          recvNormal = tsMatches[2] || "";
+          recvHaz = tsMatches[3] || "";
+          recvReefer = tsMatches[4] || "";
+          cutoff = tsMatches[5] || "";
+        } else if (tsMatches.length === 5) {
+          arriveDate = tsMatches[0] || "";
+          sailDate = tsMatches[1] || "";
+          recvNormal = tsMatches[2] || "";
+          recvHaz = tsMatches[3] || "";
+          recvReefer = tsMatches[3] || "";
+          cutoff = tsMatches[4] || "";
+        } else if (tsMatches.length === 4) {
+          arriveDate = tsMatches[0] || "";
+          sailDate = tsMatches[1] || "";
+          recvNormal = tsMatches[2] || "";
+          recvHaz = tsMatches[2] || "";
+          recvReefer = tsMatches[2] || "";
+          cutoff = tsMatches[3] || "";
+        } else if (tsMatches.length > 0) {
+          if (hasStatusWord) {
+            arriveDate = hasStatusWord[1].toUpperCase();
+            sailDate = tsMatches[0] || "";
+          } else {
+            arriveDate = tsMatches[0] || "";
+            sailDate = tsMatches[1] || "";
+          }
+          cutoff = tsMatches[tsMatches.length - 1] || "";
+          if (tsMatches.length >= 3) {
+            recvNormal = tsMatches[2];
+            recvHaz = tsMatches[2];
+            recvReefer = tsMatches[2];
+          }
+        } else {
+          return null;
+        }
+
+        const baseRec = {
+          vessel: vesselName,
+          voyage,
+          arriveDate,
+          sailDate
+        };
+
+        if (detectedType === "METROPORT") {
+          baseRec.metroportCutoff = cutoff;
+        } else {
+          baseRec.tctReceivingNormal = recvNormal;
+          baseRec.tctReceivingHaz = recvHaz;
+          baseRec.tctReceivingReefer = recvReefer;
+          baseRec.tctCutoff = cutoff;
+        }
+        return baseRec;
+      };
+
+      const hasTimestamp = (str) => /\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}\b/.test(str);
+
+      rawLines.forEach((line) => {
+        if (isHeaderOrNoise(line)) return;
+
+        // 1. Single-line match where vessel name + optional (CODE) is followed by voyage & timestamps
+        const codeSingleMatch = line.match(/^([A-Z0-9 .,'/&()-]+?\([A-Z0-9]{2,6}\))\s*!?\s+([A-Z0-9/-]{1,12}\s+.*)$/i);
+        if (codeSingleMatch && hasTimestamp(codeSingleMatch[2])) {
+          const vName = cleanVesselLabel(codeSingleMatch[1]);
+          const parsed = parseDetailLine(vName, codeSingleMatch[2]);
+          if (parsed) {
+            records.push(parsed);
+            pendingVesselParts = [];
+            return;
+          }
+        }
+
+        // 2. Single-line match WITHOUT parentheses code (e.g., "VOLANS 123S 03-Dec-26 06:00 ...")
+        if (!pendingVesselParts.length && hasTimestamp(line)) {
+          const noCodeSingleMatch = line.match(
+            /^([A-Z][A-Z0-9 .,'/&()-]{1,40}?)\s+([A-Z0-9/-]{2,12}\s+(?:SAILED|WORKING|ARRIVED|BERTHED|\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}).*)$/i
+          );
+          if (noCodeSingleMatch) {
+            const vName = cleanVesselLabel(noCodeSingleMatch[1]);
+            const parsed = parseDetailLine(vName, noCodeSingleMatch[2]);
+            if (parsed) {
+              records.push(parsed);
+              return;
+            }
+          }
+        }
+
+        // 3. Multi-line row where this line has no timestamps (vessel name or wrapped vessel name)
+        if (!hasTimestamp(line)) {
+          pendingVesselParts.push(line);
+          return;
+        }
+
+        // 4. Multi-line row where we collected vessel name line(s) and this line has the voyage + timestamps
+        if (pendingVesselParts.length > 0 && hasTimestamp(line)) {
+          const combinedVesselName = cleanVesselLabel(pendingVesselParts.join(" "));
+          const parsed = parseDetailLine(combinedVesselName, line);
+          if (parsed) {
+            records.push(parsed);
+          } else {
+            skippedLines.push(`${combinedVesselName} | ${line}`);
+          }
+          pendingVesselParts = [];
+          return;
+        }
+
+        skippedLines.push(line);
+      });
+
+      return { detectedType, records, skippedLines };
     }
 
     function HandoverApp() {
@@ -583,6 +644,7 @@
         const now = new Date();
         return {
           opDate: getOperationalHandoverDateISO(now),
+          shiftLabel: getCurrentShiftWindowLabel(now),
           clockStr: now.toTimeString().slice(0, 5)
         };
       });
@@ -591,18 +653,18 @@
       const [handoverDate, setHandoverDate] = useState(() => getOperationalHandoverDateISO(new Date()));
       const [isSynced, setIsSynced] = useState(false);
 
-      const [staffPool, setStaffPool] = useState(DEFAULT_PCC_STAFF);
+      // PCC Office Staff Pool
+      const [staffPool, setStaffPool] = useState(() => DEFAULT_PCC_STAFF);
       const [dailyRosterByDate, setDailyRosterByDate] = useState({});
       const [showOffDuty, setShowOffDuty] = useState(false);
       const [expandedStaffId, setExpandedStaffId] = useState(null);
 
-      // Inline Quick-Paste Drawer inside Who Is Working
-      const [showQuickPasteBox, setShowQuickPasteBox] = useState(false);
+      // QRS Inline Paste Drawer & Manage Staff Modal
+      const [showQrsPasteBox, setShowQrsPasteBox] = useState(false);
       const [qrsPasteText, setQrsPasteText] = useState("");
       const [qrsParsePreview, setQrsParsePreview] = useState(null);
       const [qrsImportFeedback, setQrsImportFeedback] = useState("");
 
-      // Manage Staff Modal
       const [showManageStaffModal, setShowManageStaffModal] = useState(false);
       const [newStaffName, setNewStaffName] = useState("");
       const [newStaffSection, setNewStaffSection] = useState("Gate");
@@ -618,26 +680,31 @@
       const [taskDrafts, setTaskDrafts] = useState({});
       const [carryOverFeedback, setCarryOverFeedback] = useState("");
 
-      // Per-Date Vessel Schedule & Dual Paste State (Starts blank every day)
-      const [vesselsScheduleByDate, setVesselsScheduleByDate] = useState({});
+      // Vessels Schedule scoped per Handover Date (starts blank each day until pasted)
+      const [vesselsByDate, setVesselsByDate] = useState({});
+      const vesselsSchedule = useMemo(() => {
+        const list = vesselsByDate[handoverDate];
+        return Array.isArray(list) ? list : [];
+      }, [vesselsByDate, handoverDate]);
+
       const [showVesselManager, setShowVesselManager] = useState(false);
-      const [vesselPasteText, setVesselPasteText] = useState("");
       const [vesselPasteMode, setVesselPasteMode] = useState("AUTO");
+      const [vesselPasteText, setVesselPasteText] = useState("");
       const [vesselPastePreview, setVesselPastePreview] = useState(null);
       const [vesselImportBanner, setVesselImportBanner] = useState("");
-      const [scheduleChangeAlerts, setScheduleChangeAlerts] = useState([]);
-      const [showScheduleChangeModal, setShowScheduleChangeModal] = useState(false);
+      const [scheduleChangeAlerts, setScheduleChangeAlerts] = useState(null);
 
-      // Trains Box Filter Toggle
+      // Trains Box Filter Toggle & Inline Paste Drawer
       const [showAllTrainVessels, setShowAllTrainVessels] = useState(false);
+      const [showTrainPasteBox, setShowTrainPasteBox] = useState(false);
 
       const [newVesselForm, setNewVesselForm] = useState({
         vessel: "",
         voyage: "",
         arriveDate: "",
+        sailDate: "",
         tctCutoff: "",
-        metroportCutoff: "",
-        sailDate: ""
+        metroportCutoff: ""
       });
 
       const [lateBatchForm, setLateBatchForm] = useState({
@@ -660,20 +727,26 @@
       const [lateStatusFilter, setLateStatusFilter] = useState("all");
       const [lateFilterQuery, setLateFilterQuery] = useState("");
 
-      const isWrongOperationalDate = handoverDate !== opWindowInfo.opDate;
+      const isViewingDifferentOpDate = handoverDate !== opWindowInfo.opDate;
 
-      // Live 06:00-06:00 clock
+      const pastedQrsMismatchesToday = useMemo(() => {
+        if (!qrsParsePreview || !qrsParsePreview.sawExplicitDate) return false;
+        return !qrsParsePreview.datesFound.includes(opWindowInfo.opDate);
+      }, [qrsParsePreview, opWindowInfo.opDate]);
+
+      // Keep 06:00-06:00 operational clock updated
       useEffect(() => {
         const tick = () => {
           const now = new Date();
           setNowClockMs(now.getTime());
           const nextOp = getOperationalHandoverDateISO(now);
+          const nextLabel = getCurrentShiftWindowLabel(now);
           const nextClock = now.toTimeString().slice(0, 5);
           setOpWindowInfo((prev) => {
             if (prev.opDate !== nextOp) {
               setHandoverDate((curr) => (curr === prev.opDate ? nextOp : curr));
             }
-            return { opDate: nextOp, clockStr: nextClock };
+            return { opDate: nextOp, shiftLabel: nextLabel, clockStr: nextClock };
           });
         };
         tick();
@@ -681,7 +754,7 @@
         return () => clearInterval(timer);
       }, []);
 
-      // Firebase Realtime Sync (handover_* nodes only)
+      // Live Firebase Sync
       useEffect(() => {
         if (!FIREBASE_DB_URL || !firebase.apps.length) return;
         const db = firebase.database();
@@ -690,9 +763,15 @@
         staffRef.on("value", (snap) => {
           const val = snap.val();
           if (Array.isArray(val) && val.length > 0) {
-            setStaffPool(val);
+            const merged = [...val];
+            DEFAULT_PCC_STAFF.forEach((def) => {
+              if (!merged.some((s) => normKey(s.name) === normKey(def.name))) {
+                merged.push(def);
+              }
+            });
+            setStaffPool(merged);
           } else {
-            db.ref("handover_staff_pool").set(DEFAULT_PCC_STAFF);
+            staffRef.set(DEFAULT_PCC_STAFF);
             setStaffPool(DEFAULT_PCC_STAFF);
           }
           setIsSynced(true);
@@ -716,13 +795,13 @@
           setLateReceivalsByDate(val && typeof val === "object" ? val : {});
         });
 
-        // Clean up legacy global schedule node so old vessels never bleed across dates
+        // Clean up legacy global vessel node so old vessels never bleed across dates
         db.ref("handover_vessels_schedule").remove();
 
-        const vesselsRef = db.ref("handover_vessels_schedule_v2");
-        vesselsRef.on("value", (snap) => {
+        const vesselsByDateRef = db.ref("handover_vessels_schedule_v2");
+        vesselsByDateRef.on("value", (snap) => {
           const val = snap.val();
-          setVesselsScheduleByDate(val && typeof val === "object" ? val : {});
+          setVesselsByDate(val && typeof val === "object" ? val : {});
         });
 
         const savedRef = db.ref("handover_saved_records");
@@ -736,13 +815,13 @@
           dailyRef.off();
           tasksRef.off();
           lateRef.off();
-          vesselsRef.off();
+          vesselsByDateRef.off();
           savedRef.off();
         };
       }, []);
 
       // =======================================================================
-      // COMPUTED DAILY ROSTER + PREVIOUS SHIFT LOOKUP ON RDO
+      // WHO IS WORKING: COMPUTATIONS & PREVIOUS SHIFT LOOKUP ON RDO
       // =======================================================================
       const currentDayAssignments = useMemo(() => {
         const dayObj = dailyRosterByDate[handoverDate];
@@ -751,14 +830,14 @@
 
       const previousShiftByStaffId = useMemo(() => {
         const map = {};
-        const priorDates = Object.keys(dailyRosterByDate || {})
+        const earlierDates = Object.keys(dailyRosterByDate || {})
           .filter((d) => d < handoverDate)
           .sort()
           .reverse();
 
         staffPool.forEach((member) => {
-          for (let i = 0; i < priorDates.length; i++) {
-            const dIso = priorDates[i];
+          for (let i = 0; i < earlierDates.length; i++) {
+            const dIso = earlierDates[i];
             const entry = dailyRosterByDate[dIso]?.[member.id];
             if (entry && !entry.isOff && (entry.start || entry.finish)) {
               map[member.id] = {
@@ -802,13 +881,10 @@
           const rankA = !a.hasShift ? 3 : a.isOff ? 2 : 1;
           const rankB = !b.hasShift ? 3 : b.isOff ? 2 : 1;
           if (rankA !== rankB) return rankA - rankB;
-
           const sDiff = startSortWeight(a.start) - startSortWeight(b.start);
           if (sDiff !== 0) return sDiff;
-
           const fDiff = finishSortWeight(a.finish) - finishSortWeight(b.finish);
           if (fDiff !== 0) return fDiff;
-
           return a.name.localeCompare(b.name);
         });
       };
@@ -831,20 +907,9 @@
 
       const updateStaffAssignment = (staffId, patch) => {
         const existing = currentDayAssignments[staffId] || {};
-        const nextEntry = {
-          staffId,
-          ...existing,
-          ...patch
-        };
-        const nextDayMap = {
-          ...currentDayAssignments,
-          [staffId]: nextEntry
-        };
-        const nextAll = {
-          ...dailyRosterByDate,
-          [handoverDate]: nextDayMap
-        };
-        setDailyRosterByDate(nextAll);
+        const nextEntry = { staffId, ...existing, ...patch };
+        const nextDayMap = { ...currentDayAssignments, [staffId]: nextEntry };
+        setDailyRosterByDate((prev) => ({ ...prev, [handoverDate]: nextDayMap }));
         if (firebase.apps.length) {
           firebase.database().ref(`handover_daily_roster_v2/${handoverDate}/${staffId}`).set(nextEntry);
         }
@@ -877,42 +942,28 @@
       };
 
       const clearDayRoster = () => {
-        const nextAll = { ...dailyRosterByDate };
-        delete nextAll[handoverDate];
-        setDailyRosterByDate(nextAll);
-        setExpandedStaffId(null);
+        setDailyRosterByDate((prev) => {
+          const copy = { ...prev };
+          delete copy[handoverDate];
+          return copy;
+        });
         if (firebase.apps.length) {
           firebase.database().ref(`handover_daily_roster_v2/${handoverDate}`).remove();
         }
       };
 
-      // =======================================================================
-      // QRS COPY-PASTE PREVIEW & IMPORT
-      // =======================================================================
+      // QRS Copy-Paste Handlers
       const handleQrsTextChange = (txt) => {
         setQrsPasteText(txt);
         if (!txt.trim()) {
           setQrsParsePreview(null);
           return;
         }
-        const preview = parseQrsRosterPaste(txt, staffPool, handoverDate);
-        setQrsParsePreview(preview);
+        setQrsParsePreview(parseQrsRosterPaste(txt, staffPool, handoverDate));
       };
 
       const handleApplyQrsImport = () => {
         if (!qrsParsePreview || qrsParsePreview.matchedCount === 0) return;
-
-        const missingStaff = (qrsParsePreview.resolvedStaffRecords || []).filter(
-          (rec) => !staffPool.some((s) => s.id === rec.id)
-        );
-        if (missingStaff.length > 0) {
-          const mergedPool = [...staffPool, ...missingStaff];
-          setStaffPool(mergedPool);
-          if (firebase.apps.length) {
-            firebase.database().ref("handover_staff_pool").set(mergedPool);
-          }
-        }
-
         const nextAll = { ...dailyRosterByDate };
         qrsParsePreview.datesFound.forEach((dIso) => {
           nextAll[dIso] = {
@@ -923,25 +974,20 @@
             firebase.database().ref(`handover_daily_roster_v2/${dIso}`).set(nextAll[dIso]);
           }
         });
-
         setDailyRosterByDate(nextAll);
         if (qrsParsePreview.datesFound.length > 0 && qrsParsePreview.sawExplicitDate) {
           setHandoverDate(qrsParsePreview.datesFound[0]);
         }
-
         const dateSummary = qrsParsePreview.sawExplicitDate
           ? qrsParsePreview.datesFound.join(", ")
           : handoverDate;
-
         setQrsImportFeedback(`Populated ${qrsParsePreview.matchedCount} shift entries for ${dateSummary}.`);
-        setShowQuickPasteBox(false);
+        setShowQrsPasteBox(false);
         setQrsPasteText("");
         setQrsParsePreview(null);
       };
 
-      // =======================================================================
-      // MANAGE STAFF POOL (Add / Remove / Reset)
-      // =======================================================================
+      // Manage PCC Staff Handlers
       const saveStaffPool = (updated) => {
         setStaffPool(updated);
         if (firebase.apps.length) {
@@ -953,13 +999,10 @@
         e.preventDefault();
         const trimmed = newStaffName.trim();
         if (!trimmed) return;
-        const created = {
-          id: `stf-${Date.now()}`,
-          name: trimmed,
-          section: newStaffSection,
-          defaultRole: newStaffRole
-        };
-        saveStaffPool([...staffPool, created]);
+        saveStaffPool([
+          ...staffPool,
+          { id: `stf-${Date.now()}`, name: trimmed, section: newStaffSection, defaultRole: newStaffRole }
+        ]);
         setNewStaffName("");
       };
 
@@ -972,33 +1015,228 @@
       };
 
       // =======================================================================
-      // DUAL TCT & METROPORT VESSEL SCHEDULE HANDLERS & CHANGE ALERT DETECTION
+      // TRAINS BOX: FILTER VESSELS BASED ON TAURANGA (TCT) RECEIVING TIMES
+      // Shows all vessels currently open for TCT receiving + opening within 12h
+      // Never silently drops vessels whose receiving timestamps are missing/unparsed
       // =======================================================================
-      const vesselsSchedule = useMemo(() => {
-        const list = vesselsScheduleByDate[handoverDate];
-        return Array.isArray(list) ? list : [];
-      }, [vesselsScheduleByDate, handoverDate]);
+      const trainPlannerVessels = useMemo(() => {
+        const twelveHoursMs = 12 * 60 * 60 * 1000;
+        const refDt =
+          handoverDate === opWindowInfo.opDate
+            ? new Date(nowClockMs)
+            : (() => {
+                const base = parseDateISO(handoverDate) || new Date(nowClockMs);
+                base.setHours(6, 0, 0, 0);
+                return base;
+              })();
+        const refMs = refDt.getTime();
+        const results = [];
 
-      const saveVesselsScheduleList = (updatedList) => {
-        setVesselsScheduleByDate((prev) => ({
+        vesselsSchedule.forEach((v) => {
+          const cutoffDt = parseScheduleTimestamp(v.tctCutoff) || parseScheduleTimestamp(v.metroportCutoff);
+          if (cutoffDt && cutoffDt.getTime() < refMs && !showAllTrainVessels) {
+            return;
+          }
+
+          const normDt = parseScheduleTimestamp(v.tctReceivingNormal);
+          const rfrDt = parseScheduleTimestamp(v.tctReceivingReefer);
+          const hazDt = parseScheduleTimestamp(v.tctReceivingHaz);
+
+          const openCandidates = [normDt, rfrDt, hazDt].filter(Boolean);
+
+          // Keep vessels visible even if TCT receiving timestamps are absent (e.g., MetroPort-only or blank cells)
+          if (openCandidates.length === 0) {
+            results.push({
+              ...v,
+              windowState: "NO_TCT_RECV",
+              statusLabel: v.tctCutoff ? "CHECK TCT RECEIVING" : "METROPORT / NO TCT WINDOW",
+              normOpen: false,
+              rfrOpen: false,
+              hazOpen: false,
+              cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
+              earliestOpenMs: Number.MAX_SAFE_INTEGER
+            });
+            return;
+          }
+
+          const earliestOpenMs = Math.min(...openCandidates.map((d) => d.getTime()));
+
+          const openTypes = [];
+          if (normDt && normDt.getTime() <= refMs) openTypes.push("General");
+          if (rfrDt && rfrDt.getTime() <= refMs) openTypes.push("Reefer");
+          if (hazDt && hazDt.getTime() <= refMs) openTypes.push("Haz");
+
+          const isCurrentlyReceiving = openTypes.length > 0;
+          const timeUntilFirstOpenMs = earliestOpenMs - refMs;
+
+          let windowState = "OPEN";
+          let statusLabel = "";
+
+          if (cutoffDt && cutoffDt.getTime() < refMs) {
+            windowState = "CUTOFF_PASSED";
+            statusLabel = "CUT-OFF PASSED";
+          } else if (isCurrentlyReceiving) {
+            windowState = "OPEN";
+            statusLabel =
+              openTypes.length === 3
+                ? "RECEIVING ALL (TCT)"
+                : `RECEIVING: ${openTypes.join(" / ").toUpperCase()}`;
+          } else {
+            if (!showAllTrainVessels && timeUntilFirstOpenMs > twelveHoursMs) {
+              return;
+            }
+            windowState = timeUntilFirstOpenMs <= twelveHoursMs ? "OPENS_12H" : "FUTURE";
+            const hrs = Math.floor(timeUntilFirstOpenMs / (1000 * 60 * 60));
+            const mins = Math.floor((timeUntilFirstOpenMs % (1000 * 60 * 60)) / (1000 * 60));
+            statusLabel = hrs > 0 ? `Opens in ${hrs}h ${mins}m` : `Opens in ${mins}m`;
+          }
+
+          results.push({
+            ...v,
+            windowState,
+            statusLabel,
+            normOpen: Boolean(normDt && normDt.getTime() <= refMs),
+            rfrOpen: Boolean(rfrDt && rfrDt.getTime() <= refMs),
+            hazOpen: Boolean(hazDt && hazDt.getTime() <= refMs),
+            cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
+            earliestOpenMs
+          });
+        });
+
+        return results.sort((a, b) => {
+          const rank = (st) =>
+            st === "OPEN" ? 1 : st === "OPENS_12H" ? 2 : st === "NO_TCT_RECV" ? 3 : st === "FUTURE" ? 4 : 5;
+          if (rank(a.windowState) !== rank(b.windowState)) {
+            return rank(a.windowState) - rank(b.windowState);
+          }
+          if (a.windowState === "OPEN") {
+            return a.cutoffMs - b.cutoffMs;
+          }
+          return a.earliestOpenMs - b.earliestOpenMs;
+        });
+      }, [vesselsSchedule, nowClockMs, showAllTrainVessels, handoverDate, opWindowInfo.opDate]);
+
+      // =======================================================================
+      // DUAL TCT & METROPORT SCHEDULE MERGE + CHANGE ALERT POP-UP
+      // =======================================================================
+      const saveVesselsScheduleList = (updatedList, targetDate = handoverDate) => {
+        setVesselsByDate((prev) => ({
           ...prev,
-          [handoverDate]: updatedList
+          [targetDate]: updatedList
         }));
         if (firebase.apps.length) {
-          firebase.database().ref(`handover_vessels_schedule_v2/${handoverDate}`).set(updatedList);
+          firebase.database().ref(`handover_vessels_schedule_v2/${targetDate}`).set(updatedList);
         }
       };
 
       const handleClearAllVessels = () => {
-        setVesselsScheduleByDate((prev) => {
-          const next = { ...prev };
-          delete next[handoverDate];
-          return next;
-        });
-        if (firebase.apps.length) {
-          firebase.database().ref(`handover_vessels_schedule_v2/${handoverDate}`).remove();
+        saveVesselsScheduleList([], handoverDate);
+        setVesselPasteText("");
+        setVesselPastePreview(null);
+        setVesselImportBanner(`Cleared all vessel schedules for ${handoverDate}.`);
+      };
+
+      const handleVesselPasteChange = (txt, modeOverride = vesselPasteMode) => {
+        setVesselPasteText(txt);
+        if (!txt.trim()) {
+          setVesselPastePreview(null);
+          return;
         }
-        setVesselImportBanner(`Vessel schedule cleared for ${handoverDate}. Paste fresh TCT & MetroPort schedules.`);
+        setVesselPastePreview(parseVesselSchedulePaste(txt, modeOverride));
+      };
+
+      const handleApplyVesselScheduleImport = () => {
+        if (!vesselPastePreview || vesselPastePreview.records.length === 0) return;
+
+        const incomingList = vesselPastePreview.records;
+        const sourceType = vesselPastePreview.detectedType;
+        const nextList = vesselsSchedule.map((v) => ({ ...v }));
+        const detectedChanges = [];
+        let addedCount = 0;
+        let updatedCount = 0;
+
+        incomingList.forEach((inc) => {
+          const matchIdx = nextList.findIndex(
+            (ex) =>
+              ex.vessel.toUpperCase() === inc.vessel.toUpperCase() &&
+              (ex.voyage || "").toUpperCase() === (inc.voyage || "").toUpperCase()
+          );
+
+          if (matchIdx === -1) {
+            nextList.push({
+              id: `v-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+              vessel: inc.vessel,
+              voyage: inc.voyage,
+              arriveDate: inc.arriveDate || "",
+              sailDate: inc.sailDate || "",
+              tctReceivingNormal: inc.tctReceivingNormal || "",
+              tctReceivingHaz: inc.tctReceivingHaz || "",
+              tctReceivingReefer: inc.tctReceivingReefer || "",
+              tctCutoff: inc.tctCutoff || "",
+              metroportCutoff: inc.metroportCutoff || ""
+            });
+            addedCount += 1;
+          } else {
+            const existing = nextList[matchIdx];
+            const itemDiffs = [];
+
+            const checkDiff = (label, oldVal, newVal) => {
+              const o = String(oldVal || "").trim();
+              const n = String(newVal || "").trim();
+              if (n && o && o !== n) {
+                itemDiffs.push({ field: label, oldVal: o, newVal: n });
+              }
+            };
+
+            checkDiff("Arrives", existing.arriveDate, inc.arriveDate);
+            checkDiff("Departs / Sail", existing.sailDate, inc.sailDate);
+            if (sourceType === "TCT") {
+              checkDiff("TCT Cut-Off", existing.tctCutoff, inc.tctCutoff);
+            } else {
+              checkDiff("MetroPort Cut-Off", existing.metroportCutoff, inc.metroportCutoff);
+            }
+
+            if (itemDiffs.length > 0) {
+              const affectedLate = currentLateReceivals.filter(
+                (lr) => (lr.vessel || "").toUpperCase() === existing.vessel.toUpperCase()
+              );
+              detectedChanges.push({
+                vessel: existing.vessel,
+                voyage: existing.voyage,
+                diffs: itemDiffs,
+                affectedContainers: affectedLate.map((lr) => lr.containerNo)
+              });
+            }
+
+            nextList[matchIdx] = {
+              ...existing,
+              arriveDate: inc.arriveDate || existing.arriveDate,
+              sailDate: inc.sailDate || existing.sailDate,
+              tctReceivingNormal: inc.tctReceivingNormal || existing.tctReceivingNormal || "",
+              tctReceivingHaz: inc.tctReceivingHaz || existing.tctReceivingHaz || "",
+              tctReceivingReefer: inc.tctReceivingReefer || existing.tctReceivingReefer || "",
+              tctCutoff: sourceType === "TCT" ? (inc.tctCutoff || existing.tctCutoff) : existing.tctCutoff,
+              metroportCutoff:
+                sourceType === "METROPORT" ? (inc.metroportCutoff || existing.metroportCutoff) : existing.metroportCutoff
+            };
+            updatedCount += 1;
+          }
+        });
+
+        saveVesselsScheduleList(nextList);
+        setVesselImportBanner(
+          `Merged ${sourceType} schedule (${addedCount} added, ${updatedCount} updated).`
+        );
+        setVesselPasteText("");
+        setVesselPastePreview(null);
+        setShowTrainPasteBox(false);
+
+        if (detectedChanges.length > 0) {
+          setScheduleChangeAlerts({
+            sourceType,
+            changes: detectedChanges
+          });
+        }
       };
 
       const findVesselScheduleDates = (vesselName, voyageCode) => {
@@ -1031,109 +1269,6 @@
         }
       };
 
-      const handleVesselPasteChange = (txt, modeOverride = vesselPasteMode) => {
-        setVesselPasteText(txt);
-        if (!txt.trim()) {
-          setVesselPastePreview(null);
-          return;
-        }
-        const parsed = parseVesselSchedulePaste(txt, modeOverride);
-        setVesselPastePreview(parsed);
-      };
-
-      const handleApplyVesselScheduleImport = () => {
-        if (!vesselPastePreview || vesselPastePreview.records.length === 0) return;
-
-        const sourceType = vesselPastePreview.detectedType;
-        const nextList = [...vesselsSchedule];
-        const detectedChanges = [];
-        let addedCount = 0;
-        let updatedCount = 0;
-
-        vesselPastePreview.records.forEach((incoming) => {
-          const matchIdx = nextList.findIndex(
-            (existing) =>
-              existing.vessel.toUpperCase() === incoming.vessel.toUpperCase() &&
-              (existing.voyage || "").toUpperCase() === (incoming.voyage || "").toUpperCase()
-          );
-
-          if (matchIdx === -1) {
-            nextList.push({
-              id: `v-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-              vessel: incoming.vessel,
-              voyage: incoming.voyage,
-              arriveDate: incoming.arriveDate || "",
-              sailDate: incoming.sailDate || "",
-              tctCutoff: incoming.tctCutoff || "",
-              metroportCutoff: incoming.metroportCutoff || "",
-              tctReceivingNormal: incoming.tctReceivingNormal || "",
-              tctReceivingHaz: incoming.tctReceivingHaz || "",
-              tctReceivingReefer: incoming.tctReceivingReefer || ""
-            });
-            addedCount += 1;
-          } else {
-            const prev = nextList[matchIdx];
-            const itemDiffs = [];
-
-            const checkDiff = (label, oldVal, newVal) => {
-              const o = String(oldVal || "").trim();
-              const n = String(newVal || "").trim();
-              if (o && n && o !== n && n !== "-" && n !== "SAILED" && n !== "WORKING") {
-                itemDiffs.push({ field: label, oldVal: o, newVal: n });
-              }
-            };
-
-            checkDiff("Arrives", prev.arriveDate, incoming.arriveDate);
-            checkDiff("Departs / Sail", prev.sailDate, incoming.sailDate);
-            if (sourceType === "TCT") {
-              checkDiff("TCT Cut-Off", prev.tctCutoff, incoming.tctCutoff);
-            } else {
-              checkDiff("MetroPort Cut-Off", prev.metroportCutoff, incoming.metroportCutoff);
-            }
-
-            if (itemDiffs.length > 0) {
-              const affectedLate = currentLateReceivals.filter(
-                (lr) => lr.vessel && lr.vessel.toUpperCase() === incoming.vessel.toUpperCase() && lr.status !== "Completed"
-              );
-              detectedChanges.push({
-                vessel: incoming.vessel,
-                voyage: incoming.voyage,
-                diffs: itemDiffs,
-                affectedLateCount: affectedLate.length
-              });
-            }
-
-            nextList[matchIdx] = {
-              ...prev,
-              arriveDate: incoming.arriveDate || prev.arriveDate,
-              sailDate: incoming.sailDate || prev.sailDate,
-              tctCutoff: sourceType === "TCT" ? (incoming.tctCutoff || prev.tctCutoff) : prev.tctCutoff,
-              metroportCutoff:
-                sourceType === "METROPORT" ? (incoming.metroportCutoff || prev.metroportCutoff) : prev.metroportCutoff,
-              tctReceivingNormal:
-                sourceType === "TCT" ? (incoming.tctReceivingNormal || prev.tctReceivingNormal) : prev.tctReceivingNormal,
-              tctReceivingHaz:
-                sourceType === "TCT" ? (incoming.tctReceivingHaz || prev.tctReceivingHaz) : prev.tctReceivingHaz,
-              tctReceivingReefer:
-                sourceType === "TCT" ? (incoming.tctReceivingReefer || prev.tctReceivingReefer) : prev.tctReceivingReefer
-            };
-            updatedCount += 1;
-          }
-        });
-
-        saveVesselsScheduleList(nextList);
-        setVesselImportBanner(
-          `${sourceType} Schedule merged for ${handoverDate}: ${addedCount} new, ${updatedCount} updated.`
-        );
-        setVesselPasteText("");
-        setVesselPastePreview(null);
-
-        if (detectedChanges.length > 0) {
-          setScheduleChangeAlerts(detectedChanges);
-          setShowScheduleChangeModal(true);
-        }
-      };
-
       const handleAddNewVessel = (e) => {
         e.preventDefault();
         if (!newVesselForm.vessel.trim()) return;
@@ -1142,98 +1277,23 @@
           vessel: newVesselForm.vessel.trim().toUpperCase(),
           voyage: newVesselForm.voyage.trim().toUpperCase(),
           arriveDate: newVesselForm.arriveDate.trim(),
+          sailDate: newVesselForm.sailDate.trim(),
           tctCutoff: newVesselForm.tctCutoff.trim(),
           metroportCutoff: newVesselForm.metroportCutoff.trim(),
-          sailDate: newVesselForm.sailDate.trim(),
           tctReceivingNormal: "",
           tctReceivingHaz: "",
           tctReceivingReefer: ""
         };
         saveVesselsScheduleList([created, ...vesselsSchedule]);
-        setNewVesselForm({ vessel: "", voyage: "", arriveDate: "", tctCutoff: "", metroportCutoff: "", sailDate: "" });
+        setNewVesselForm({
+          vessel: "",
+          voyage: "",
+          arriveDate: "",
+          sailDate: "",
+          tctCutoff: "",
+          metroportCutoff: ""
+        });
       };
-
-      // =======================================================================
-      // TRAINS BOX: FILTER VESSELS BASED ON TAURANGA (TCT) RECEIVING TIMES
-      // Shows all vessels currently open for TCT receiving + opening within 12h
-      // =======================================================================
-      const trainPlannerVessels = useMemo(() => {
-        const twelveHoursMs = 12 * 60 * 60 * 1000;
-        const refDt =
-          handoverDate === opWindowInfo.opDate
-            ? new Date(nowClockMs)
-            : (() => {
-                const base = parseDateISO(handoverDate) || new Date(nowClockMs);
-                base.setHours(6, 0, 0, 0);
-                return base;
-              })();
-        const refMs = refDt.getTime();
-        const results = [];
-
-        vesselsSchedule.forEach((v) => {
-          const cutoffDt = parseScheduleTimestamp(v.tctCutoff);
-          if (!cutoffDt) return;
-          if (cutoffDt.getTime() < refMs) return;
-
-          const normDt = parseScheduleTimestamp(v.tctReceivingNormal);
-          const rfrDt = parseScheduleTimestamp(v.tctReceivingReefer);
-          const hazDt = parseScheduleTimestamp(v.tctReceivingHaz);
-
-          const openCandidates = [normDt, rfrDt, hazDt].filter(Boolean);
-          if (openCandidates.length === 0) return;
-
-          const earliestOpenMs = Math.min(...openCandidates.map((d) => d.getTime()));
-
-          const openTypes = [];
-          if (normDt && normDt.getTime() <= refMs) openTypes.push("General");
-          if (rfrDt && rfrDt.getTime() <= refMs) openTypes.push("Reefer");
-          if (hazDt && hazDt.getTime() <= refMs) openTypes.push("Haz");
-
-          const isCurrentlyReceiving = openTypes.length > 0;
-          const timeUntilFirstOpenMs = earliestOpenMs - refMs;
-
-          let windowState = "OPEN";
-          let statusLabel = "";
-
-          if (isCurrentlyReceiving) {
-            windowState = "OPEN";
-            statusLabel =
-              openTypes.length === 3
-                ? "RECEIVING ALL (TCT)"
-                : `RECEIVING: ${openTypes.join(" / ").toUpperCase()}`;
-          } else {
-            if (!showAllTrainVessels && timeUntilFirstOpenMs > twelveHoursMs) {
-              return;
-            }
-            windowState = timeUntilFirstOpenMs <= twelveHoursMs ? "OPENS_12H" : "FUTURE";
-            const hrs = Math.floor(timeUntilFirstOpenMs / (1000 * 60 * 60));
-            const mins = Math.floor((timeUntilFirstOpenMs % (1000 * 60 * 60)) / (1000 * 60));
-            statusLabel = hrs > 0 ? `Opens in ${hrs}h ${mins}m` : `Opens in ${mins}m`;
-          }
-
-          results.push({
-            ...v,
-            windowState,
-            statusLabel,
-            normOpen: Boolean(normDt && normDt.getTime() <= refMs),
-            rfrOpen: Boolean(rfrDt && rfrDt.getTime() <= refMs),
-            hazOpen: Boolean(hazDt && hazDt.getTime() <= refMs),
-            cutoffMs: cutoffDt.getTime(),
-            earliestOpenMs
-          });
-        });
-
-        return results.sort((a, b) => {
-          const rank = (st) => (st === "OPEN" ? 1 : st === "OPENS_12H" ? 2 : 3);
-          if (rank(a.windowState) !== rank(b.windowState)) {
-            return rank(a.windowState) - rank(b.windowState);
-          }
-          if (a.windowState === "OPEN") {
-            return a.cutoffMs - b.cutoffMs;
-          }
-          return a.earliestOpenMs - b.earliestOpenMs;
-        });
-      }, [vesselsSchedule, nowClockMs, showAllTrainVessels, handoverDate, opWindowInfo.opDate]);
 
       // =======================================================================
       // LATE RECEIVALS HANDLERS
@@ -1310,7 +1370,7 @@
       };
 
       // =======================================================================
-      // HANDOVER CATEGORY BOXES & CARRY-OVER
+      // HANDOVER CATEGORY BOXES & CARRY-OVER HANDLERS
       // =======================================================================
       const currentDateTasksMap = useMemo(() => {
         const dayObj = handoverTasksByDate[handoverDate];
@@ -1518,44 +1578,40 @@
         ])
       ).sort().reverse();
 
-      const pastedDateMismatch =
-        qrsParsePreview &&
-        qrsParsePreview.sawExplicitDate &&
-        qrsParsePreview.datesFound.length > 0 &&
-        !qrsParsePreview.datesFound.includes(opWindowInfo.opDate);
-
       // =======================================================================
-      // SLIM SINGLE-LINE CREW ITEM (CLICK TO EXPAND INLINE SICK / COVER / ROLE)
+      // ULTRA-COMPACT CREW ROW RENDERER (CLICK TO EDIT / SICK / COVER)
       // =======================================================================
-      const renderSlimCrewItem = (person) => {
-        const isExpanded = expandedStaffId === person.id;
+      const renderSlimCrewRow = (person) => {
         const shiftPillClass = getShiftColorClasses(person.start, person.finish, person.isOff, person.offLabel);
         const roleBadgeClass = ROLE_BADGE_STYLES[person.role] || ROLE_BADGE_STYLES["Split / Other"];
+        const isExpanded = expandedStaffId === person.id;
+
+        const rdoBaseLabel = person.hasShift ? (person.offLabel || "RDO") : "Unassigned";
+        const rdoWithPrevText =
+          person.isOff && !person.isSick && person.prevShift
+            ? `${rdoBaseLabel} (Prev: ${person.prevShift.start}-${person.prevShift.finish} ${person.prevShift.role} • ${person.prevShift.dateIso})`
+            : rdoBaseLabel;
 
         return (
-          <div
-            key={person.id}
-            className={`border-b border-slate-200/80 last:border-b-0 transition ${
-              person.isSick ? "bg-red-50/90" : person.isOff ? "bg-slate-50/90" : "bg-white hover:bg-slate-50/80"
-            }`}
-          >
+          <div key={person.id} className="border-b border-slate-200/80 last:border-b-0">
             <div
               onClick={() => setExpandedStaffId(isExpanded ? null : person.id)}
-              className="px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer text-xs"
+              className={`px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs cursor-pointer transition ${
+                person.isSick
+                  ? "bg-red-50 hover:bg-red-100/70"
+                  : person.isOff || !person.hasShift
+                  ? "bg-slate-50/70 hover:bg-slate-100 text-slate-600"
+                  : "bg-white hover:bg-slate-50"
+              }`}
             >
               <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                {person.isOff ? (
-                  <span className={`px-2 py-0.5 rounded border text-[11px] shrink-0 ${shiftPillClass}`}>
-                    {person.offLabel || "OFF"}
-                    {!person.isSick && person.prevShift && (
-                      <span className="ml-1.5 font-normal text-slate-600">
-                        (Prev: {person.prevShift.start}-{person.prevShift.finish} {person.prevShift.role} • {person.prevShift.dateIso})
-                      </span>
-                    )}
+                {person.isOff || !person.hasShift ? (
+                  <span className={`px-2 py-0.5 rounded border text-[11px] font-mono shrink-0 ${shiftPillClass}`}>
+                    {rdoWithPrevText}
                   </span>
                 ) : (
-                  <span className={`px-2 py-0.5 rounded border font-mono text-[11px] shrink-0 ${shiftPillClass}`}>
-                    {person.start || "----"}-{person.finish || "----"}
+                  <span className={`px-2 py-0.5 rounded border text-[11px] font-mono shrink-0 ${shiftPillClass}`}>
+                    {person.start}-{person.finish}
                   </span>
                 )}
 
@@ -1563,22 +1619,20 @@
                   {person.name}
                 </span>
 
-                {!person.isOff && (
-                  <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${roleBadgeClass}`}>
+                {person.hasShift && !person.isOff && (
+                  <span className={`px-1.5 py-0.2 rounded border text-[10px] font-bold shrink-0 ${roleBadgeClass}`}>
                     {person.role}
                   </span>
                 )}
 
-                {person.isSick && person.coveredBy && (
-                  <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-400 text-[10px] font-bold shrink-0">
-                    Cover: {person.coveredBy}
+                {person.isSick && (
+                  <span className="px-1.5 py-0.2 rounded bg-red-600 text-white text-[10px] font-bold shrink-0">
+                    SICK {person.coveredBy ? `→ Cover: ${person.coveredBy}` : "(No Cover)"}
                   </span>
                 )}
 
                 {person.notes && !person.isSick && (
-                  <span className="text-[11px] text-slate-500 truncate max-w-[160px]" title={person.notes}>
-                    • {person.notes}
-                  </span>
+                  <span className="text-[11px] text-slate-500 truncate">• {person.notes}</span>
                 )}
               </div>
 
@@ -1588,18 +1642,18 @@
                   e.stopPropagation();
                   setExpandedStaffId(isExpanded ? null : person.id);
                 }}
-                className="text-[11px] text-slate-400 hover:text-blue-600 font-semibold px-1.5 py-0.5 rounded shrink-0"
+                className="text-[10px] font-semibold text-slate-500 hover:text-slate-900 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 shrink-0"
               >
                 {isExpanded ? "Done" : "Edit"}
               </button>
             </div>
 
             {isExpanded && (
-              <div className="px-2.5 pb-2.5 pt-1.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center gap-1.5 text-xs">
+              <div className="bg-slate-50 border-t border-slate-200 px-2.5 py-2 flex flex-wrap items-center gap-1.5 text-xs">
                 <select
                   value={person.section}
                   onChange={(e) => updateStaffAssignment(person.id, { section: e.target.value })}
-                  className="bg-white border border-slate-300 text-slate-800 rounded px-1.5 py-1 text-[11px] font-semibold"
+                  className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-semibold"
                 >
                   <option value="TL">TL/Train</option>
                   <option value="Gate">Gate/RFR</option>
@@ -1607,9 +1661,8 @@
 
                 <select
                   value={person.role}
-                  disabled={person.isOff}
                   onChange={(e) => updateStaffAssignment(person.id, { role: e.target.value })}
-                  className="bg-white border border-slate-300 text-slate-800 rounded px-1.5 py-1 text-[11px] font-bold disabled:opacity-50"
+                  className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-bold"
                 >
                   {ROLE_OPTIONS.map((r) => (
                     <option key={r} value={r}>{r}</option>
@@ -1621,27 +1674,37 @@
                   maxLength={4}
                   value={person.start}
                   placeholder="0600"
-                  disabled={person.isOff}
-                  onChange={(e) => updateStaffAssignment(person.id, { start: e.target.value.replace(/\D/g, ""), isOff: false })}
+                  onChange={(e) =>
+                    updateStaffAssignment(person.id, {
+                      start: e.target.value.replace(/\D/g, ""),
+                      isOff: false,
+                      offLabel: ""
+                    })
+                  }
                   onBlur={(e) => updateStaffAssignment(person.id, { start: normalize4DigitTime(e.target.value) })}
-                  className="w-12 text-center font-mono bg-white border border-slate-300 rounded px-1 py-1 text-[11px] disabled:opacity-50"
+                  className="w-12 text-center font-mono text-[11px] bg-white border border-slate-300 rounded px-1 py-1"
                 />
-                <span className="text-slate-400">-</span>
+                <span>-</span>
                 <input
                   type="text"
                   maxLength={4}
                   value={person.finish}
                   placeholder="1400"
-                  disabled={person.isOff}
-                  onChange={(e) => updateStaffAssignment(person.id, { finish: e.target.value.replace(/\D/g, ""), isOff: false })}
+                  onChange={(e) =>
+                    updateStaffAssignment(person.id, {
+                      finish: e.target.value.replace(/\D/g, ""),
+                      isOff: false,
+                      offLabel: ""
+                    })
+                  }
                   onBlur={(e) => updateStaffAssignment(person.id, { finish: normalize4DigitTime(e.target.value) })}
-                  className="w-12 text-center font-mono bg-white border border-slate-300 rounded px-1 py-1 text-[11px] disabled:opacity-50"
+                  className="w-12 text-center font-mono text-[11px] bg-white border border-slate-300 rounded px-1 py-1"
                 />
 
                 <select
                   value=""
                   onChange={(e) => applyPresetToMember(person, e.target.value)}
-                  className="bg-white border border-slate-300 text-slate-700 rounded px-1.5 py-1 text-[11px]"
+                  className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px]"
                 >
                   <option value="">Preset...</option>
                   {SHIFT_PRESETS.map((p) => (
@@ -1658,7 +1721,7 @@
                       : "bg-white hover:bg-red-50 text-red-700 border-red-300"
                   }`}
                 >
-                  {person.isSick ? "✓ Marked Sick" : "Mark Sick"}
+                  {person.isSick ? "Clear Sick" : "Mark Sick"}
                 </button>
 
                 {person.isSick && (
@@ -1667,11 +1730,13 @@
                     onChange={(e) => updateStaffAssignment(person.id, { coveredBy: e.target.value })}
                     className="bg-amber-50 border border-amber-400 text-amber-950 font-semibold rounded px-1.5 py-1 text-[11px]"
                   >
-                    <option value="">-- Covered By --</option>
+                    <option value="">Cover: None</option>
                     {staffPool
                       .filter((s) => s.id !== person.id)
                       .map((s) => (
-                        <option key={s.id} value={s.name}>{s.name}</option>
+                        <option key={s.id} value={s.name}>
+                          Cover: {s.name}
+                        </option>
                       ))}
                   </select>
                 )}
@@ -1700,49 +1765,51 @@
           </datalist>
 
           {/* ================================================================= */}
-          {/* POP-UP MODAL: VESSEL SCHEDULE ARRIVAL / SAIL / CUT-OFF CHANGES     */}
+          {/* SCHEDULE CHANGE ALERT POP-UP MODAL (ON ARRIVAL/SAIL/CUTOFF CHANGE)*/}
           {/* ================================================================= */}
-          {showScheduleChangeModal && scheduleChangeAlerts.length > 0 && (
+          {scheduleChangeAlerts && (
             <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
               <div className="bg-white border-2 border-amber-400 rounded-2xl shadow-2xl max-w-2xl w-full p-5 space-y-4">
-                <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+                <div className="flex items-start justify-between border-b border-slate-200 pb-3">
                   <div>
                     <h3 className="text-base font-bold text-amber-950 flex items-center gap-2">
-                      <span>⚠️ Vessel Schedule Time Changes Detected ({scheduleChangeAlerts.length})</span>
+                      <span>⚠️ Vessel Schedule Changes Detected ({scheduleChangeAlerts.sourceType})</span>
                     </h3>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      The newly pasted schedule changed Arrival, Departure, or Cut-Off times on the following vessels:
+                      The pasted {scheduleChangeAlerts.sourceType} schedule updated existing vessel Arrival, Departure, or Cut-Off times:
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowScheduleChangeModal(false)}
-                    className="text-slate-500 hover:text-slate-900 text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg border border-slate-300"
+                    onClick={() => setScheduleChangeAlerts(null)}
+                    className="text-slate-500 hover:text-slate-900 text-xs bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300"
                   >
-                    ✕
+                    ✕ Dismiss
                   </button>
                 </div>
 
-                <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
-                  {scheduleChangeAlerts.map((alert, idx) => (
-                    <div key={idx} className="bg-amber-50/70 border border-amber-300 rounded-xl p-3 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
+                <div className="max-h-80 overflow-y-auto space-y-2.5">
+                  {scheduleChangeAlerts.changes.map((chg, idx) => (
+                    <div key={idx} className="bg-amber-50/80 border border-amber-300 rounded-xl p-3 text-xs space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono font-bold text-slate-900 text-sm">
-                          {alert.vessel} {alert.voyage ? `(${alert.voyage})` : ""}
+                          {chg.vessel} <span className="text-indigo-700">({chg.voyage})</span>
                         </span>
-                        {alert.affectedLateCount > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px]">
-                            ⚠️ {alert.affectedLateCount} Active Late Receival(s)
+                        {chg.affectedContainers && chg.affectedContainers.length > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 font-bold text-[11px]">
+                            ⚠️ Active Late Receivals: {chg.affectedContainers.join(", ")}
                           </span>
                         )}
                       </div>
                       <div className="space-y-1">
-                        {alert.diffs.map((d, dIdx) => (
-                          <div key={dIdx} className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                        {chg.diffs.map((d, dIdx) => (
+                          <div key={dIdx} className="font-mono text-xs flex flex-wrap items-center gap-2">
                             <span className="font-bold text-slate-700 w-32">{d.field}:</span>
-                            <span className="line-through text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded">{d.oldVal}</span>
-                            <span className="text-slate-500 font-bold">→</span>
-                            <span className="font-bold text-emerald-900 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded">
+                            <span className="line-through text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                              {d.oldVal}
+                            </span>
+                            <span className="font-bold text-amber-800">→</span>
+                            <span className="font-bold text-red-900 bg-red-100 px-1.5 py-0.5 rounded border border-red-300">
                               {d.newVal}
                             </span>
                           </div>
@@ -1755,10 +1822,10 @@
                 <div className="flex justify-end pt-1">
                   <button
                     type="button"
-                    onClick={() => setShowScheduleChangeModal(false)}
-                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow"
+                    onClick={() => setScheduleChangeAlerts(null)}
+                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-xs"
                   >
-                    Acknowledge &amp; Update Schedule
+                    Acknowledge Changes
                   </button>
                 </div>
               </div>
@@ -1766,7 +1833,7 @@
           )}
 
           {/* ================================================================= */}
-          {/* MANAGE STAFF MODAL                                                */}
+          {/* MANAGE PCC STAFF MODAL                                            */}
           {/* ================================================================= */}
           {showManageStaffModal && (
             <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1774,7 +1841,7 @@
                 <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                   <div>
                     <h3 className="text-base font-bold text-slate-900">Manage PCC Office Staff</h3>
-                    <p className="text-xs text-slate-500">Add or remove staff members and set their default roster group</p>
+                    <p className="text-xs text-slate-500">Add or remove staff members and set their home roster group</p>
                   </div>
                   <button
                     type="button"
@@ -1828,7 +1895,7 @@
                       <button
                         type="button"
                         onClick={() => handleRemoveStaff(m.id)}
-                        className="text-rose-600 hover:text-rose-800 font-semibold px-2 py-0.5"
+                        className="text-red-600 hover:text-red-800 font-semibold px-2 py-0.5"
                       >
                         ✕ Remove
                       </button>
@@ -1849,25 +1916,26 @@
           )}
 
           {/* ================================================================= */}
-          {/* MAIN HEADER & 06:00-06:00 CYCLE CONTROLS (NO SHIFT COLOR LEGEND)  */}
+          {/* MAIN HEADER (CLEAN — SHIFT COLOR LEGEND REMOVED)                  */}
           {/* ================================================================= */}
           <div className="max-w-7xl mx-auto space-y-4">
             <header className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-xl font-bold text-slate-900">Southdown PCC — 06:00 Shift Handover</h1>
-                  <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border ${
-                    isSynced ? "bg-emerald-50 text-emerald-700 border-emerald-300" : "bg-amber-50 text-amber-700 border-amber-300"
-                  }`}>
-                    {isSynced ? "Live Synced" : "Connecting..."}
-                  </span>
-                  <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
-                    06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})
-                  </span>
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2 flex-wrap">
+                    <span>Southdown PCC — 06:00 Shift Handover</span>
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border ${
+                      isSynced ? "bg-emerald-50 text-emerald-700 border-emerald-300" : "bg-amber-50 text-amber-700 border-amber-300"
+                    }`}>
+                      {isSynced ? "Live Synced" : "Connecting..."}
+                    </span>
+                    <span className="text-xs font-mono px-2.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold">
+                      06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})
+                    </span>
+                  </h1>
                 </div>
 
-                {/* Cross-Handover Search */}
-                <div className="relative flex-1 min-w-[220px] max-w-md">
+                <div className="relative flex-1 min-w-[220px] max-w-sm">
                   <input
                     type="text"
                     value={handoverSearchQuery}
@@ -1877,23 +1945,14 @@
                   />
                   <span className="absolute left-2.5 top-2 text-slate-400 text-xs">🔍</span>
                   {handoverSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setHandoverSearchQuery("")}
-                      className="absolute right-2 top-1.5 text-slate-500 hover:text-slate-900 text-xs"
-                    >
+                    <button type="button" onClick={() => setHandoverSearchQuery("")} className="absolute right-2 top-1.5 text-slate-500 hover:text-slate-900 text-xs">
                       ✕
                     </button>
                   )}
                 </div>
 
-                {/* Date Stepper & Carry / Save Buttons */}
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setHandoverDate(addDaysISO(handoverDate, -1))}
-                    className="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300"
-                  >
+                  <button type="button" onClick={() => setHandoverDate(addDaysISO(handoverDate, -1))} className="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">
                     ← Prev
                   </button>
                   <input
@@ -1902,44 +1961,28 @@
                     onChange={(e) => setHandoverDate(e.target.value)}
                     className="bg-white border border-slate-300 text-slate-900 font-semibold rounded-lg px-2.5 py-1.5"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setHandoverDate(addDaysISO(handoverDate, 1))}
-                    className="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300"
-                  >
+                  <button type="button" onClick={() => setHandoverDate(addDaysISO(handoverDate, 1))} className="px-2.5 py-1.5 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300">
                     Next →
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setHandoverDate(opWindowInfo.opDate)}
-                    className="px-2.5 py-1.5 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white"
-                  >
+                  <button type="button" onClick={() => setHandoverDate(opWindowInfo.opDate)} className="px-2.5 py-1.5 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white">
                     Today (06:00)
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleCarryUnresolvedToNextDay}
-                    className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-semibold"
-                  >
+                  <button type="button" onClick={handleCarryUnresolvedToNextDay} className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
                     ↪ Carry Open
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveDailyHandoverRecord}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs"
-                  >
+                  <button type="button" onClick={handleSaveDailyHandoverRecord} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs">
                     💾 Save Handover
                   </button>
                 </div>
               </div>
 
-              {/* Warning Banner if Viewing a Date Other Than Today's Active 06:00 Handover */}
-              {isWrongOperationalDate && (
+              {/* Warning Banner when viewing a date that is NOT today's active 06:00 handover date */}
+              {isViewingDifferentOpDate && (
                 <div className="bg-amber-50 border-2 border-amber-400 text-amber-950 text-xs px-3.5 py-2 rounded-xl flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="text-base">⚠️</span>
                     <span>
-                      <strong>Date Notice:</strong> You are viewing <strong>{formatReadableDate(handoverDate)} ({handoverDate})</strong>, which is not today&apos;s active 06:00 handover date (<strong>{formatReadableDate(opWindowInfo.opDate)} • {opWindowInfo.opDate}</strong>).
+                      <strong>Date Notice:</strong> You are viewing <strong>{formatDisplayDate(handoverDate)} ({handoverDate})</strong>. Today&apos;s active 06:00 handover date is <strong>{formatDisplayDate(opWindowInfo.opDate)} ({opWindowInfo.opDate})</strong> (06:00 → 06:00 next day).
                     </span>
                   </div>
                   <button
@@ -1947,7 +1990,7 @@
                     onClick={() => setHandoverDate(opWindowInfo.opDate)}
                     className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold shrink-0"
                   >
-                    Switch to Today ({opWindowInfo.opDate})
+                    Switch to Today&apos;s 06:00 Handover
                   </button>
                 </div>
               )}
@@ -1959,7 +2002,6 @@
                 </div>
               )}
 
-              {/* Cross-Handover Search Results */}
               {handoverSearchQuery.trim() !== "" && (
                 <div className="bg-slate-50 border border-blue-300 rounded-xl p-3 space-y-1.5 text-xs">
                   <div className="font-bold text-blue-800">Search Matches ({handoverSearchResults.length})</div>
@@ -1992,7 +2034,7 @@
             </header>
 
             {/* ================================================================= */}
-            {/* SECTION 1: SLIM "WHO IS WORKING" & INLINE QRS PDF COPY-PASTE      */}
+            {/* SECTION 1: SLIM "WHO IS WORKING" + INLINE QRS PDF PASTE           */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
@@ -2009,18 +2051,14 @@
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowQuickPasteBox(!showQuickPasteBox);
-                      setQrsPasteText("");
-                      setQrsParsePreview(null);
-                    }}
-                    className={`px-3 py-1 rounded-lg font-bold shadow-xs transition flex items-center gap-1 ${
-                      showQuickPasteBox
+                    onClick={() => setShowQrsPasteBox(!showQrsPasteBox)}
+                    className={`px-3 py-1 rounded-lg font-bold shadow-xs transition ${
+                      showQrsPasteBox
                         ? "bg-slate-800 text-white"
                         : "bg-blue-600 hover:bg-blue-700 text-white"
                     }`}
                   >
-                    <span>{showQuickPasteBox ? "✕ Close Paste Box" : "📋 Paste QRS Roster"}</span>
+                    {showQrsPasteBox ? "✕ Close QRS Paste" : "📋 Paste QRS Roster"}
                   </button>
 
                   <button
@@ -2032,7 +2070,7 @@
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
                     }`}
                   >
-                    {showOffDuty ? "Hide RDO / Off" : "Show All / RDO"}
+                    {showOffDuty ? "Hide RDO" : "Show All / RDO"}
                   </button>
 
                   <button
@@ -2049,48 +2087,56 @@
                       onClick={clearDayRoster}
                       className="px-2 py-1 rounded-lg text-red-600 hover:bg-red-50 border border-red-200 font-semibold"
                     >
-                      Clear Day
+                      Clear
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Inline QRS Copy & Paste Drawer */}
-              {showQuickPasteBox && (
-                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
+              {showQrsPasteBox && (
+                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
                     <span className="font-bold text-blue-950">
-                      Paste QRS Roster Text Below (Copy straight from the QRS PDF — works with or without the date header)
+                      Paste QRS PDF Text Below (supports full page or table-only rows):
                     </span>
+                    <span className="text-[11px] text-blue-700">Auto-matches Surname, Initial</span>
                   </div>
                   <textarea
                     rows={4}
                     autoFocus
                     value={qrsPasteText}
                     onChange={(e) => handleQrsTextChange(e.target.value)}
-                    placeholder={`Paste QRS PDF lines here...\ne.g. 01. TEAM LEADERVora, H 6:00 18:00 12:00 TRAIN`}
-                    className="w-full bg-white border border-blue-300 text-slate-900 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder={`Paste QRS PDF text here, e.g.:\n1. TEAM LEADERHutchinson, K   RDO\n01. TEAM LEADERVora, H 6:00 18:00 12:00 TRAIN\n02. GATE IN Bola, N 6:00 14:00 8:00 REEFER ...`}
+                    className="w-full bg-white border border-blue-300 text-slate-900 font-mono text-xs rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
 
                   {qrsParsePreview && (
-                    <div className="space-y-2 text-xs">
-                      {pastedDateMismatch && (
+                    <div className="space-y-2">
+                      {pastedQrsMismatchesToday && (
                         <div className="bg-amber-100 border-2 border-amber-500 text-amber-950 px-3 py-2 rounded-lg font-semibold flex items-center gap-2">
-                          <span className="text-base">⚠️</span>
+                          <span>⚠️</span>
                           <span>
-                            Warning: The pasted QRS roster is for{" "}
-                            <strong>{qrsParsePreview.datesFound.join(", ")}</strong>, which does NOT match today&apos;s 06:00 handover date (<strong>{opWindowInfo.opDate}</strong>).
+                            Date Mismatch Warning: The pasted QRS schedule is for{" "}
+                            <strong>{qrsParsePreview.datesFound.join(", ")}</strong>, which does not match today&apos;s 06:00 handover date (
+                            <strong>{opWindowInfo.opDate}</strong>).
                           </span>
                         </div>
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
-                        <span className="font-bold text-emerald-700">
-                          ✓ Matched {qrsParsePreview.matchedCount} shift entries
-                          {qrsParsePreview.sawExplicitDate
-                            ? ` (${qrsParsePreview.datesFound.join(", ")})`
-                            : ` (for ${handoverDate})`}
-                        </span>
+                        <div>
+                          <span className="font-bold text-emerald-700">
+                            ✓ Matched {qrsParsePreview.matchedCount} shift entries
+                            {qrsParsePreview.sawExplicitDate
+                              ? ` (${qrsParsePreview.datesFound.join(", ")})`
+                              : ` (for ${handoverDate})`}
+                          </span>
+                          {qrsParsePreview.unmatchedRows.length > 0 && (
+                            <span className="ml-2 text-amber-700 font-semibold">
+                              ({qrsParsePreview.unmatchedRows.length} skipped)
+                            </span>
+                          )}
+                        </div>
                         <button
                           type="button"
                           disabled={qrsParsePreview.matchedCount === 0}
@@ -2112,22 +2158,21 @@
                 </div>
               )}
 
-              {/* Slim Two-Column Lists (TLs & Trains | Gate, Reefers & Hoist) */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="border border-slate-200 rounded-lg overflow-hidden">
                   <div className="bg-slate-50 px-2.5 py-1 border-b border-slate-200 flex items-center justify-between">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
                       TLs &amp; Trains ({tlSectionRows.length})
                     </span>
-                    <span className="text-[10px] text-slate-400">Click any row to edit / mark sick</span>
+                    <span className="text-[10px] text-slate-400">Click row to edit / mark sick</span>
                   </div>
-                  <div className="divide-y divide-slate-200/80">
+                  <div>
                     {tlSectionRows.length === 0 ? (
-                      <p className="py-3 px-3 text-center text-xs text-slate-400 italic">
-                        No TL/Train shifts loaded — click <strong>📋 Paste QRS Roster</strong> above.
-                      </p>
+                      <div className="py-3 px-3 text-center text-xs text-slate-400 italic">
+                        No TL/Train shifts loaded — click <strong>📋 Paste QRS Roster</strong>.
+                      </div>
                     ) : (
-                      tlSectionRows.map(renderSlimCrewItem)
+                      tlSectionRows.map(renderSlimCrewRow)
                     )}
                   </div>
                 </div>
@@ -2137,15 +2182,15 @@
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-900">
                       Gate, Reefers &amp; Hoist ({gateSectionRows.length})
                     </span>
-                    <span className="text-[10px] text-slate-400">Click any row to edit / mark sick</span>
+                    <span className="text-[10px] text-slate-400">Click row to edit / mark sick</span>
                   </div>
-                  <div className="divide-y divide-slate-200/80">
+                  <div>
                     {gateSectionRows.length === 0 ? (
-                      <p className="py-3 px-3 text-center text-xs text-slate-400 italic">
-                        No Gate/Reefer shifts loaded — click <strong>📋 Paste QRS Roster</strong> above.
-                      </p>
+                      <div className="py-3 px-3 text-center text-xs text-slate-400 italic">
+                        No Gate/Reefer shifts loaded — click <strong>📋 Paste QRS Roster</strong>.
+                      </div>
                     ) : (
-                      gateSectionRows.map(renderSlimCrewItem)
+                      gateSectionRows.map(renderSlimCrewRow)
                     )}
                   </div>
                 </div>
@@ -2162,7 +2207,7 @@
                     🚆 Trains — Tauranga (TCT) Receiving &amp; Cut-Offs
                   </h2>
                   <span className="text-xs font-mono bg-indigo-50 border border-indigo-200 text-indigo-900 px-2 py-0.5 rounded-full font-semibold">
-                    {trainPlannerVessels.length} Vessel(s) Active / Opening &le;12h
+                    Showing {trainPlannerVessels.length} of {vesselsSchedule.length} Loaded Vessel(s)
                   </span>
                 </div>
 
@@ -2176,17 +2221,105 @@
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
                     }`}
                   >
-                    {showAllTrainVessels ? "Showing All Future Vessels" : "Show All Future"}
+                    {showAllTrainVessels
+                      ? `Showing All (${vesselsSchedule.length})`
+                      : `Show All Vessels (${vesselsSchedule.length})`}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowVesselManager(true)}
-                    className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs"
+                    onClick={() => setShowTrainPasteBox(!showTrainPasteBox)}
+                    className={`px-3 py-1 rounded-lg font-bold shadow-xs ${
+                      showTrainPasteBox
+                        ? "bg-slate-800 text-white"
+                        : "bg-blue-600 hover:bg-blue-700 text-white"
+                    }`}
                   >
-                    📋 Paste TCT / MetroPort Schedule
+                    {showTrainPasteBox
+                      ? "✕ Close Schedule Paste"
+                      : "📋 Paste TCT / MetroPort Schedule"}
                   </button>
                 </div>
               </div>
+
+              {/* Inline TCT / MetroPort Paste Drawer Right Inside Trains Planner */}
+              {showTrainPasteBox && (
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-indigo-950">
+                        Paste TCT &amp; MetroPort Vessel Schedules Directly Here (for {handoverDate})
+                      </span>
+                      <p className="text-[11px] text-slate-600">
+                        Supports both single-line and wrapped multi-line vessel rows (with or without port codes). Any Arrival, Sail, or Cut-Off time changes trigger an alert pop-up.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={vesselPasteMode}
+                        onChange={(e) => {
+                          setVesselPasteMode(e.target.value);
+                          handleVesselPasteChange(vesselPasteText, e.target.value);
+                        }}
+                        className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold"
+                      >
+                        <option value="AUTO">Auto-Detect (TCT / MetroPort)</option>
+                        <option value="TCT">Force TCT Schedule</option>
+                        <option value="METROPORT">Force MetroPort Schedule</option>
+                      </select>
+                      {vesselsSchedule.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleClearAllVessels}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-semibold"
+                        >
+                          Clear All ({vesselsSchedule.length})
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={5}
+                    autoFocus
+                    value={vesselPasteText}
+                    onChange={(e) => handleVesselPasteChange(e.target.value)}
+                    placeholder="Paste the TCT VESSEL SCHEDULE or METROPORT VESSEL SCHEDULE text here..."
+                    className="w-full bg-white border border-indigo-300 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+
+                  {vesselPastePreview && (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
+                        <div className="space-y-0.5">
+                          <span className="font-bold text-emerald-700 block">
+                            ✓ Detected {vesselPastePreview.detectedType} Schedule: {vesselPastePreview.records.length} vessel(s) parsed
+                          </span>
+                          <span className="text-[11px] text-slate-600 font-mono block">
+                            {vesselPastePreview.records.map((r) => `${r.vessel} (${r.voyage})`).join(" • ")}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={vesselPastePreview.records.length === 0}
+                          onClick={handleApplyVesselScheduleImport}
+                          className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold shadow-xs shrink-0"
+                        >
+                          Merge {vesselPastePreview.detectedType} Schedule ({vesselPastePreview.records.length})
+                        </button>
+                      </div>
+
+                      {vesselPastePreview.skippedLines && vesselPastePreview.skippedLines.length > 0 && (
+                        <div className="bg-amber-50 border border-amber-300 rounded-lg p-2 text-[11px] text-amber-950">
+                          <span className="font-bold">Unparsed lines ({vesselPastePreview.skippedLines.length}):</span>
+                          <pre className="mt-1 font-mono text-[10px] whitespace-pre-wrap text-slate-700 max-h-20 overflow-y-auto">
+                            {vesselPastePreview.skippedLines.join("\n")}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {vesselImportBanner && (
                 <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs px-3 py-1.5 rounded-lg flex items-center justify-between">
@@ -2200,7 +2333,7 @@
                   <p className="text-xs font-bold text-slate-700">
                     {vesselsSchedule.length === 0
                       ? `No vessel schedule loaded for ${handoverDate}.`
-                      : "No vessels currently open for Tauranga (TCT) receiving or opening within the next 12 hours."}
+                      : `All ${vesselsSchedule.length} loaded vessel(s) are currently outside the active/12h window — click "Show All Vessels (${vesselsSchedule.length})" above to view them.`}
                   </p>
                   <p className="text-[11px] text-slate-500">
                     Click <strong>📋 Paste TCT / MetroPort Schedule</strong> above to paste today&apos;s fresh TCT and MetroPort schedules.
@@ -2228,7 +2361,9 @@
                           className={
                             v.windowState === "OPEN"
                               ? "bg-white hover:bg-emerald-50/40"
-                              : "bg-amber-50/40 hover:bg-amber-50"
+                              : v.windowState === "OPENS_12H"
+                              ? "bg-amber-50/40 hover:bg-amber-50"
+                              : "bg-slate-50/60 hover:bg-slate-100/60"
                           }
                         >
                           <td className="py-2 px-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">
@@ -2239,7 +2374,9 @@
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                                 v.windowState === "OPEN"
                                   ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                                  : "bg-amber-100 text-amber-950 border-amber-300"
+                                  : v.windowState === "OPENS_12H"
+                                  ? "bg-amber-100 text-amber-950 border-amber-300"
+                                  : "bg-slate-200 text-slate-800 border-slate-300"
                               }`}
                             >
                               {v.statusLabel}
@@ -2284,7 +2421,7 @@
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 3: LATE RECEIVALS BOX & DUAL SCHEDULE PASTE DRAWER        */}
+            {/* SECTION 3: LATE RECEIVALS + DUAL TCT/METROPORT SCHEDULE MANAGER   */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-amber-300 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -2297,80 +2434,45 @@
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowVesselManager(!showVesselManager)}
-                  className="px-3 py-1 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
-                >
-                  {showVesselManager
-                    ? "✕ Close Schedule Manager"
-                    : `📋 Paste / Manage Vessels (${vesselsSchedule.length})`}
-                </button>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowTrainPasteBox(true);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs"
+                  >
+                    📋 Paste TCT / MetroPort Schedule
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowVesselManager(!showVesselManager)}
+                    className="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300"
+                  >
+                    {showVesselManager ? "✕ Close Vessels" : `⚙️ Vessels (${vesselsSchedule.length})`}
+                  </button>
+                </div>
               </div>
 
-              {/* Dual TCT + MetroPort Schedule Importer & Vessel Table */}
+              {/* Manual Vessel List & Add Drawer */}
               {showVesselManager && (
-                <div className="bg-slate-50 border border-blue-200 rounded-xl p-3.5 space-y-3 text-xs">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-slate-900">
-                        Paste TCT &amp; MetroPort Vessel Schedules (for {handoverDate})
-                      </span>
-                      <p className="text-[11px] text-slate-500">
-                        Paste the TCT schedule first, then paste the MetroPort schedule — both cut-offs merge automatically and any changed Arrival, Sail, or Cut-Off times trigger an alert pop-up.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={vesselPasteMode}
-                        onChange={(e) => {
-                          setVesselPasteMode(e.target.value);
-                          handleVesselPasteChange(vesselPasteText, e.target.value);
-                        }}
-                        className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold"
-                      >
-                        <option value="AUTO">Auto-Detect (TCT / MetroPort)</option>
-                        <option value="TCT">Force TCT Schedule</option>
-                        <option value="METROPORT">Force MetroPort Schedule</option>
-                      </select>
-                      {vesselsSchedule.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleClearAllVessels}
-                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-semibold"
-                        >
-                          Clear All Vessels
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <textarea
-                    rows={4}
-                    value={vesselPasteText}
-                    onChange={(e) => handleVesselPasteChange(e.target.value)}
-                    placeholder="Copy and paste the TCT VESSEL SCHEDULE or METROPORT VESSEL SCHEDULE table here..."
-                    className="w-full bg-white border border-slate-300 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-
-                  {vesselPastePreview && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
-                      <span className="font-bold text-emerald-700">
-                        ✓ Detected {vesselPastePreview.detectedType} Schedule: {vesselPastePreview.records.length} vessel(s) ready to merge
-                      </span>
+                    <span className="font-bold text-slate-700">
+                      Loaded Vessels for {handoverDate} ({vesselsSchedule.length})
+                    </span>
+                    {vesselsSchedule.length > 0 && (
                       <button
                         type="button"
-                        disabled={vesselPastePreview.records.length === 0}
-                        onClick={handleApplyVesselScheduleImport}
-                        className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold shadow-xs"
+                        onClick={handleClearAllVessels}
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-semibold"
                       >
-                        Merge {vesselPastePreview.detectedType} Schedule ({vesselPastePreview.records.length})
+                        Clear All Vessels
                       </button>
-                    </div>
-                  )}
-
-                  {/* Manual Single Vessel Add */}
-                  <form onSubmit={handleAddNewVessel} className="grid grid-cols-1 sm:grid-cols-6 gap-2 pt-2 border-t border-slate-200">
+                    )}
+                  </div>
+                  <form onSubmit={handleAddNewVessel} className="grid grid-cols-1 sm:grid-cols-7 gap-2">
                     <input
                       type="text"
                       value={newVesselForm.vessel}
@@ -2394,6 +2496,13 @@
                     />
                     <input
                       type="text"
+                      value={newVesselForm.sailDate}
+                      onChange={(e) => setNewVesselForm({ ...newVesselForm, sailDate: e.target.value })}
+                      placeholder="Departs"
+                      className="bg-white border border-slate-300 rounded-lg px-2 py-1.5"
+                    />
+                    <input
+                      type="text"
                       value={newVesselForm.tctCutoff}
                       onChange={(e) => setNewVesselForm({ ...newVesselForm, tctCutoff: e.target.value })}
                       placeholder="TCT Cut-Off"
@@ -2406,33 +2515,37 @@
                       placeholder="MetroPort Cut-Off"
                       className="bg-white border border-slate-300 rounded-lg px-2 py-1.5"
                     />
-                    <button type="submit" className="bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-lg px-3 py-1.5">
-                      + Add Single
+                    <button type="submit" className="bg-blue-600 text-white font-bold rounded-lg px-3 py-1.5">
+                      + Add Vessel
                     </button>
                   </form>
-
-                  {vesselsSchedule.length > 0 && (
-                    <div className="max-h-40 overflow-y-auto divide-y divide-slate-200 bg-white border border-slate-200 rounded-lg">
-                      {vesselsSchedule.map((v) => (
-                        <div key={v.id} className="px-2.5 py-1.5 flex items-center justify-between text-[11px] font-mono gap-2">
-                          <span className="truncate">
-                            <strong>{v.vessel}</strong> ({v.voyage}) &bull; Arr: {v.arriveDate || "--"} &bull; TCT Cut: {v.tctCutoff || "--"} &bull; MP Cut: {v.metroportCutoff || "--"} &bull; Dep: {v.sailDate || "--"}
+                  <div className="max-h-36 overflow-y-auto divide-y divide-slate-200 bg-white border border-slate-200 rounded-lg">
+                    {vesselsSchedule.length === 0 ? (
+                      <div className="p-3 text-center text-slate-400 italic">
+                        No vessels loaded for {handoverDate}. Paste TCT or MetroPort schedules above.
+                      </div>
+                    ) : (
+                      vesselsSchedule.map((v) => (
+                        <div key={v.id} className="px-2.5 py-1 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                          <span>
+                            <strong>{v.vessel}</strong> ({v.voyage}) &bull; Arr: {v.arriveDate || "--"} &bull; Dep: {v.sailDate || "--"} &bull;{" "}
+                            <span className="text-indigo-800 font-bold">TCT Cut: {v.tctCutoff || "--"}</span> &bull;{" "}
+                            <span className="text-amber-800 font-bold">Metro Cut: {v.metroportCutoff || "--"}</span>
                           </span>
                           <button
                             type="button"
                             onClick={() => saveVesselsScheduleList(vesselsSchedule.filter((x) => x.id !== v.id))}
-                            className="text-rose-600 font-bold px-1 shrink-0"
+                            className="text-red-600 font-bold px-1"
                           >
                             ✕
                           </button>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                      ))
+                    )}
+                  </div>
                 </div>
               )}
 
-              {/* Late Receival Batch Entry Form */}
               <form onSubmit={handleAddLateReceivalBatch} className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
                   <input
@@ -2440,7 +2553,7 @@
                     list="vessel-options-list"
                     value={lateBatchForm.vessel}
                     onChange={(e) => handleSelectVesselForLateBatch(e.target.value)}
-                    placeholder="Vessel (select or type)"
+                    placeholder="Vessel"
                     className="bg-white border border-slate-300 font-semibold rounded-lg px-2.5 py-1.5"
                   />
                   <input
@@ -2474,12 +2587,12 @@
                   />
                 </div>
 
-                {(lateBatchForm.tctCutoff || lateBatchForm.metroportCutoff || lateBatchForm.sailDate) && (
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-slate-700">
-                    <span>Arrives: <strong>{lateBatchForm.arriveDate || "--"}</strong></span>
-                    <span className="text-indigo-800">TCT Cut: <strong>{lateBatchForm.tctCutoff || "--"}</strong></span>
-                    <span className="text-amber-800">MetroPort Cut: <strong>{lateBatchForm.metroportCutoff || "--"}</strong></span>
-                    <span>Departs: <strong>{lateBatchForm.sailDate || "--"}</strong></span>
+                {(lateBatchForm.tctCutoff || lateBatchForm.metroportCutoff) && (
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono bg-white border border-slate-200 rounded-lg px-2.5 py-1">
+                    <span className="text-indigo-800 font-bold">TCT Cut-Off: {lateBatchForm.tctCutoff || "--"}</span>
+                    <span className="text-amber-800 font-bold">MetroPort Cut-Off: {lateBatchForm.metroportCutoff || "--"}</span>
+                    <span className="text-slate-600">Arrives: {lateBatchForm.arriveDate || "--"}</span>
+                    <span className="text-slate-600">Departs: {lateBatchForm.sailDate || "--"}</span>
                   </div>
                 )}
 
@@ -2570,7 +2683,7 @@
                         <th className="py-1.5 px-2.5">Container</th>
                         <th className="py-1.5 px-2">Booking</th>
                         <th className="py-1.5 px-2">Vessel / Voy</th>
-                        <th className="py-1.5 px-2">TCT / MP Cut &amp; Sail</th>
+                        <th className="py-1.5 px-2">TCT / MetroPort Cut-Offs</th>
                         <th className="py-1.5 px-2">POT</th>
                         <th className="py-1.5 px-2">Flags</th>
                         <th className="py-1.5 px-2">Status</th>
@@ -2585,12 +2698,13 @@
                             <td className="py-1.5 px-2.5 font-mono font-bold text-slate-900">{item.containerNo}</td>
                             <td className="py-1.5 px-2 font-mono text-slate-700">{item.bookingNo || "--"}</td>
                             <td className="py-1.5 px-2 font-mono text-indigo-800">{item.vessel} {item.voyage ? `(${item.voyage})` : ""}</td>
-                            <td className="py-1.5 px-2 font-mono text-[11px] text-slate-600">
-                              TCT: {item.tctCutoff || "--"} | MP: {item.metroportCutoff || "--"} | Dep: {item.sailDate || "--"}
+                            <td className="py-1.5 px-2 font-mono text-[11px] text-slate-700">
+                              <span className="text-indigo-900 font-semibold">TCT: {item.tctCutoff || "--"}</span> |{" "}
+                              <span className="text-amber-900 font-semibold">Metro: {item.metroportCutoff || "--"}</span>
                             </td>
                             <td className="py-1.5 px-2 font-mono font-bold text-amber-800">{item.potCode || "--"}</td>
                             <td className="py-1.5 px-2 text-[10px] font-bold space-x-1">
-                              {item.hazardous === "Yes" && <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300">HAZ</span>}
+                              {item.hazardous === "Yes" && <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-800 border border-red-300">HAZ</span>}
                               {item.reefer === "Yes" && <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 border border-cyan-300">RFR</span>}
                               {item.offPower === "Yes" && <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">OFF-PWR</span>}
                             </td>
@@ -2609,7 +2723,7 @@
                               <button
                                 type="button"
                                 onClick={() => handleDeleteLateItem(item.id)}
-                                className="text-slate-400 hover:text-rose-600 font-bold"
+                                className="text-slate-400 hover:text-red-600 font-bold"
                               >
                                 ✕
                               </button>
@@ -2624,7 +2738,7 @@
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 4: HANDOVER CATEGORY BOXES (INJURIES / INCIDENTS AT BOTTOM) */}
+            {/* SECTION 4: HANDOVER CATEGORY BOXES                                */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -2740,7 +2854,7 @@
                                     <button
                                       type="button"
                                       onClick={() => handleDeleteCategoryTask(cat.id, task.id)}
-                                      className="text-slate-400 hover:text-rose-600 px-1"
+                                      className="text-slate-400 hover:text-red-600 px-1"
                                     >
                                       ✕
                                     </button>
@@ -2767,12 +2881,12 @@
                 const draft = taskDrafts[injCat.id] || { containerRef: "", text: "", status: "Follow Up" };
 
                 return (
-                  <div className="bg-rose-50/70 border border-rose-300 rounded-xl p-3.5 space-y-2.5">
-                    <div className="flex items-center justify-between border-b border-rose-200 pb-1.5">
-                      <span className="text-xs font-bold text-rose-900 uppercase tracking-wide">
+                  <div className="bg-red-50/70 border border-red-300 rounded-xl p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between border-b border-red-200 pb-1.5">
+                      <span className="text-xs font-bold text-red-900 uppercase tracking-wide">
                         🚨 {injCat.label}
                       </span>
-                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300">
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-900 border border-red-300">
                         {openInCat} open / {list.length} logged
                       </span>
                     </div>
@@ -2783,25 +2897,25 @@
                         value={draft.containerRef}
                         onChange={(e) => handleDraftChange(injCat.id, "containerRef", e.target.value.toUpperCase())}
                         placeholder="Staff / Grid / Ref #"
-                        className="sm:w-44 bg-white border border-rose-300 text-slate-900 font-mono rounded-lg px-2.5 py-1.5"
+                        className="sm:w-44 bg-white border border-red-300 text-slate-900 font-mono rounded-lg px-2.5 py-1.5"
                       />
                       <input
                         type="text"
                         value={draft.text}
                         onChange={(e) => handleDraftChange(injCat.id, "text", e.target.value)}
                         placeholder="Log injury or incident details..."
-                        className="flex-1 bg-white border border-rose-300 text-slate-900 rounded-lg px-2.5 py-1.5"
+                        className="flex-1 bg-white border border-red-300 text-slate-900 rounded-lg px-2.5 py-1.5"
                       />
                       <select
                         value={draft.status}
                         onChange={(e) => handleDraftChange(injCat.id, "status", e.target.value)}
-                        className="bg-white border border-rose-300 text-slate-900 rounded-lg px-2.5 py-1.5"
+                        className="bg-white border border-red-300 text-slate-900 rounded-lg px-2.5 py-1.5"
                       >
                         {TASK_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>{opt.value}</option>
                         ))}
                       </select>
-                      <button type="submit" className="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-1.5 rounded-lg">
+                      <button type="submit" className="bg-red-600 hover:bg-red-700 text-white font-bold px-3.5 py-1.5 rounded-lg">
                         + Log Incident
                       </button>
                     </form>
@@ -2811,10 +2925,10 @@
                         {list.map((task) => {
                           const statusMeta = TASK_STATUS_OPTIONS.find((s) => s.value === task.status) || TASK_STATUS_OPTIONS[0];
                           return (
-                            <div key={task.id} className={`bg-white border border-rose-200 rounded-lg p-2 text-xs flex items-center justify-between gap-2 ${statusMeta.cardBorder}`}>
+                            <div key={task.id} className={`bg-white border border-red-200 rounded-lg p-2 text-xs flex items-center justify-between gap-2 ${statusMeta.cardBorder}`}>
                               <div>
                                 {task.containerRef && (
-                                  <span className="font-mono font-bold text-rose-900 bg-rose-100 border border-rose-300 px-1.5 py-0.5 rounded mr-2">
+                                  <span className="font-mono font-bold text-red-900 bg-red-100 border border-red-300 px-1.5 py-0.5 rounded mr-2">
                                     {task.containerRef}
                                   </span>
                                 )}
@@ -2835,7 +2949,7 @@
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteCategoryTask(injCat.id, task.id)}
-                                  className="text-slate-400 hover:text-rose-600 px-1"
+                                  className="text-slate-400 hover:text-red-600 px-1"
                                 >
                                   ✕
                                 </button>
@@ -2850,7 +2964,7 @@
               })()}
             </section>
 
-            {/* Saved Snapshots Jump Bar */}
+            {/* Saved Handovers Jump Bar */}
             {archiveDatesList.length > 0 && (
               <div className="bg-white rounded-xl border border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-slate-700 uppercase">Recorded 06:00 Handovers ({archiveDatesList.length})</span>
