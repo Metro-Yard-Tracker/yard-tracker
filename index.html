@@ -862,40 +862,39 @@
       }, []);
 
       // =======================================================================
-      // COMPUTED DAILY ROSTER
+      // COMPUTED DAILY ROSTER, PREVIOUS SHIFT LOOKUP, & STAFF HANDLERS
       // =======================================================================
       const currentDayAssignments = useMemo(() => {
         const dayObj = dailyRosterByDate[handoverDate];
         return dayObj && typeof dayObj === "object" ? dayObj : {};
       }, [dailyRosterByDate, handoverDate]);
 
-      // Look up a staff member's most recent working shift prior to handoverDate
-      const findPreviousShiftSummary = (staffId, targetDateIso) => {
+      const previousShiftByStaffId = useMemo(() => {
+        const map = {};
         const priorDates = Object.keys(dailyRosterByDate || {})
-          .filter((d) => d < targetDateIso)
+          .filter((d) => d < handoverDate)
           .sort()
           .reverse();
 
-        for (const dIso of priorDates) {
-          const dayMap = dailyRosterByDate[dIso];
-          const rec = dayMap && dayMap[staffId];
-          if (rec && !rec.isOff && (rec.start || rec.finish)) {
-            const timeRange = `${rec.start || "----"}-${rec.finish || "----"}`;
-            const rolePart = rec.role ? ` ${rec.role}` : "";
-            return `${timeRange}${rolePart} • ${dIso}`;
+        staffPool.forEach((member) => {
+          for (const dIso of priorDates) {
+            const entry = dailyRosterByDate[dIso]?.[member.id];
+            if (entry && !entry.isOff && (entry.start || entry.finish)) {
+              const times = `${entry.start || "----"}-${entry.finish || "----"}`;
+              const rolePart = entry.role ? ` ${entry.role}` : "";
+              map[member.id] = `${times}${rolePart} • ${dIso}`;
+              break;
+            }
           }
-        }
-        return "";
-      };
+        });
+        return map;
+      }, [dailyRosterByDate, handoverDate, staffPool]);
 
       const mergedDailyRows = useMemo(() => {
         return staffPool.map((member) => {
           const entry = currentDayAssignments[member.id] || {};
           const hasShift = Boolean(entry.start || entry.finish || entry.isOff || entry.offLabel || entry.role);
           const isOff = Boolean(entry.isOff);
-          const isSick = Boolean(entry.isSick) || String(entry.offLabel || "").toUpperCase().includes("SICK");
-          const prevShiftSummary = isOff && !isSick ? findPreviousShiftSummary(member.id, handoverDate) : "";
-
           return {
             ...member,
             qrsCode: getQrsCodeForFullName(member.name),
@@ -906,13 +905,13 @@
             finish: entry.finish || "",
             isOff,
             offLabel: entry.offLabel || (isOff ? "RDO" : ""),
-            isSick,
-            prevShiftSummary,
+            isSick: Boolean(entry.isSick) || String(entry.offLabel || "").toUpperCase().includes("SICK"),
             coveredBy: entry.coveredBy || "",
-            notes: entry.notes || ""
+            notes: entry.notes || "",
+            prevShiftSummary: previousShiftByStaffId[member.id] || ""
           };
         });
-      }, [staffPool, currentDayAssignments, dailyRosterByDate, handoverDate]);
+      }, [staffPool, currentDayAssignments, previousShiftByStaffId]);
 
       const sortCrewRows = (list) => {
         return [...list].sort((a, b) => {
@@ -957,11 +956,10 @@
           ...currentDayAssignments,
           [staffId]: nextEntry
         };
-        const nextAll = {
-          ...dailyRosterByDate,
+        setDailyRosterByDate((prev) => ({
+          ...prev,
           [handoverDate]: nextDayMap
-        };
-        setDailyRosterByDate(nextAll);
+        }));
         if (firebase.apps.length) {
           firebase.database().ref(`handover_daily_roster_v2/${handoverDate}/${staffId}`).set(nextEntry);
         }
@@ -994,9 +992,11 @@
       };
 
       const clearDayRoster = () => {
-        const nextAll = { ...dailyRosterByDate };
-        delete nextAll[handoverDate];
-        setDailyRosterByDate(nextAll);
+        setDailyRosterByDate((prev) => {
+          const next = { ...prev };
+          delete next[handoverDate];
+          return next;
+        });
         setExpandedStaffId(null);
         if (firebase.apps.length) {
           firebase.database().ref(`handover_daily_roster_v2/${handoverDate}`).remove();
@@ -1004,7 +1004,7 @@
       };
 
       // =======================================================================
-      // INLINE QRS PDF COPY-PASTE HANDLERS
+      // QRS ROSTER COPY-PASTE & STAFF POOL MANAGEMENT HANDLERS
       // =======================================================================
       const handleQrsTextChange = (txt) => {
         setQrsPasteText(txt);
@@ -1012,20 +1012,24 @@
           setQrsParsePreview(null);
           return;
         }
-        const preview = parseQrsRosterPaste(txt, staffPool, handoverDate);
-        setQrsParsePreview(preview);
+        setQrsParsePreview(parseQrsRosterPaste(txt, staffPool, handoverDate));
       };
 
       const handleApplyQrsImport = () => {
         if (!qrsParsePreview || qrsParsePreview.matchedCount === 0) return;
 
-        if (qrsParsePreview.resolvedStaffRecords && qrsParsePreview.resolvedStaffRecords.length > 0) {
-          const missing = qrsParsePreview.resolvedStaffRecords.filter(
-            (rec) => !staffPool.some((s) => s.id === rec.id)
-          );
-          if (missing.length > 0) {
-            const mergedPool = [...staffPool, ...missing];
-            saveStaffPool(mergedPool);
+        let workingPool = [...staffPool];
+        let poolChanged = false;
+        (qrsParsePreview.resolvedStaffRecords || []).forEach((rec) => {
+          if (!workingPool.some((s) => s.id === rec.id || normKey(s.name) === normKey(rec.name))) {
+            workingPool.push(rec);
+            poolChanged = true;
+          }
+        });
+        if (poolChanged) {
+          setStaffPool(workingPool);
+          if (firebase.apps.length) {
+            firebase.database().ref("handover_staff_pool").set(workingPool);
           }
         }
 
@@ -1045,21 +1049,18 @@
           setHandoverDate(qrsParsePreview.datesFound[0]);
         }
 
-        const dateSummary = qrsParsePreview.sawExplicitDate
+        const appliedDatesLabel = qrsParsePreview.sawExplicitDate
           ? qrsParsePreview.datesFound.join(", ")
           : handoverDate;
 
         setQrsImportFeedback(
-          `Populated ${qrsParsePreview.matchedCount} shift entries for ${dateSummary}.`
+          `Populated ${qrsParsePreview.matchedCount} shift entries for ${appliedDatesLabel}.`
         );
         setShowQuickPasteBox(false);
         setQrsPasteText("");
         setQrsParsePreview(null);
       };
 
-      // =======================================================================
-      // MANAGE STAFF POOL
-      // =======================================================================
       const saveStaffPool = (updated) => {
         setStaffPool(updated);
         if (firebase.apps.length) {
@@ -1090,7 +1091,7 @@
       };
 
       // =======================================================================
-      // VESSEL SCHEDULE & LATE RECEIVALS
+      // DUAL TCT & METROPORT VESSEL SCHEDULE HANDLERS & CHANGE ALERT DETECTION
       // =======================================================================
       const saveVesselsScheduleList = (updatedList) => {
         setVesselsSchedule(updatedList);
@@ -1141,110 +1142,94 @@
       const handleApplyVesselSchedulePaste = () => {
         if (!vesselPastePreview || vesselPastePreview.records.length === 0) return;
 
-        const updatedList = [...vesselsSchedule];
-        const changesDetected = [];
-        let addedCount = 0;
-        let updatedCount = 0;
+        const sourceType = vesselPastePreview.detectedType;
+        const merged = [...vesselsSchedule];
+        const changedItems = [];
 
-        vesselPastePreview.records.forEach((incoming) => {
-          const incVessel = incoming.vessel.toUpperCase();
-          const incVoyage = incoming.voyage.toUpperCase();
-          const incCodeMatch = incVessel.match(/\(([A-Z0-9]{2,5})\)/);
-          const incCode = incCodeMatch ? incCodeMatch[1] : "";
-
-          // Match by exact Vessel + Voyage first, then by (Vessel Code) + Voyage
-          let idx = updatedList.findIndex(
+        vesselPastePreview.records.forEach((inc) => {
+          const idx = merged.findIndex(
             (v) =>
-              v.vessel.toUpperCase() === incVessel &&
-              (v.voyage || "").toUpperCase() === incVoyage
+              v.vessel.toUpperCase() === inc.vessel.toUpperCase() &&
+              (v.voyage || "").toUpperCase() === (inc.voyage || "").toUpperCase()
           );
-          if (idx === -1 && incCode) {
-            idx = updatedList.findIndex((v) => {
-              const vCodeMatch = v.vessel.toUpperCase().match(/\(([A-Z0-9]{2,5})\)/);
-              return vCodeMatch && vCodeMatch[1] === incCode && (v.voyage || "").toUpperCase() === incVoyage;
-            });
-          }
 
           if (idx >= 0) {
-            const existing = updatedList[idx];
+            const existing = merged[idx];
             const diffs = [];
 
             const checkField = (label, oldVal, newVal) => {
-              const o = String(oldVal || "").trim();
-              const n = String(newVal || "").trim();
-              // Ignore transition from concrete timestamp to "SAILED"/"WORKING" if arrival already happened, otherwise flag any real shift
-              if (o && n && o !== n && !(n === "SAILED" && /\d{2}-[A-Za-z]{3}-\d{2}/.test(o))) {
-                diffs.push({ field: label, oldVal: o, newVal: n });
+              if (newVal && oldVal && oldVal.toUpperCase() !== newVal.toUpperCase()) {
+                diffs.push({ field: label, oldVal, newVal });
               }
             };
 
-            checkField("Arrives", existing.arriveDate, incoming.arriveDate);
-            checkField("Departs / Sail", existing.sailDate, incoming.sailDate);
-            if (incoming.tctCutoff !== undefined) {
-              checkField("TCT Cut-Off", existing.tctCutoff, incoming.tctCutoff);
-            }
-            if (incoming.metroportCutoff !== undefined) {
-              checkField("MetroPort Cut-Off", existing.metroportCutoff, incoming.metroportCutoff);
+            checkField("Arrives", existing.arriveDate, inc.arriveDate);
+            checkField("Departs / Sail", existing.sailDate, inc.sailDate);
+            if (sourceType === "TCT") {
+              checkField("TCT Cut-Off", existing.tctCutoff, inc.tctCutoff);
+            } else if (sourceType === "METROPORT") {
+              checkField("MetroPort Cut-Off", existing.metroportCutoff, inc.metroportCutoff);
             }
 
             if (diffs.length > 0) {
               const affectedLateCount = currentLateReceivals.filter(
                 (lr) =>
+                  lr.status !== "Completed" &&
                   (lr.vessel || "").toUpperCase() === existing.vessel.toUpperCase() &&
-                  (!lr.voyage || (lr.voyage || "").toUpperCase() === (existing.voyage || "").toUpperCase())
+                  (!(lr.voyage || "") || (lr.voyage || "").toUpperCase() === (existing.voyage || "").toUpperCase())
               ).length;
 
-              changesDetected.push({
-                vessel: incoming.vessel,
-                voyage: incoming.voyage,
+              changedItems.push({
+                vessel: existing.vessel,
+                voyage: existing.voyage,
                 diffs,
                 affectedLateCount
               });
             }
 
-            updatedList[idx] = {
+            merged[idx] = {
               ...existing,
-              vessel: incoming.vessel,
-              voyage: incoming.voyage,
-              arriveDate: incoming.arriveDate || existing.arriveDate || "",
-              sailDate: incoming.sailDate || existing.sailDate || "",
-              tctReceivingNormal: incoming.tctReceivingNormal || existing.tctReceivingNormal || "",
-              tctReceivingHaz: incoming.tctReceivingHaz || existing.tctReceivingHaz || "",
-              tctReceivingReefer: incoming.tctReceivingReefer || existing.tctReceivingReefer || "",
-              tctCutoff: incoming.tctCutoff !== undefined ? incoming.tctCutoff : (existing.tctCutoff || ""),
-              metroportCutoff: incoming.metroportCutoff !== undefined ? incoming.metroportCutoff : (existing.metroportCutoff || "")
+              arriveDate: inc.arriveDate || existing.arriveDate,
+              sailDate: inc.sailDate || existing.sailDate,
+              ...(sourceType === "TCT"
+                ? {
+                    tctReceivingNormal: inc.tctReceivingNormal || existing.tctReceivingNormal || "",
+                    tctReceivingHaz: inc.tctReceivingHaz || existing.tctReceivingHaz || "",
+                    tctReceivingReefer: inc.tctReceivingReefer || existing.tctReceivingReefer || "",
+                    tctCutoff: inc.tctCutoff || existing.tctCutoff || ""
+                  }
+                : {
+                    metroportCutoff: inc.metroportCutoff || existing.metroportCutoff || ""
+                  })
             };
-            updatedCount += 1;
           } else {
-            updatedList.push({
+            merged.push({
               id: `v-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-              vessel: incoming.vessel,
-              voyage: incoming.voyage,
-              arriveDate: incoming.arriveDate || "",
-              sailDate: incoming.sailDate || "",
-              tctReceivingNormal: incoming.tctReceivingNormal || "",
-              tctReceivingHaz: incoming.tctReceivingHaz || "",
-              tctReceivingReefer: incoming.tctReceivingReefer || "",
-              tctCutoff: incoming.tctCutoff || "",
-              metroportCutoff: incoming.metroportCutoff || ""
+              vessel: inc.vessel,
+              voyage: inc.voyage,
+              arriveDate: inc.arriveDate || "",
+              sailDate: inc.sailDate || "",
+              tctReceivingNormal: inc.tctReceivingNormal || "",
+              tctReceivingHaz: inc.tctReceivingHaz || "",
+              tctReceivingReefer: inc.tctReceivingReefer || "",
+              tctCutoff: inc.tctCutoff || "",
+              metroportCutoff: inc.metroportCutoff || ""
             });
-            addedCount += 1;
           }
         });
 
-        saveVesselsScheduleList(updatedList);
+        saveVesselsScheduleList(merged);
         setVesselImportBanner(
-          `Imported ${vesselPastePreview.detectedType} schedule: ${updatedCount} updated, ${addedCount} added.`
+          `Merged ${vesselPastePreview.records.length} ${sourceType} vessel(s) into schedule.`
         );
-        setVesselPasteText("");
-        setVesselPastePreview(null);
-
-        if (changesDetected.length > 0) {
+        if (changedItems.length > 0) {
           setScheduleChangeAlerts({
-            sourceType: vesselPastePreview.detectedType,
-            items: changesDetected
+            sourceType,
+            items: changedItems
           });
         }
+        setVesselPasteText("");
+        setVesselPastePreview(null);
       };
 
       const handleAddNewVessel = (e) => {
@@ -1260,11 +1245,19 @@
           sailDate: newVesselForm.sailDate.trim()
         };
         saveVesselsScheduleList([created, ...vesselsSchedule]);
-        setNewVesselForm({ vessel: "", voyage: "", arriveDate: "", tctCutoff: "", metroportCutoff: "", sailDate: "" });
+        setNewVesselForm({
+          vessel: "",
+          voyage: "",
+          arriveDate: "",
+          tctCutoff: "",
+          metroportCutoff: "",
+          sailDate: ""
+        });
       };
 
       // =======================================================================
-      // TRAINS BOX: FILTER VESSELS OPEN FOR TCT RECEIVING OR OPENING WITHIN 12H
+      // TRAINS BOX: FILTER VESSELS BASED ON TAURANGA (TCT) RECEIVING TIMES
+      // Shows all vessels currently open for TCT receiving + opening within 12h
       // =======================================================================
       const trainPlannerVessels = useMemo(() => {
         const twelveHoursMs = 12 * 60 * 60 * 1000;
@@ -1276,39 +1269,53 @@
           // Exclude vessels whose TCT Cut-Off has already closed
           if (cutoffDt.getTime() < nowClockMs) return;
 
-          const openCandidates = [
-            parseScheduleTimestamp(v.tctReceivingNormal),
-            parseScheduleTimestamp(v.tctReceivingHaz),
-            parseScheduleTimestamp(v.tctReceivingReefer)
-          ].filter(Boolean);
+          const normDt = parseScheduleTimestamp(v.tctReceivingNormal);
+          const rfrDt = parseScheduleTimestamp(v.tctReceivingReefer);
+          const hazDt = parseScheduleTimestamp(v.tctReceivingHaz);
 
-          const earliestOpenDt =
-            openCandidates.length > 0
-              ? new Date(Math.min(...openCandidates.map((d) => d.getTime())))
-              : null;
+          const openCandidates = [normDt, rfrDt, hazDt].filter(Boolean);
+          if (openCandidates.length === 0) return;
+
+          // Earliest Tauranga receiving open timestamp across Normal / Reefer / Haz
+          const earliestOpenMs = Math.min(...openCandidates.map((d) => d.getTime()));
+
+          // Check which cargo types are currently open at TCT right now
+          const openTypes = [];
+          if (normDt && normDt.getTime() <= nowClockMs) openTypes.push("General");
+          if (rfrDt && rfrDt.getTime() <= nowClockMs) openTypes.push("Reefer");
+          if (hazDt && hazDt.getTime() <= nowClockMs) openTypes.push("Haz");
+
+          const isCurrentlyReceiving = openTypes.length > 0;
+          const timeUntilFirstOpenMs = earliestOpenMs - nowClockMs;
 
           let windowState = "OPEN";
-          let opensInLabel = "";
-          let sortTimeMs = cutoffDt.getTime();
+          let statusLabel = "";
 
-          if (earliestOpenDt && earliestOpenDt.getTime() > nowClockMs) {
-            const diffMs = earliestOpenDt.getTime() - nowClockMs;
-            if (!showAllTrainVessels && diffMs > twelveHoursMs) {
+          if (isCurrentlyReceiving) {
+            windowState = "OPEN";
+            statusLabel =
+              openTypes.length === 3
+                ? "RECEIVING ALL (TCT)"
+                : `RECEIVING: ${openTypes.join(" / ").toUpperCase()}`;
+          } else {
+            if (!showAllTrainVessels && timeUntilFirstOpenMs > twelveHoursMs) {
               return;
             }
-            windowState = diffMs <= twelveHoursMs ? "OPENS_12H" : "FUTURE";
-            const hrs = Math.floor(diffMs / (1000 * 60 * 60));
-            const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-            opensInLabel = hrs > 0 ? `Opens in ${hrs}h ${mins}m` : `Opens in ${mins}m`;
-            sortTimeMs = earliestOpenDt.getTime();
+            windowState = timeUntilFirstOpenMs <= twelveHoursMs ? "OPENS_12H" : "FUTURE";
+            const hrs = Math.floor(timeUntilFirstOpenMs / (1000 * 60 * 60));
+            const mins = Math.floor((timeUntilFirstOpenMs % (1000 * 60 * 60)) / (1000 * 60));
+            statusLabel = hrs > 0 ? `Opens in ${hrs}h ${mins}m` : `Opens in ${mins}m`;
           }
 
           results.push({
             ...v,
             windowState,
-            opensInLabel,
-            sortTimeMs,
-            cutoffMs: cutoffDt.getTime()
+            statusLabel,
+            normOpen: Boolean(normDt && normDt.getTime() <= nowClockMs),
+            rfrOpen: Boolean(rfrDt && rfrDt.getTime() <= nowClockMs),
+            hazOpen: Boolean(hazDt && hazDt.getTime() <= nowClockMs),
+            cutoffMs: cutoffDt.getTime(),
+            earliestOpenMs
           });
         });
 
@@ -1317,7 +1324,10 @@
           if (rank(a.windowState) !== rank(b.windowState)) {
             return rank(a.windowState) - rank(b.windowState);
           }
-          return a.cutoffMs - b.cutoffMs;
+          if (a.windowState === "OPEN") {
+            return a.cutoffMs - b.cutoffMs;
+          }
+          return a.earliestOpenMs - b.earliestOpenMs;
         });
       }, [vesselsSchedule, nowClockMs, showAllTrainVessels]);
 
@@ -2300,10 +2310,13 @@
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-sm font-bold text-indigo-950 uppercase tracking-wide">
-                    🚆 Trains — TCT Receiving &amp; Cut-Off Windows
+                    🚆 Trains — Tauranga (TCT) Receiving &amp; Cut-Offs
                   </h2>
-                  <span className="text-xs font-mono bg-indigo-50 border border-indigo-200 text-indigo-900 px-2 py-0.5 rounded-full font-semibold">
-                    {trainPlannerVessels.length} Vessel(s) {showAllTrainVessels ? "Upcoming" : "Open or Opening ≤12h"}
+                  <span className="text-xs font-mono bg-emerald-50 border border-emerald-300 text-emerald-900 px-2 py-0.5 rounded-full font-bold">
+                    {trainPlannerVessels.filter((v) => v.windowState === "OPEN").length} Receiving Now
+                  </span>
+                  <span className="text-xs font-mono bg-amber-50 border border-amber-300 text-amber-950 px-2 py-0.5 rounded-full font-bold">
+                    {trainPlannerVessels.filter((v) => v.windowState === "OPENS_12H").length} Opening ≤12h
                   </span>
                 </div>
 
@@ -2317,7 +2330,7 @@
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
                     }`}
                   >
-                    {showAllTrainVessels ? "Filter: Open / ≤12h Only" : "Show All Upcoming"}
+                    {showAllTrainVessels ? "Filter: Receiving / ≤12h Only" : "Show All Upcoming"}
                   </button>
                   <button
                     type="button"
@@ -2338,7 +2351,7 @@
 
               {trainPlannerVessels.length === 0 ? (
                 <p className="text-xs text-slate-500 italic py-2">
-                  No vessels currently open for TCT receiving or opening within the next 12 hours. Paste updated TCT &amp; MetroPort schedules or click <strong>Show All Upcoming</strong>.
+                  No vessels currently open for Tauranga (TCT) receiving or opening within the next 12 hours. Paste updated TCT &amp; MetroPort schedules or click <strong>Show All Upcoming</strong>.
                 </p>
               ) : (
                 <div className="border border-slate-200 rounded-lg overflow-x-auto">
@@ -2346,10 +2359,10 @@
                     <thead>
                       <tr className="bg-indigo-50/70 text-slate-700 uppercase border-b border-slate-200 text-[10px]">
                         <th className="py-2 px-2.5">Vessel / Voyage</th>
-                        <th className="py-2 px-2">Status</th>
-                        <th className="py-2 px-2">Normal Receiving</th>
-                        <th className="py-2 px-2">Reefer Receiving</th>
-                        <th className="py-2 px-2">Haz Receiving</th>
+                        <th className="py-2 px-2">TCT Receiving Status</th>
+                        <th className="py-2 px-2">Tauranga Receiving (Gen)</th>
+                        <th className="py-2 px-2">Tauranga Receiving (Reefer)</th>
+                        <th className="py-2 px-2">Tauranga Receiving (Haz)</th>
                         <th className="py-2 px-2">TCT Cut-Off</th>
                         <th className="py-2 px-2">MetroPort Cut-Off</th>
                         <th className="py-2 px-2">Arrives / Departs</th>
@@ -2363,26 +2376,26 @@
                           </td>
                           <td className="py-2 px-2 whitespace-nowrap">
                             {v.windowState === "OPEN" ? (
-                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-400 font-bold text-[10px]">
-                                OPEN FOR TCT
+                              <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-950 border border-emerald-400 font-bold text-[10px]">
+                                {v.statusLabel}
                               </span>
                             ) : v.windowState === "OPENS_12H" ? (
                               <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-400 font-bold text-[10px]">
-                                {v.opensInLabel}
+                                {v.statusLabel}
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-[10px]">
-                                {v.opensInLabel || "UPCOMING"}
+                                {v.statusLabel}
                               </span>
                             )}
                           </td>
-                          <td className="py-2 px-2 font-mono text-[11px] text-slate-800 whitespace-nowrap">
+                          <td className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${v.normOpen ? "font-bold text-emerald-900 bg-emerald-50/50" : "text-slate-600"}`}>
                             {v.tctReceivingNormal || "--"}
                           </td>
-                          <td className="py-2 px-2 font-mono text-[11px] text-cyan-900 whitespace-nowrap">
+                          <td className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${v.rfrOpen ? "font-bold text-cyan-950 bg-cyan-50/50" : "text-slate-600"}`}>
                             {v.tctReceivingReefer || "--"}
                           </td>
-                          <td className="py-2 px-2 font-mono text-[11px] text-rose-900 whitespace-nowrap">
+                          <td className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${v.hazOpen ? "font-bold text-rose-950 bg-rose-50/50" : "text-slate-600"}`}>
                             {v.tctReceivingHaz || "--"}
                           </td>
                           <td className="py-2 px-2 font-mono text-[11px] font-bold text-indigo-950 bg-indigo-50/50 whitespace-nowrap">
