@@ -5,24 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Southdown PCC — 06:00 Shift Handover &amp; Roster</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased">
-  <div id="root"></div>
+  <div id="root">
+    <div style="padding: 2rem; font-family: sans-serif; color: #334155;">
+      Loading Southdown PCC Shift Handover...
+    </div>
+  </div>
 
-  <script type="text/babel">
+  <script>
+    window.onerror = function (msg, url, line, col, err) {
+      var root = document.getElementById("root");
+      if (root) {
+        root.innerHTML =
+          '<div style="margin:20px;padding:16px;background:#fef2f2;border:2px solid #ef4444;border-radius:12px;font-family:monospace;color:#7f1d1d;">' +
+          '<strong>App Startup Error:</strong> ' + String(msg) + ' (Line ' + line + ')' +
+          '</div>';
+      }
+    };
+  </script>
+
+  <script type="text/babel" data-presets="react">
     const { useState, useEffect, useMemo } = React;
 
     // Live Singapore Firebase Database URL (handover_* nodes only; yard_* nodes untouched)
     const FIREBASE_DB_URL = "https://yard-tracker-2ac18-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
-    if (!firebase.apps.length && FIREBASE_DB_URL !== "YOUR_DATABASE_URL_HERE") {
-      firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
+    try {
+      if (window.firebase && !firebase.apps.length && FIREBASE_DB_URL !== "YOUR_DATABASE_URL_HERE") {
+        firebase.initializeApp({ databaseURL: FIREBASE_DB_URL });
+      }
+    } catch (e) {
+      console.error("Firebase init error:", e);
     }
 
     // =========================================================================
@@ -455,7 +474,6 @@
 
     // =========================================================================
     // RESILIENT DUAL TCT & METROPORT VESSEL SCHEDULE COPY-PASTE PARSER
-    // Handles single-line, wrapped multi-line, with/without (CODE), 4-6 timestamps
     // =========================================================================
     function parseVesselSchedulePaste(rawText, forcedType = "AUTO") {
       const text = String(rawText || "").replace(/\r\n?/g, "\n").trim();
@@ -597,7 +615,6 @@
       rawLines.forEach((line) => {
         if (isHeaderOrNoise(line)) return;
 
-        // 1. Single-line match where vessel name + optional (CODE) is followed by voyage & timestamps
         const codeSingleMatch = line.match(/^([A-Z0-9 .,'/&()-]+?\([A-Z0-9]{2,6}\))\s*!?\s+([A-Z0-9/-]{1,12}\s+.*)$/i);
         if (codeSingleMatch && hasTimestamp(codeSingleMatch[2])) {
           const vName = cleanVesselLabel(codeSingleMatch[1]);
@@ -609,7 +626,6 @@
           }
         }
 
-        // 2. Single-line match WITHOUT parentheses code (e.g., "VOLANS 123S 03-Dec-26 06:00 ...")
         if (!pendingVesselParts.length && hasTimestamp(line)) {
           const noCodeSingleMatch = line.match(
             /^([A-Z][A-Z0-9 .,'/&()-]{1,40}?)\s+([A-Z0-9/-]{2,12}\s+(?:SAILED|WORKING|ARRIVED|BERTHED|\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}).*)$/i
@@ -624,13 +640,11 @@
           }
         }
 
-        // 3. Multi-line row where this line has no timestamps (vessel name or wrapped vessel name)
         if (!hasTimestamp(line)) {
           pendingVesselParts.push(line);
           return;
         }
 
-        // 4. Multi-line row where we collected vessel name line(s) and this line has the voyage + timestamps
         if (pendingVesselParts.length > 0 && hasTimestamp(line)) {
           const combinedVesselName = cleanVesselLabel(pendingVesselParts.join(" "));
           const parsed = parseDetailLine(combinedVesselName, line);
@@ -704,10 +718,11 @@
       const [vesselImportBanner, setVesselImportBanner] = useState("");
       const [scheduleChangeAlerts, setScheduleChangeAlerts] = useState(null);
 
-      // Trains Box Filter Toggle & Inline Paste Drawer
+      // Trains Box Controls (Select Vessels toggle, checkboxes, minimize, inline paste)
       const [showAllTrainVessels, setShowAllTrainVessels] = useState(false);
       const [showTrainPasteBox, setShowTrainPasteBox] = useState(false);
       const [isTrainScheduleMinimized, setIsTrainScheduleMinimized] = useState(false);
+      const [showTrainSelectCheckboxes, setShowTrainSelectCheckboxes] = useState(false);
       const [filterOnlySelectedVessels, setFilterOnlySelectedVessels] = useState(false);
       const [selectedTrainVesselIds, setSelectedTrainVesselIds] = useState([]);
 
@@ -773,7 +788,7 @@
 
       // Live Firebase Sync
       useEffect(() => {
-        if (!FIREBASE_DB_URL || !firebase.apps.length) return;
+        if (!FIREBASE_DB_URL || !window.firebase || !firebase.apps.length) return;
         const db = firebase.database();
 
         const staffRef = db.ref("handover_staff_pool");
@@ -812,7 +827,6 @@
           setLateReceivalsByDate(val && typeof val === "object" ? val : {});
         });
 
-        // Clean up legacy global vessel node so old vessels never bleed across dates
         db.ref("handover_vessels_schedule").remove();
 
         const vesselsByDateRef = db.ref("handover_vessels_schedule_v2");
@@ -845,6 +859,26 @@
       }, []);
 
       // =======================================================================
+      // LATE RECEIVALS STATE (Declared above vessel import handler)
+      // =======================================================================
+      const currentLateReceivals = useMemo(() => {
+        const raw = lateReceivalsByDate[handoverDate];
+        if (Array.isArray(raw)) return raw;
+        if (raw && typeof raw === "object") return Object.values(raw);
+        return [];
+      }, [lateReceivalsByDate, handoverDate]);
+
+      const filteredLateReceivals = useMemo(() => {
+        const q = lateFilterQuery.trim().toLowerCase();
+        return currentLateReceivals.filter((item) => {
+          if (lateStatusFilter !== "all" && item.status !== lateStatusFilter) return false;
+          if (!q) return true;
+          const hay = `${item.containerNo || ""} ${item.bookingNo || ""} ${item.vessel || ""} ${item.voyage || ""} ${item.potCode || ""} ${item.notes || ""}`.toLowerCase();
+          return hay.includes(q);
+        });
+      }, [currentLateReceivals, lateStatusFilter, lateFilterQuery]);
+
+      // =======================================================================
       // TRAIN HANDOVER BOX (35 ROAD, 36 ROAD, NEXT IN/OUT, ISSUES & NOTES)
       // =======================================================================
       const currentTrainHandover = useMemo(() => {
@@ -868,7 +902,7 @@
           ...prev,
           [handoverDate]: nextObj
         }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_train_yard_v1/${handoverDate}`).set(nextObj);
         }
       };
@@ -984,7 +1018,7 @@
         const nextEntry = { staffId, ...existing, ...patch };
         const nextDayMap = { ...currentDayAssignments, [staffId]: nextEntry };
         setDailyRosterByDate((prev) => ({ ...prev, [handoverDate]: nextDayMap }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_daily_roster_v2/${handoverDate}/${staffId}`).set(nextEntry);
         }
       };
@@ -1021,12 +1055,11 @@
           delete copy[handoverDate];
           return copy;
         });
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_daily_roster_v2/${handoverDate}`).remove();
         }
       };
 
-      // QRS Copy-Paste Handlers
       const handleQrsTextChange = (txt) => {
         setQrsPasteText(txt);
         if (!txt.trim()) {
@@ -1044,7 +1077,7 @@
             ...(nextAll[dIso] || {}),
             ...qrsParsePreview.parsedByDate[dIso]
           };
-          if (firebase.apps.length) {
+          if (window.firebase && firebase.apps.length) {
             firebase.database().ref(`handover_daily_roster_v2/${dIso}`).set(nextAll[dIso]);
           }
         });
@@ -1061,10 +1094,9 @@
         setQrsParsePreview(null);
       };
 
-      // Manage PCC Staff Handlers
       const saveStaffPool = (updated) => {
         setStaffPool(updated);
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref("handover_staff_pool").set(updated);
         }
       };
@@ -1090,10 +1122,6 @@
 
       // =======================================================================
       // TRAINS BOX: FILTER VESSELS BASED ON TAURANGA (TCT) RECEIVING TIMES
-      // 1) Cut-Off Passed but Not Yet Sailed pinned at the top
-      // 2) Active TCT Receiving (General / Reefer / Haz)
-      // 3) Opening within 12 hours
-      // Supports manual vessel selection filter
       // =======================================================================
       const trainPlannerVessels = useMemo(() => {
         const twelveHoursMs = 12 * 60 * 60 * 1000;
@@ -1149,7 +1177,6 @@
             return;
           }
 
-          // Keep vessels visible even if TCT receiving timestamps are absent (e.g., MetroPort-only or blank cells)
           if (openCandidates.length === 0) {
             results.push({
               ...v,
@@ -1229,7 +1256,15 @@
           }
           return a.earliestOpenMs - b.earliestOpenMs;
         });
-      }, [vesselsSchedule, nowClockMs, showAllTrainVessels, handoverDate, opWindowInfo.opDate, selectedTrainVesselIds, filterOnlySelectedVessels]);
+      }, [
+        vesselsSchedule,
+        nowClockMs,
+        showAllTrainVessels,
+        handoverDate,
+        opWindowInfo.opDate,
+        selectedTrainVesselIds,
+        filterOnlySelectedVessels
+      ]);
 
       const toggleTrainVesselSelection = (vesselId) => {
         setSelectedTrainVesselIds((prev) => {
@@ -1247,13 +1282,15 @@
           ...prev,
           [targetDate]: updatedList
         }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_vessels_schedule_v2/${targetDate}`).set(updatedList);
         }
       };
 
       const handleClearAllVessels = () => {
         saveVesselsScheduleList([], handoverDate);
+        setSelectedTrainVesselIds([]);
+        setFilterOnlySelectedVessels(false);
         setVesselPasteText("");
         setVesselPastePreview(null);
         setVesselImportBanner(`Cleared all vessel schedules for ${handoverDate}.`);
@@ -1418,26 +1455,6 @@
         });
       };
 
-      // =======================================================================
-      // LATE RECEIVALS HANDLERS
-      // =======================================================================
-      const currentLateReceivals = useMemo(() => {
-        const raw = lateReceivalsByDate[handoverDate];
-        if (Array.isArray(raw)) return raw;
-        if (raw && typeof raw === "object") return Object.values(raw);
-        return [];
-      }, [lateReceivalsByDate, handoverDate]);
-
-      const filteredLateReceivals = useMemo(() => {
-        const q = lateFilterQuery.trim().toLowerCase();
-        return currentLateReceivals.filter((item) => {
-          if (lateStatusFilter !== "all" && item.status !== lateStatusFilter) return false;
-          if (!q) return true;
-          const hay = `${item.containerNo || ""} ${item.bookingNo || ""} ${item.vessel || ""} ${item.voyage || ""} ${item.potCode || ""} ${item.notes || ""}`.toLowerCase();
-          return hay.includes(q);
-        });
-      }, [currentLateReceivals, lateStatusFilter, lateFilterQuery]);
-
       const handleAddLateReceivalBatch = (e) => {
         e.preventDefault();
         const rawContainers = String(lateBatchForm.containersText || "")
@@ -1468,7 +1485,7 @@
 
         const updatedDateList = [...currentLateReceivals, ...newEntries];
         setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
         }
         setLateBatchForm((prev) => ({ ...prev, containersText: "", notes: "" }));
@@ -1479,7 +1496,7 @@
           it.id === itemId ? { ...it, status: newStatus } : it
         );
         setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
         }
       };
@@ -1487,7 +1504,7 @@
       const handleDeleteLateItem = (itemId) => {
         const updatedDateList = currentLateReceivals.filter((it) => it.id !== itemId);
         setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
         }
       };
@@ -1545,7 +1562,7 @@
           ...prev,
           [handoverDate]: { ...currentDateTasksMap, [catId]: updatedList }
         }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_category_tasks/${handoverDate}/${catId}`).set(updatedList);
         }
         setTaskDrafts((prev) => ({
@@ -1562,7 +1579,7 @@
           ...prev,
           [handoverDate]: { ...currentDateTasksMap, [catId]: updatedList }
         }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_category_tasks/${handoverDate}/${catId}`).set(updatedList);
         }
       };
@@ -1573,7 +1590,7 @@
           ...prev,
           [handoverDate]: { ...currentDateTasksMap, [catId]: updatedList }
         }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_category_tasks/${handoverDate}/${catId}`).set(updatedList);
         }
       };
@@ -1607,7 +1624,7 @@
           }));
           const updatedNextLate = [...existingNextLate, ...lateClones];
           setLateReceivalsByDate((prev) => ({ ...prev, [nextDayIso]: updatedNextLate }));
-          if (firebase.apps.length) {
+          if (window.firebase && firebase.apps.length) {
             firebase.database().ref(`handover_late_receivals/${nextDayIso}`).set(updatedNextLate);
           }
           carriedCount += lateClones.length;
@@ -1619,7 +1636,7 @@
         }
 
         setHandoverTasksByDate((prev) => ({ ...prev, [nextDayIso]: nextDayMap }));
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_category_tasks/${nextDayIso}`).set(nextDayMap);
         }
         setCarryOverFeedback(`Carried ${carriedCount} open item(s) into ${nextDayIso} (06:00–06:00).`);
@@ -1641,7 +1658,7 @@
         };
         setSavedHandovers((prev) => ({ ...prev, [handoverDate]: recordObj }));
         setSelectedArchiveDate(handoverDate);
-        if (firebase.apps.length) {
+        if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_saved_records/${handoverDate}`).set(recordObj);
         }
       };
@@ -2099,7 +2116,6 @@
                 </div>
               </div>
 
-              {/* Warning Banner when viewing a date that is NOT today's active 06:00 handover date */}
               {isViewingDifferentOpDate && (
                 <div className="bg-amber-50 border-2 border-amber-400 text-amber-950 text-xs px-3.5 py-2 rounded-xl flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -2218,7 +2234,6 @@
                 </div>
               </div>
 
-              {/* Inline QRS PDF Copy-Paste Box */}
               {showQrsPasteBox && (
                 <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2282,9 +2297,7 @@
                 </div>
               )}
 
-              {/* Side-by-Side Slim Crew Columns */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                {/* Left Column: TL / Trains */}
                 <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
                   <div className="bg-amber-50/90 border-b border-amber-200 px-3 py-1.5 flex items-center justify-between">
                     <span className="text-xs font-bold text-amber-950 uppercase">TL / Trains</span>
@@ -2299,7 +2312,6 @@
                   )}
                 </div>
 
-                {/* Right Column: Gate / Reefers */}
                 <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
                   <div className="bg-emerald-50/90 border-b border-emerald-200 px-3 py-1.5 flex items-center justify-between">
                     <span className="text-xs font-bold text-emerald-950 uppercase">Gate / Reefers</span>
@@ -2317,7 +2329,7 @@
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 2: TRAINS (TCT RECEIVING + YARD TRACKS 35 & 36 HANDOVER)  */}
+            {/* SECTION 2: TRAINS (TCT RECEIVING + SELECT VESSELS + YARD TRACKS)  */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-indigo-300 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -2331,6 +2343,18 @@
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowTrainSelectCheckboxes(!showTrainSelectCheckboxes)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border ${
+                      showTrainSelectCheckboxes
+                        ? "bg-indigo-700 text-white border-indigo-800"
+                        : "bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-300"
+                    }`}
+                  >
+                    {showTrainSelectCheckboxes ? "✓ Done Selecting" : "☑️ Select Vessels"}
+                  </button>
+
                   {selectedTrainVesselIds.length > 0 && (
                     <>
                       <button
@@ -2338,13 +2362,13 @@
                         onClick={() => setFilterOnlySelectedVessels(!filterOnlySelectedVessels)}
                         className={`px-2.5 py-1 rounded-lg font-bold border ${
                           filterOnlySelectedVessels
-                            ? "bg-indigo-600 text-white border-indigo-700"
-                            : "bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-300"
+                            ? "bg-emerald-600 text-white border-emerald-700"
+                            : "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300"
                         }`}
                       >
                         {filterOnlySelectedVessels
-                          ? `✓ Showing Ticked (${selectedTrainVesselIds.length})`
-                          : `Show Ticked Only (${selectedTrainVesselIds.length})`}
+                          ? `✓ Viewing Selected (${selectedTrainVesselIds.length})`
+                          : `View Selected Only (${selectedTrainVesselIds.length})`}
                       </button>
                       <button
                         type="button"
@@ -2353,12 +2377,12 @@
                           setFilterOnlySelectedVessels(false);
                         }}
                         className="px-2 py-1 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300"
-                        title="Clear ticked vessels"
                       >
                         Clear Ticks
                       </button>
                     </>
                   )}
+
                   <button
                     type="button"
                     onClick={() => setShowAllTrainVessels(!showAllTrainVessels)}
@@ -2482,7 +2506,7 @@
                 </div>
               )}
 
-              {/* Collapsible Vessel Schedule Table */}
+              {/* Collapsible Vessel Schedule Table (with conditional Select Vessels checkboxes on left) */}
               {isTrainScheduleMinimized ? (
                 <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span>
@@ -2512,6 +2536,31 @@
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-100 text-slate-600 uppercase border-b border-slate-200 text-[10px]">
+                        {showTrainSelectCheckboxes && (
+                          <th className="py-2 px-2 w-8 text-center" title="Tick vessels to select">
+                            <input
+                              type="checkbox"
+                              checked={
+                                trainPlannerVessels.length > 0 &&
+                                trainPlannerVessels.every((v) => selectedTrainVesselIds.includes(v.id))
+                              }
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  const allIds = Array.from(
+                                    new Set([...selectedTrainVesselIds, ...trainPlannerVessels.map((v) => v.id)])
+                                  );
+                                  setSelectedTrainVesselIds(allIds);
+                                } else {
+                                  const visibleSet = new Set(trainPlannerVessels.map((v) => v.id));
+                                  const remaining = selectedTrainVesselIds.filter((id) => !visibleSet.has(id));
+                                  setSelectedTrainVesselIds(remaining);
+                                  if (remaining.length === 0) setFilterOnlySelectedVessels(false);
+                                }
+                              }}
+                              className="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer"
+                            />
+                          </th>
+                        )}
                         <th className="py-2 px-2.5">Vessel / Voyage</th>
                         <th className="py-2 px-2">Tauranga (TCT) Status</th>
                         <th className="py-2 px-2">Normal Receiving</th>
@@ -2523,69 +2572,84 @@
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {trainPlannerVessels.map((v) => (
-                        <tr
-                          key={v.id}
-                          className={
-                            v.windowState === "CUTOFF_NOT_SAILED"
-                              ? "bg-rose-50/80 hover:bg-rose-100/70"
-                              : v.windowState === "OPEN"
-                              ? "bg-white hover:bg-emerald-50/40"
-                              : v.windowState === "OPENS_12H"
-                              ? "bg-amber-50/40 hover:bg-amber-50"
-                              : "bg-slate-50/60 hover:bg-slate-100/60"
-                          }
-                        >
-                          <td className="py-2 px-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">
-                            {v.vessel} <span className="text-indigo-700">({v.voyage})</span>
-                          </td>
-                          <td className="py-2 px-2 whitespace-nowrap">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                v.windowState === "CUTOFF_NOT_SAILED"
-                                  ? "bg-rose-100 text-rose-950 border-rose-400"
-                                  : v.windowState === "OPEN"
-                                  ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                                  : v.windowState === "OPENS_12H"
-                                  ? "bg-amber-100 text-amber-950 border-amber-300"
-                                  : "bg-slate-200 text-slate-800 border-slate-300"
+                      {trainPlannerVessels.map((v) => {
+                        const isChecked = selectedTrainVesselIds.includes(v.id);
+                        return (
+                          <tr
+                            key={v.id}
+                            className={
+                              isChecked
+                                ? "bg-indigo-50/80 hover:bg-indigo-100/70"
+                                : v.windowState === "CUTOFF_NOT_SAILED"
+                                ? "bg-rose-50/80 hover:bg-rose-100/70"
+                                : v.windowState === "OPEN"
+                                ? "bg-white hover:bg-emerald-50/40"
+                                : v.windowState === "OPENS_12H"
+                                ? "bg-amber-50/40 hover:bg-amber-50"
+                                : "bg-slate-50/60 hover:bg-slate-100/60"
+                            }
+                          >
+                            {showTrainSelectCheckboxes && (
+                              <td className="py-2 px-2 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleTrainVesselSelection(v.id)}
+                                  className="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer"
+                                />
+                              </td>
+                            )}
+                            <td className="py-2 px-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">
+                              {v.vessel} <span className="text-indigo-700">({v.voyage})</span>
+                            </td>
+                            <td className="py-2 px-2 whitespace-nowrap">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  v.windowState === "CUTOFF_NOT_SAILED"
+                                    ? "bg-rose-100 text-rose-950 border-rose-400"
+                                    : v.windowState === "OPEN"
+                                    ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                    : v.windowState === "OPENS_12H"
+                                    ? "bg-amber-100 text-amber-950 border-amber-300"
+                                    : "bg-slate-200 text-slate-800 border-slate-300"
+                                }`}
+                              >
+                                {v.statusLabel}
+                              </span>
+                            </td>
+                            <td
+                              className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
+                                v.normOpen ? "font-bold text-emerald-900 bg-emerald-50/70" : "text-slate-600"
                               }`}
                             >
-                              {v.statusLabel}
-                            </span>
-                          </td>
-                          <td
-                            className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
-                              v.normOpen ? "font-bold text-emerald-900 bg-emerald-50/70" : "text-slate-600"
-                            }`}
-                          >
-                            {v.tctReceivingNormal || "--"}
-                          </td>
-                          <td
-                            className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
-                              v.rfrOpen ? "font-bold text-cyan-900 bg-cyan-50/70" : "text-slate-600"
-                            }`}
-                          >
-                            {v.tctReceivingReefer || "--"}
-                          </td>
-                          <td
-                            className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
-                              v.hazOpen ? "font-bold text-rose-900 bg-rose-50/70" : "text-slate-600"
-                            }`}
-                          >
-                            {v.tctReceivingHaz || "--"}
-                          </td>
-                          <td className="py-2 px-2 font-mono font-bold text-indigo-900 whitespace-nowrap">
-                            {v.tctCutoff || "--"}
-                          </td>
-                          <td className="py-2 px-2 font-mono font-bold text-amber-900 whitespace-nowrap">
-                            {v.metroportCutoff || "--"}
-                          </td>
-                          <td className="py-2 px-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">
-                            Arr: {v.arriveDate || "--"} <span className="text-slate-400">|</span> Dep: {v.sailDate || "--"}
-                          </td>
-                        </tr>
-                      ))}
+                              {v.tctReceivingNormal || "--"}
+                            </td>
+                            <td
+                              className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
+                                v.rfrOpen ? "font-bold text-cyan-900 bg-cyan-50/70" : "text-slate-600"
+                              }`}
+                            >
+                              {v.tctReceivingReefer || "--"}
+                            </td>
+                            <td
+                              className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
+                                v.hazOpen ? "font-bold text-rose-900 bg-rose-50/70" : "text-slate-600"
+                              }`}
+                            >
+                              {v.tctReceivingHaz || "--"}
+                            </td>
+                            <td className="py-2 px-2 font-mono font-bold text-indigo-900 whitespace-nowrap">
+                              {v.tctCutoff || "--"}
+                            </td>
+                            <td className="py-2 px-2 font-mono font-bold text-amber-900 whitespace-nowrap">
+                              {v.metroportCutoff || "--"}
+                            </td>
+                            <td className="py-2 px-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">
+                              Arr: {v.arriveDate || "--"} <span className="text-slate-400">|</span> Dep: {v.sailDate || "--"}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -2602,9 +2666,7 @@
                   <span className="text-[11px] text-slate-500">Live synced to {handoverDate} handover</span>
                 </div>
 
-                {/* Yard Tracks: 36 Road & 35 Road */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                  {/* 36 Road */}
                   <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
@@ -2648,7 +2710,6 @@
                     </div>
                   </div>
 
-                  {/* 35 Road */}
                   <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
@@ -2693,7 +2754,6 @@
                   </div>
                 </div>
 
-                {/* Next Inbound & Next Outbound */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2">
                     <span className="font-bold text-emerald-800 uppercase text-[11px] shrink-0">
@@ -2736,7 +2796,6 @@
                   </div>
                 </div>
 
-                {/* Train Issues & Additional Information */}
                 <div className="space-y-2 text-xs">
                   <form onSubmit={handleAddTrainNote} className="flex gap-2">
                     <input
@@ -2785,7 +2844,7 @@
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 3: LATE RECEIVALS + DUAL TCT/METROPORT SCHEDULE MANAGER   */}
+            {/* SECTION 3: LATE RECEIVALS (CONTAINER TABLE + HEADER SEARCH BAR)   */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-amber-300 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -2799,16 +2858,25 @@
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowTrainPasteBox(true);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                    className="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs"
-                  >
-                    📋 Paste TCT / MetroPort Schedule
-                  </button>
+                  <div className="relative min-w-[210px]">
+                    <input
+                      type="text"
+                      value={lateFilterQuery}
+                      onChange={(e) => setLateFilterQuery(e.target.value)}
+                      placeholder="Search container, booking, voyage, POT..."
+                      className="w-full bg-slate-50 border border-slate-300 text-slate-900 text-xs rounded-lg pl-7 pr-6 py-1 focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                    />
+                    <span className="absolute left-2 top-1 text-slate-400 text-xs">🔍</span>
+                    {lateFilterQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setLateFilterQuery("")}
+                        className="absolute right-2 top-0.5 text-slate-500 hover:text-slate-900 text-xs"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowVesselManager(!showVesselManager)}
@@ -2819,7 +2887,6 @@
                 </div>
               </div>
 
-              {/* Manual Vessel List & Add Drawer */}
               {showVesselManager && (
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2886,7 +2953,7 @@
                   <div className="max-h-36 overflow-y-auto divide-y divide-slate-200 bg-white border border-slate-200 rounded-lg">
                     {vesselsSchedule.length === 0 ? (
                       <div className="p-3 text-center text-slate-400 italic">
-                        No vessels loaded for {handoverDate}. Paste TCT or MetroPort schedules above.
+                        No vessels loaded for {handoverDate}. Paste TCT or MetroPort schedules in the Trains box above.
                       </div>
                     ) : (
                       vesselsSchedule.map((v) => (
@@ -2917,7 +2984,7 @@
                     list="vessel-options-list"
                     value={lateBatchForm.vessel}
                     onChange={(e) => handleSelectVesselForLateBatch(e.target.value)}
-                    placeholder="Vessel"
+                    placeholder="Vessel (auto-pulls from Trains)"
                     className="bg-white border border-slate-300 font-semibold rounded-lg px-2.5 py-1.5"
                   />
                   <input
@@ -3029,127 +3096,99 @@
                       </button>
                     ))}
                   </div>
-                  <input
-                    type="text"
-                    value={lateFilterQuery}
-                    onChange={(e) => setLateFilterQuery(e.target.value)}
-                    placeholder="Filter containers..."
-                    className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs"
-                  />
                 </div>
               )}
 
+              {/* Proper Late Receivals Container Table */}
               {filteredLateReceivals.length > 0 && (
                 <div className="border border-slate-200 rounded-lg overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-100 text-slate-600 uppercase border-b border-slate-200 text-[10px]">
-                        <th className="py-2 px-2 w-8 text-center" title="Tick vessels to highlight or filter">
-                          <input
-                            type="checkbox"
-                            checked={
-                              trainPlannerVessels.length > 0 &&
-                              trainPlannerVessels.every((v) => selectedTrainVesselIds.includes(v.id))
-                            }
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                const allIds = Array.from(
-                                  new Set([...selectedTrainVesselIds, ...trainPlannerVessels.map((v) => v.id)])
-                                );
-                                setSelectedTrainVesselIds(allIds);
-                              } else {
-                                const visibleSet = new Set(trainPlannerVessels.map((v) => v.id));
-                                const remaining = selectedTrainVesselIds.filter((id) => !visibleSet.has(id));
-                                setSelectedTrainVesselIds(remaining);
-                                if (remaining.length === 0) setFilterOnlySelectedVessels(false);
-                              }
-                            }}
-                            className="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer"
-                          />
-                        </th>
-                        <th className="py-2 px-2.5">Vessel / Voyage</th>
-                        <th className="py-2 px-2">Tauranga (TCT) Status</th>
-                        <th className="py-2 px-2">Normal Receiving</th>
-                        <th className="py-2 px-2">Reefer Receiving</th>
-                        <th className="py-2 px-2">Haz Receiving</th>
-                        <th className="py-2 px-2">TCT Cut-Off</th>
-                        <th className="py-2 px-2">MetroPort Cut-Off</th>
-                        <th className="py-2 px-2">Arrives / Departs</th>
+                        <th className="py-2 px-2.5">Container</th>
+                        <th className="py-2 px-2">Booking</th>
+                        <th className="py-2 px-2">Vessel / Voyage</th>
+                        <th className="py-2 px-2">Cut-Offs &amp; Sail</th>
+                        <th className="py-2 px-2">POT</th>
+                        <th className="py-2 px-2">Haz / RFR</th>
+                        <th className="py-2 px-2">Note</th>
+                        <th className="py-2 px-2">Status</th>
+                        <th className="py-2 px-2 text-right">Del</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {trainPlannerVessels.map((v) => {
-                        const isChecked = selectedTrainVesselIds.includes(v.id);
+                      {filteredLateReceivals.map((item) => {
+                        const statusMeta =
+                          TASK_STATUS_OPTIONS.find((s) => s.value === item.status) || TASK_STATUS_OPTIONS[0];
                         return (
                           <tr
-                            key={v.id}
-                            className={
-                              isChecked
-                                ? "bg-indigo-50/80 hover:bg-indigo-100/70"
-                                : v.windowState === "CUTOFF_NOT_SAILED"
-                                ? "bg-rose-50/80 hover:bg-rose-100/70"
-                                : v.windowState === "OPEN"
-                                ? "bg-white hover:bg-emerald-50/40"
-                                : v.windowState === "OPENS_12H"
-                                ? "bg-amber-50/40 hover:bg-amber-50"
-                                : "bg-slate-50/60 hover:bg-slate-100/60"
-                            }
+                            key={item.id}
+                            className={item.status === "Completed" ? "bg-slate-50 opacity-70" : "bg-white hover:bg-amber-50/40"}
                           >
-                            <td className="py-2 px-2 text-center">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => toggleTrainVesselSelection(v.id)}
-                                className="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer"
-                              />
+                            <td className="py-2 px-2.5 font-mono font-bold text-amber-900 whitespace-nowrap">
+                              {item.containerNo}
+                              {item.carriedFrom && (
+                                <span className="ml-1.5 text-[10px] font-sans font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 px-1 rounded">
+                                  ↩ {item.carriedFrom}
+                                </span>
+                              )}
                             </td>
-                            <td className="py-2 px-2.5 font-mono font-bold text-slate-900 whitespace-nowrap">
-                              {v.vessel} <span className="text-indigo-700">({v.voyage})</span>
+                            <td className="py-2 px-2 font-mono text-slate-700 whitespace-nowrap">
+                              {item.bookingNo || "--"}
                             </td>
                             <td className="py-2 px-2 whitespace-nowrap">
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                  v.windowState === "CUTOFF_NOT_SAILED"
-                                    ? "bg-rose-100 text-rose-950 border-rose-400"
-                                    : v.windowState === "OPEN"
-                                    ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                                    : v.windowState === "OPENS_12H"
-                                    ? "bg-amber-100 text-amber-950 border-amber-300"
-                                    : "bg-slate-200 text-slate-800 border-slate-300"
-                                }`}
+                              <span className="font-semibold text-slate-900">{item.vessel || "--"}</span>
+                              {item.voyage && (
+                                <span className="ml-1 font-mono text-indigo-700 font-bold">({item.voyage})</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-2 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                              TCT: <strong className="text-indigo-900">{item.tctCutoff || "--"}</strong> | Metro:{" "}
+                              <strong className="text-amber-900">{item.metroportCutoff || "--"}</strong> | Dep:{" "}
+                              {item.sailDate || "--"}
+                            </td>
+                            <td className="py-2 px-2 font-mono font-bold text-indigo-800 whitespace-nowrap">
+                              {item.potCode || "--"}
+                            </td>
+                            <td className="py-2 px-2 text-[11px] whitespace-nowrap">
+                              {item.hazardous === "Yes" && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold mr-1">
+                                  HAZ
+                                </span>
+                              )}
+                              {item.reefer === "Yes" && (
+                                <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 font-bold">
+                                  RFR{item.offPower === "Yes" ? " (OFF PWR)" : ""}
+                                </span>
+                              )}
+                              {item.hazardous !== "Yes" && item.reefer !== "Yes" && (
+                                <span className="text-slate-400">DRY</span>
+                              )}
+                            </td>
+                            <td className="py-2 px-2 text-slate-700 max-w-xs truncate" title={item.notes || ""}>
+                              {item.notes || "--"}
+                            </td>
+                            <td className="py-2 px-2 whitespace-nowrap">
+                              <select
+                                value={item.status || "Follow Up"}
+                                onChange={(e) => handleUpdateLateItemStatus(item.id, e.target.value)}
+                                className={`rounded px-2 py-0.5 text-[11px] font-bold border ${statusMeta.badgeClass}`}
                               >
-                                {v.statusLabel}
-                              </span>
+                                {TASK_STATUS_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value} className="bg-white text-slate-900">
+                                    {opt.value}
+                                  </option>
+                                ))}
+                              </select>
                             </td>
-                            <td
-                              className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
-                                v.normOpen ? "font-bold text-emerald-900 bg-emerald-50/70" : "text-slate-600"
-                              }`}
-                            >
-                              {v.tctReceivingNormal || "--"}
-                            </td>
-                            <td
-                              className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
-                                v.rfrOpen ? "font-bold text-cyan-900 bg-cyan-50/70" : "text-slate-600"
-                              }`}
-                            >
-                              {v.tctReceivingReefer || "--"}
-                            </td>
-                            <td
-                              className={`py-2 px-2 font-mono text-[11px] whitespace-nowrap ${
-                                v.hazOpen ? "font-bold text-rose-900 bg-rose-50/70" : "text-slate-600"
-                              }`}
-                            >
-                              {v.tctReceivingHaz || "--"}
-                            </td>
-                            <td className="py-2 px-2 font-mono font-bold text-indigo-900 whitespace-nowrap">
-                              {v.tctCutoff || "--"}
-                            </td>
-                            <td className="py-2 px-2 font-mono font-bold text-amber-900 whitespace-nowrap">
-                              {v.metroportCutoff || "--"}
-                            </td>
-                            <td className="py-2 px-2 font-mono text-[11px] text-slate-700 whitespace-nowrap">
-                              Arr: {v.arriveDate || "--"} <span className="text-slate-400">|</span> Dep: {v.sailDate || "--"}
+                            <td className="py-2 px-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteLateItem(item.id)}
+                                className="text-slate-400 hover:text-red-600 px-1 font-bold"
+                              >
+                                ✕
+                              </button>
                             </td>
                           </tr>
                         );
