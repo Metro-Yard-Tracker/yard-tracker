@@ -697,6 +697,13 @@
       // Trains Box Filter Toggle & Inline Paste Drawer
       const [showAllTrainVessels, setShowAllTrainVessels] = useState(false);
       const [showTrainPasteBox, setShowTrainPasteBox] = useState(false);
+      const [isTrainScheduleMinimized, setIsTrainScheduleMinimized] = useState(false);
+      const [showVesselSelector, setShowVesselSelector] = useState(false);
+      const [selectedTrainVesselIds, setSelectedTrainVesselIds] = useState([]);
+
+      // Train Handover Box State (35 Road, 36 Road, Next Inbound/Outbound, Train Issues/Notes)
+      const [trainHandoverByDate, setTrainHandoverByDate] = useState({});
+      const [trainNoteDraft, setTrainNoteDraft] = useState("");
 
       const [newVesselForm, setNewVesselForm] = useState({
         vessel: "",
@@ -804,6 +811,12 @@
           setVesselsByDate(val && typeof val === "object" ? val : {});
         });
 
+        const trainHandoverRef = db.ref("handover_train_yard_v1");
+        trainHandoverRef.on("value", (snap) => {
+          const val = snap.val();
+          setTrainHandoverByDate(val && typeof val === "object" ? val : {});
+        });
+
         const savedRef = db.ref("handover_saved_records");
         savedRef.on("value", (snap) => {
           const val = snap.val();
@@ -816,9 +829,60 @@
           tasksRef.off();
           lateRef.off();
           vesselsByDateRef.off();
+          trainHandoverRef.off();
           savedRef.off();
         };
       }, []);
+
+      // =======================================================================
+      // TRAIN HANDOVER BOX (35 ROAD, 36 ROAD, NEXT IN/OUT, ISSUES & NOTES)
+      // =======================================================================
+      const currentTrainHandover = useMemo(() => {
+        const raw = trainHandoverByDate[handoverDate] || {};
+        return {
+          road36Train: raw.road36Train || "",
+          road36Status: raw.road36Status || "Empty / Clear",
+          road35Train: raw.road35Train || "",
+          road35Status: raw.road35Status || "Empty / Clear",
+          nextInboundTrain: raw.nextInboundTrain || "",
+          nextInboundEta: raw.nextInboundEta || "",
+          nextOutboundTrain: raw.nextOutboundTrain || "",
+          nextOutboundEtd: raw.nextOutboundEtd || "",
+          notesList: Array.isArray(raw.notesList) ? raw.notesList : []
+        };
+      }, [trainHandoverByDate, handoverDate]);
+
+      const updateTrainHandoverFields = (patch) => {
+        const nextObj = { ...currentTrainHandover, ...patch };
+        setTrainHandoverByDate((prev) => ({
+          ...prev,
+          [handoverDate]: nextObj
+        }));
+        if (firebase.apps.length) {
+          firebase.database().ref(`handover_train_yard_v1/${handoverDate}`).set(nextObj);
+        }
+      };
+
+      const handleAddTrainNote = (e) => {
+        e.preventDefault();
+        const text = trainNoteDraft.trim();
+        if (!text) return;
+        const newNote = {
+          id: `tn-${Date.now()}`,
+          text,
+          createdAt: new Date().toTimeString().slice(0, 5)
+        };
+        updateTrainHandoverFields({
+          notesList: [...currentTrainHandover.notesList, newNote]
+        });
+        setTrainNoteDraft("");
+      };
+
+      const handleDeleteTrainNote = (noteId) => {
+        updateTrainHandoverFields({
+          notesList: currentTrainHandover.notesList.filter((n) => n.id !== noteId)
+        });
+      };
 
       // =======================================================================
       // WHO IS WORKING: COMPUTATIONS & PREVIOUS SHIFT LOOKUP ON RDO
@@ -1016,8 +1080,10 @@
 
       // =======================================================================
       // TRAINS BOX: FILTER VESSELS BASED ON TAURANGA (TCT) RECEIVING TIMES
-      // Shows all vessels currently open for TCT receiving + opening within 12h
-      // Never silently drops vessels whose receiving timestamps are missing/unparsed
+      // 1) Cut-Off Passed but Not Yet Sailed pinned at the top
+      // 2) Active TCT Receiving (General / Reefer / Haz)
+      // 3) Opening within 12 hours
+      // Supports manual vessel selection filter
       // =======================================================================
       const trainPlannerVessels = useMemo(() => {
         const twelveHoursMs = 12 * 60 * 60 * 1000;
@@ -1033,8 +1099,19 @@
         const results = [];
 
         vesselsSchedule.forEach((v) => {
+          if (selectedTrainVesselIds.length > 0 && !selectedTrainVesselIds.includes(v.id)) {
+            return;
+          }
+
           const cutoffDt = parseScheduleTimestamp(v.tctCutoff) || parseScheduleTimestamp(v.metroportCutoff);
-          if (cutoffDt && cutoffDt.getTime() < refMs && !showAllTrainVessels) {
+          const sailDt = parseScheduleTimestamp(v.sailDate);
+          const arriveUpper = String(v.arriveDate || "").toUpperCase();
+          const hasAlreadySailed =
+            arriveUpper === "SAILED" || (sailDt !== null && sailDt.getTime() < refMs);
+          const isCutoffPassedNotSailed =
+            Boolean(cutoffDt && cutoffDt.getTime() < refMs) && !hasAlreadySailed;
+
+          if (cutoffDt && cutoffDt.getTime() < refMs && !isCutoffPassedNotSailed && !showAllTrainVessels) {
             return;
           }
 
@@ -1043,6 +1120,20 @@
           const hazDt = parseScheduleTimestamp(v.tctReceivingHaz);
 
           const openCandidates = [normDt, rfrDt, hazDt].filter(Boolean);
+
+          if (isCutoffPassedNotSailed) {
+            results.push({
+              ...v,
+              windowState: "CUTOFF_NOT_SAILED",
+              statusLabel: "CUT-OFF PASSED • NOT SAILED",
+              normOpen: false,
+              rfrOpen: false,
+              hazOpen: false,
+              cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
+              earliestOpenMs: Number.MAX_SAFE_INTEGER
+            });
+            return;
+          }
 
           // Keep vessels visible even if TCT receiving timestamps are absent (e.g., MetroPort-only or blank cells)
           if (openCandidates.length === 0) {
@@ -1074,7 +1165,7 @@
 
           if (cutoffDt && cutoffDt.getTime() < refMs) {
             windowState = "CUTOFF_PASSED";
-            statusLabel = "CUT-OFF PASSED";
+            statusLabel = "SAILED / CUT-OFF PASSED";
           } else if (isCurrentlyReceiving) {
             windowState = "OPEN";
             statusLabel =
@@ -1105,16 +1196,32 @@
 
         return results.sort((a, b) => {
           const rank = (st) =>
-            st === "OPEN" ? 1 : st === "OPENS_12H" ? 2 : st === "NO_TCT_RECV" ? 3 : st === "FUTURE" ? 4 : 5;
+            st === "CUTOFF_NOT_SAILED"
+              ? 0
+              : st === "OPEN"
+              ? 1
+              : st === "OPENS_12H"
+              ? 2
+              : st === "NO_TCT_RECV"
+              ? 3
+              : st === "FUTURE"
+              ? 4
+              : 5;
           if (rank(a.windowState) !== rank(b.windowState)) {
             return rank(a.windowState) - rank(b.windowState);
           }
-          if (a.windowState === "OPEN") {
+          if (a.windowState === "CUTOFF_NOT_SAILED" || a.windowState === "OPEN") {
             return a.cutoffMs - b.cutoffMs;
           }
           return a.earliestOpenMs - b.earliestOpenMs;
         });
-      }, [vesselsSchedule, nowClockMs, showAllTrainVessels, handoverDate, opWindowInfo.opDate]);
+      }, [vesselsSchedule, nowClockMs, showAllTrainVessels, handoverDate, opWindowInfo.opDate, selectedTrainVesselIds]);
+
+      const toggleTrainVesselSelection = (vesselId) => {
+        setSelectedTrainVesselIds((prev) =>
+          prev.includes(vesselId) ? prev.filter((id) => id !== vesselId) : [...prev, vesselId]
+        );
+      };
 
       // =======================================================================
       // DUAL TCT & METROPORT SCHEDULE MERGE + CHANGE ALERT POP-UP
@@ -2034,171 +2141,7 @@
             </header>
 
             {/* ================================================================= */}
-            {/* SECTION 1: SLIM "WHO IS WORKING" + INLINE QRS PDF PASTE           */}
-            {/* ================================================================= */}
-            <section className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    👷 Who Is Working
-                  </h2>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                    {workingTlCount} TL/Train &bull; {workingGateCount} Gate/Reefer
-                    {sickCount > 0 && <span className="text-red-700 font-bold"> &bull; {sickCount} Sick</span>}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setShowQrsPasteBox(!showQrsPasteBox)}
-                    className={`px-3 py-1 rounded-lg font-bold shadow-xs transition ${
-                      showQrsPasteBox
-                        ? "bg-slate-800 text-white"
-                        : "bg-blue-600 hover:bg-blue-700 text-white"
-                    }`}
-                  >
-                    {showQrsPasteBox ? "✕ Close QRS Paste" : "📋 Paste QRS Roster"}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowOffDuty(!showOffDuty)}
-                    className={`px-2.5 py-1 rounded-lg font-semibold border transition ${
-                      showOffDuty
-                        ? "bg-slate-800 text-white border-slate-800"
-                        : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
-                    }`}
-                  >
-                    {showOffDuty ? "Hide RDO" : "Show All / RDO"}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowManageStaffModal(true)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-semibold"
-                  >
-                    + / - Staff
-                  </button>
-
-                  {(workingTlCount + workingGateCount > 0) && (
-                    <button
-                      type="button"
-                      onClick={clearDayRoster}
-                      className="px-2 py-1 rounded-lg text-red-600 hover:bg-red-50 border border-red-200 font-semibold"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {showQrsPasteBox && (
-                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-blue-950">
-                      Paste QRS PDF Text Below (supports full page or table-only rows):
-                    </span>
-                    <span className="text-[11px] text-blue-700">Auto-matches Surname, Initial</span>
-                  </div>
-                  <textarea
-                    rows={4}
-                    autoFocus
-                    value={qrsPasteText}
-                    onChange={(e) => handleQrsTextChange(e.target.value)}
-                    placeholder={`Paste QRS PDF text here, e.g.:\n1. TEAM LEADERHutchinson, K   RDO\n01. TEAM LEADERVora, H 6:00 18:00 12:00 TRAIN\n02. GATE IN Bola, N 6:00 14:00 8:00 REEFER ...`}
-                    className="w-full bg-white border border-blue-300 text-slate-900 font-mono text-xs rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-
-                  {qrsParsePreview && (
-                    <div className="space-y-2">
-                      {pastedQrsMismatchesToday && (
-                        <div className="bg-amber-100 border-2 border-amber-500 text-amber-950 px-3 py-2 rounded-lg font-semibold flex items-center gap-2">
-                          <span>⚠️</span>
-                          <span>
-                            Date Mismatch Warning: The pasted QRS schedule is for{" "}
-                            <strong>{qrsParsePreview.datesFound.join(", ")}</strong>, which does not match today&apos;s 06:00 handover date (
-                            <strong>{opWindowInfo.opDate}</strong>).
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
-                        <div>
-                          <span className="font-bold text-emerald-700">
-                            ✓ Matched {qrsParsePreview.matchedCount} shift entries
-                            {qrsParsePreview.sawExplicitDate
-                              ? ` (${qrsParsePreview.datesFound.join(", ")})`
-                              : ` (for ${handoverDate})`}
-                          </span>
-                          {qrsParsePreview.unmatchedRows.length > 0 && (
-                            <span className="ml-2 text-amber-700 font-semibold">
-                              ({qrsParsePreview.unmatchedRows.length} skipped)
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={qrsParsePreview.matchedCount === 0}
-                          onClick={handleApplyQrsImport}
-                          className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold shadow-xs"
-                        >
-                          Populate Roster ({qrsParsePreview.matchedCount})
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {qrsImportFeedback && (
-                <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs px-3 py-1.5 rounded-lg flex items-center justify-between">
-                  <span>✓ {qrsImportFeedback}</span>
-                  <button type="button" onClick={() => setQrsImportFeedback("")} className="font-bold">✕</button>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <div className="bg-slate-50 px-2.5 py-1 border-b border-slate-200 flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
-                      TLs &amp; Trains ({tlSectionRows.length})
-                    </span>
-                    <span className="text-[10px] text-slate-400">Click row to edit / mark sick</span>
-                  </div>
-                  <div>
-                    {tlSectionRows.length === 0 ? (
-                      <div className="py-3 px-3 text-center text-xs text-slate-400 italic">
-                        No TL/Train shifts loaded — click <strong>📋 Paste QRS Roster</strong>.
-                      </div>
-                    ) : (
-                      tlSectionRows.map(renderSlimCrewRow)
-                    )}
-                  </div>
-                </div>
-
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <div className="bg-slate-50 px-2.5 py-1 border-b border-slate-200 flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-900">
-                      Gate, Reefers &amp; Hoist ({gateSectionRows.length})
-                    </span>
-                    <span className="text-[10px] text-slate-400">Click row to edit / mark sick</span>
-                  </div>
-                  <div>
-                    {gateSectionRows.length === 0 ? (
-                      <div className="py-3 px-3 text-center text-xs text-slate-400 italic">
-                        No Gate/Reefer shifts loaded — click <strong>📋 Paste QRS Roster</strong>.
-                      </div>
-                    ) : (
-                      gateSectionRows.map(renderSlimCrewRow)
-                    )}
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* ================================================================= */}
-            {/* SECTION 2: TRAINS (TCT RECEIVING: GENERAL / REEFER / HAZ + 12H)    */}
+            {/* SECTION 2: TRAINS (TCT RECEIVING + YARD TRACKS 35 & 36 HANDOVER)  */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-indigo-300 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -2211,7 +2154,20 @@
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowVesselSelector(!showVesselSelector)}
+                    className={`px-2.5 py-1 rounded-lg font-semibold border ${
+                      showVesselSelector || selectedTrainVesselIds.length > 0
+                        ? "bg-indigo-100 text-indigo-950 border-indigo-400"
+                        : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
+                    }`}
+                  >
+                    {selectedTrainVesselIds.length > 0
+                      ? `🎯 Selected (${selectedTrainVesselIds.length})`
+                      : "🎯 Select Vessels"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setShowAllTrainVessels(!showAllTrainVessels)}
@@ -2223,7 +2179,7 @@
                   >
                     {showAllTrainVessels
                       ? `Showing All (${vesselsSchedule.length})`
-                      : `Show All Vessels (${vesselsSchedule.length})`}
+                      : `Show All (${vesselsSchedule.length})`}
                   </button>
                   <button
                     type="button"
@@ -2238,8 +2194,67 @@
                       ? "✕ Close Schedule Paste"
                       : "📋 Paste TCT / MetroPort Schedule"}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsTrainScheduleMinimized(!isTrainScheduleMinimized)}
+                    className="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300"
+                  >
+                    {isTrainScheduleMinimized ? "▼ Expand Schedule" : "▲ Minimize Schedule"}
+                  </button>
                 </div>
               </div>
+
+              {/* Select Specific Vessels Filter Bar */}
+              {showVesselSelector && (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-slate-800">
+                      Select Vessels to View ({selectedTrainVesselIds.length === 0 ? "All Active Shown" : `${selectedTrainVesselIds.length} Selected`})
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {selectedTrainVesselIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedTrainVesselIds([])}
+                          className="text-blue-700 hover:underline font-semibold"
+                        >
+                          Clear Filter (Show Default Window)
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowVesselSelector(false)}
+                        className="text-slate-500 hover:text-slate-900 font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  {vesselsSchedule.length === 0 ? (
+                    <p className="text-slate-400 italic">No vessels loaded yet.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+                      {vesselsSchedule.map((v) => {
+                        const isSelected = selectedTrainVesselIds.includes(v.id);
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            onClick={() => toggleTrainVesselSelection(v.id)}
+                            className={`px-2 py-1 rounded-lg font-mono text-[11px] font-semibold border transition ${
+                              isSelected
+                                ? "bg-indigo-600 text-white border-indigo-700"
+                                : "bg-white hover:bg-indigo-50 text-slate-800 border-slate-300"
+                            }`}
+                          >
+                            {isSelected ? "✓ " : ""}{v.vessel} ({v.voyage})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Inline TCT / MetroPort Paste Drawer Right Inside Trains Planner */}
               {showTrainPasteBox && (
@@ -2328,12 +2343,26 @@
                 </div>
               )}
 
-              {trainPlannerVessels.length === 0 ? (
+              {/* Collapsible Vessel Schedule Table */}
+              {isTrainScheduleMinimized ? (
+                <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span>
+                    Schedule minimized ({trainPlannerVessels.length} vessel(s) in current view).
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsTrainScheduleMinimized(false)}
+                    className="text-indigo-700 font-bold hover:underline"
+                  >
+                    Expand Vessel Table
+                  </button>
+                </div>
+              ) : trainPlannerVessels.length === 0 ? (
                 <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-4 text-center space-y-1.5">
                   <p className="text-xs font-bold text-slate-700">
                     {vesselsSchedule.length === 0
                       ? `No vessel schedule loaded for ${handoverDate}.`
-                      : `All ${vesselsSchedule.length} loaded vessel(s) are currently outside the active/12h window — click "Show All Vessels (${vesselsSchedule.length})" above to view them.`}
+                      : `No vessels match the current filter — click "Show All (${vesselsSchedule.length})" or clear selected vessels above.`}
                   </p>
                   <p className="text-[11px] text-slate-500">
                     Click <strong>📋 Paste TCT / MetroPort Schedule</strong> above to paste today&apos;s fresh TCT and MetroPort schedules.
@@ -2359,7 +2388,9 @@
                         <tr
                           key={v.id}
                           className={
-                            v.windowState === "OPEN"
+                            v.windowState === "CUTOFF_NOT_SAILED"
+                              ? "bg-rose-50/80 hover:bg-rose-100/70"
+                              : v.windowState === "OPEN"
                               ? "bg-white hover:bg-emerald-50/40"
                               : v.windowState === "OPENS_12H"
                               ? "bg-amber-50/40 hover:bg-amber-50"
@@ -2372,7 +2403,9 @@
                           <td className="py-2 px-2 whitespace-nowrap">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                                v.windowState === "OPEN"
+                                v.windowState === "CUTOFF_NOT_SAILED"
+                                  ? "bg-rose-100 text-rose-950 border-rose-400"
+                                  : v.windowState === "OPEN"
                                   ? "bg-emerald-100 text-emerald-900 border-emerald-300"
                                   : v.windowState === "OPENS_12H"
                                   ? "bg-amber-100 text-amber-950 border-amber-300"
@@ -2418,6 +2451,198 @@
                   </table>
                 </div>
               )}
+
+              {/* ============================================================= */}
+              {/* TRAIN HANDOVER BOX: 36 ROAD & 35 ROAD + NEXT IN/OUT + NOTES   */}
+              {/* ============================================================= */}
+              <div className="bg-slate-50 border border-indigo-200 rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                  <h3 className="text-xs font-bold text-indigo-950 uppercase tracking-wide">
+                    🛤️ Train Handover — Yard Tracks (36 Road &amp; 35 Road) &amp; Rail Movements
+                  </h3>
+                  <span className="text-[11px] text-slate-500">Live synced to {handoverDate} handover</span>
+                </div>
+
+                {/* Yard Tracks: 36 Road & 35 Road */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {/* 36 Road */}
+                  <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
+                        36 ROAD
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          currentTrainHandover.road36Status === "Good to Go"
+                            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                            : currentTrainHandover.road36Status === "Loading"
+                            ? "bg-blue-100 text-blue-900 border-blue-300"
+                            : currentTrainHandover.road36Status === "Unloading"
+                            ? "bg-amber-100 text-amber-900 border-amber-300"
+                            : currentTrainHandover.road36Status === "Hold / Issue"
+                            ? "bg-red-100 text-red-900 border-red-300"
+                            : "bg-slate-100 text-slate-600 border-slate-300"
+                        }`}
+                      >
+                        {currentTrainHandover.road36Status}
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={currentTrainHandover.road36Train}
+                        onChange={(e) => updateTrainHandoverFields({ road36Train: e.target.value.toUpperCase() })}
+                        placeholder="Train Name / ID on 36 Road..."
+                        className="flex-1 bg-slate-50 border border-slate-300 font-mono font-bold text-slate-900 rounded-lg px-2.5 py-1.5"
+                      />
+                      <select
+                        value={currentTrainHandover.road36Status}
+                        onChange={(e) => updateTrainHandoverFields({ road36Status: e.target.value })}
+                        className="bg-white border border-slate-300 font-semibold text-slate-900 rounded-lg px-2.5 py-1.5"
+                      >
+                        <option value="Empty / Clear">Empty / Clear</option>
+                        <option value="Unloading">Unloading</option>
+                        <option value="Loading">Loading</option>
+                        <option value="Good to Go">Good to Go</option>
+                        <option value="Hold / Issue">Hold / Issue</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* 35 Road */}
+                  <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
+                        35 ROAD
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          currentTrainHandover.road35Status === "Good to Go"
+                            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                            : currentTrainHandover.road35Status === "Loading"
+                            ? "bg-blue-100 text-blue-900 border-blue-300"
+                            : currentTrainHandover.road35Status === "Unloading"
+                            ? "bg-amber-100 text-amber-900 border-amber-300"
+                            : currentTrainHandover.road35Status === "Hold / Issue"
+                            ? "bg-red-100 text-red-900 border-red-300"
+                            : "bg-slate-100 text-slate-600 border-slate-300"
+                        }`}
+                      >
+                        {currentTrainHandover.road35Status}
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={currentTrainHandover.road35Train}
+                        onChange={(e) => updateTrainHandoverFields({ road35Train: e.target.value.toUpperCase() })}
+                        placeholder="Train Name / ID on 35 Road..."
+                        className="flex-1 bg-slate-50 border border-slate-300 font-mono font-bold text-slate-900 rounded-lg px-2.5 py-1.5"
+                      />
+                      <select
+                        value={currentTrainHandover.road35Status}
+                        onChange={(e) => updateTrainHandoverFields({ road35Status: e.target.value })}
+                        className="bg-white border border-slate-300 font-semibold text-slate-900 rounded-lg px-2.5 py-1.5"
+                      >
+                        <option value="Empty / Clear">Empty / Clear</option>
+                        <option value="Unloading">Unloading</option>
+                        <option value="Loading">Loading</option>
+                        <option value="Good to Go">Good to Go</option>
+                        <option value="Hold / Issue">Hold / Issue</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Next Inbound & Next Outbound */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-emerald-800 uppercase text-[11px] shrink-0">
+                      ⬇️ Next Inbound:
+                    </span>
+                    <input
+                      type="text"
+                      value={currentTrainHandover.nextInboundTrain}
+                      onChange={(e) => updateTrainHandoverFields({ nextInboundTrain: e.target.value.toUpperCase() })}
+                      placeholder="Train Name / #"
+                      className="flex-1 min-w-[120px] bg-slate-50 border border-slate-300 font-mono font-bold rounded-lg px-2.5 py-1"
+                    />
+                    <input
+                      type="text"
+                      value={currentTrainHandover.nextInboundEta}
+                      onChange={(e) => updateTrainHandoverFields({ nextInboundEta: e.target.value })}
+                      placeholder="ETA (e.g. 0830)"
+                      className="w-28 bg-slate-50 border border-slate-300 font-mono rounded-lg px-2.5 py-1"
+                    />
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-lg p-2.5 flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-indigo-800 uppercase text-[11px] shrink-0">
+                      ⬆️ Next Outbound:
+                    </span>
+                    <input
+                      type="text"
+                      value={currentTrainHandover.nextOutboundTrain}
+                      onChange={(e) => updateTrainHandoverFields({ nextOutboundTrain: e.target.value.toUpperCase() })}
+                      placeholder="Train Name / #"
+                      className="flex-1 min-w-[120px] bg-slate-50 border border-slate-300 font-mono font-bold rounded-lg px-2.5 py-1"
+                    />
+                    <input
+                      type="text"
+                      value={currentTrainHandover.nextOutboundEtd}
+                      onChange={(e) => updateTrainHandoverFields({ nextOutboundEtd: e.target.value })}
+                      placeholder="ETD (e.g. 1100)"
+                      className="w-28 bg-slate-50 border border-slate-300 font-mono rounded-lg px-2.5 py-1"
+                    />
+                  </div>
+                </div>
+
+                {/* Train Issues & Additional Information */}
+                <div className="space-y-2 text-xs">
+                  <form onSubmit={handleAddTrainNote} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={trainNoteDraft}
+                      onChange={(e) => setTrainNoteDraft(e.target.value)}
+                      placeholder="Add train issue, wagon fault, shunt delay, or additional rail handover note..."
+                      className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5"
+                    />
+                    <button
+                      type="submit"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-1.5 rounded-lg shrink-0"
+                    >
+                      + Add Train Note
+                    </button>
+                  </form>
+
+                  {currentTrainHandover.notesList.length > 0 && (
+                    <div className="space-y-1.5">
+                      {currentTrainHandover.notesList.map((note) => (
+                        <div
+                          key={note.id}
+                          className="bg-white border border-slate-200 border-l-4 border-l-indigo-500 rounded-lg px-3 py-1.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            {note.createdAt && (
+                              <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                                {note.createdAt}
+                              </span>
+                            )}
+                            <span className="text-slate-900 font-medium">{note.text}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTrainNote(note.id)}
+                            className="text-slate-400 hover:text-red-600 font-bold px-1"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </section>
 
             {/* ================================================================= */}
