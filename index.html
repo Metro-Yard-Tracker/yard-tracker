@@ -2141,6 +2141,166 @@
             </header>
 
             {/* ================================================================= */}
+            {/* SECTION 1: WHO IS WORKING (TL / TRAINS & GATE / REEFERS)          */}
+            {/* ================================================================= */}
+            <section className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
+                    👥 Who Is Working
+                  </h2>
+                  <span className="text-xs font-mono bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 rounded-full font-semibold">
+                    TL/Trains: {workingTlCount}
+                  </span>
+                  <span className="text-xs font-mono bg-emerald-50 border border-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full font-semibold">
+                    Gate/Reefers: {workingGateCount}
+                  </span>
+                  {sickCount > 0 && (
+                    <span className="text-xs font-mono bg-red-100 border border-red-300 text-red-900 px-2 py-0.5 rounded-full font-bold">
+                      Sick: {sickCount}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowOffDuty(!showOffDuty)}
+                    className={`px-2.5 py-1 rounded-lg font-semibold border ${
+                      showOffDuty
+                        ? "bg-slate-800 text-white border-slate-900"
+                        : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
+                    }`}
+                  >
+                    {showOffDuty ? "Hide RDO / Off" : "Show RDO / Off"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowQrsPasteBox(!showQrsPasteBox)}
+                    className={`px-3 py-1 rounded-lg font-bold shadow-xs ${
+                      showQrsPasteBox
+                        ? "bg-slate-800 text-white"
+                        : "bg-blue-600 hover:bg-blue-700 text-white"
+                    }`}
+                  >
+                    {showQrsPasteBox ? "✕ Close QRS Paste" : "📋 Paste QRS Roster"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowManageStaffModal(true)}
+                    className="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300"
+                  >
+                    + / - Staff
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearDayRoster}
+                    className="px-2.5 py-1 rounded-lg font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300"
+                  >
+                    Clear Day
+                  </button>
+                </div>
+              </div>
+
+              {/* Inline QRS PDF Copy-Paste Box */}
+              {showQrsPasteBox && (
+                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-blue-950">
+                        Paste QRS PDF Roster Text (Target Handover: {handoverDate})
+                      </span>
+                      <p className="text-[11px] text-slate-600">
+                        Copy directly from the QRS PDF and paste below. Automatically handles glued prefixes and multi-word surnames.
+                      </p>
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={5}
+                    autoFocus
+                    value={qrsPasteText}
+                    onChange={(e) => handleQrsTextChange(e.target.value)}
+                    placeholder="Paste QRS - Southdown PCC roster text here..."
+                    className="w-full bg-white border border-blue-300 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+
+                  {qrsParsePreview && (
+                    <div className="space-y-2">
+                      {pastedQrsMismatchesToday && (
+                        <div className="bg-amber-50 border-2 border-amber-400 text-amber-950 px-3 py-2 rounded-lg text-xs">
+                          <strong>⚠️ Date Mismatch Warning:</strong> The pasted QRS roster is for{" "}
+                          <strong>{qrsParsePreview.datesFound.join(", ")}</strong>, which does not match today&apos;s active 06:00 handover date (<strong>{opWindowInfo.opDate}</strong>).
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2">
+                        <div className="space-y-0.5">
+                          <span className="font-bold text-emerald-700 block">
+                            ✓ Matched {qrsParsePreview.matchedCount} shift entries ({qrsParsePreview.sawExplicitDate ? qrsParsePreview.datesFound.join(", ") : handoverDate})
+                          </span>
+                          {qrsParsePreview.unmatchedRows.length > 0 && (
+                            <span className="text-[11px] text-amber-700 block">
+                              {qrsParsePreview.unmatchedRows.length} unrecognized line(s) skipped
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={qrsParsePreview.matchedCount === 0}
+                          onClick={handleApplyQrsImport}
+                          className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold shadow-xs"
+                        >
+                          Populate Roster ({qrsParsePreview.matchedCount})
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {qrsImportFeedback && (
+                <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs px-3 py-1.5 rounded-lg flex items-center justify-between">
+                  <span>✓ {qrsImportFeedback}</span>
+                  <button type="button" onClick={() => setQrsImportFeedback("")} className="font-bold">✕</button>
+                </div>
+              )}
+
+              {/* Side-by-Side Slim Crew Columns */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {/* Left Column: TL / Trains */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                  <div className="bg-amber-50/90 border-b border-amber-200 px-3 py-1.5 flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-950 uppercase">TL / Trains</span>
+                    <span className="text-[11px] font-mono font-bold text-amber-900">{workingTlCount} Working</span>
+                  </div>
+                  {tlSectionRows.length === 0 ? (
+                    <div className="p-3 text-xs text-slate-400 italic text-center">
+                      No active TL / Train shifts assigned. Paste QRS or click &quot;Show RDO / Off&quot;.
+                    </div>
+                  ) : (
+                    <div>{tlSectionRows.map((p) => renderSlimCrewRow(p))}</div>
+                  )}
+                </div>
+
+                {/* Right Column: Gate / Reefers */}
+                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                  <div className="bg-emerald-50/90 border-b border-emerald-200 px-3 py-1.5 flex items-center justify-between">
+                    <span className="text-xs font-bold text-emerald-950 uppercase">Gate / Reefers</span>
+                    <span className="text-[11px] font-mono font-bold text-emerald-900">{workingGateCount} Working</span>
+                  </div>
+                  {gateSectionRows.length === 0 ? (
+                    <div className="p-3 text-xs text-slate-400 italic text-center">
+                      No active Gate / Reefer shifts assigned. Paste QRS or click &quot;Show RDO / Off&quot;.
+                    </div>
+                  ) : (
+                    <div>{gateSectionRows.map((p) => renderSlimCrewRow(p))}</div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            {/* ================================================================= */}
             {/* SECTION 2: TRAINS (TCT RECEIVING + YARD TRACKS 35 & 36 HANDOVER)  */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-indigo-300 p-4 shadow-xs space-y-3">
