@@ -663,6 +663,321 @@
       return { detectedType, records, skippedLines };
     }
 
+    // =========================================================================
+    // HISTORICAL HANDOVER SCANNER & MULTI-DATE AUTO-ROUTER
+    // =========================================================================
+    const HANDOVER_NICKNAME_MAP = {
+      kat: "Katrina Hutchinson",
+      katrina: "Katrina Hutchinson",
+      maia: "Madison Collenette",
+      madi: "Madison Collenette",
+      madison: "Madison Collenette",
+      shania: "Shania Shabneez",
+      bonnie: "Bonnie Falasi",
+      liz: "Elizabeth Jones",
+      elizabeth: "Elizabeth Jones",
+      hemant: "Hemant Vora",
+      pete: "Peter Herk",
+      peter: "Peter Herk",
+      iain: "Iain Hutchinson",
+      alfredo: "Alfred Belleza",
+      alfred: "Alfred Belleza",
+      thomas: "Thomas Brunton",
+      terance: "Terence Bailey",
+      terence: "Terence Bailey",
+      antz: "Anthony Hokai",
+      anthony: "Anthony Hokai",
+      sopian: "Saia Mataele",
+      shopian: "Saia Mataele",
+      saia: "Saia Mataele",
+      fernando: "Fernando De Mattos",
+      gareth: "Gareth Selby",
+      ian: "Ian Halim",
+      imo: "Imo Fuatai",
+      nehaad: "Nehaad Khan",
+      niemaia: "Niemaia Bola"
+    };
+
+    function parseHistoricalHandoverDate(text) {
+      const m = String(text || "").match(
+        /\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)?\s*(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i
+      );
+      if (!m) return null;
+      const months = {
+        january: "01", february: "02", march: "03", april: "04", may: "05", june: "06",
+        july: "07", august: "08", september: "09", october: "10", november: "11", december: "12"
+      };
+      const dd = m[1].padStart(2, "0");
+      const mm = months[m[2].toLowerCase()];
+      const yyyy = m[3];
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function parseHistoricalHandoversText(rawText, staffPool, fallbackDateIso) {
+      const normalized = String(rawText || "").replace(/\r\n?/g, "\n").trim();
+      if (!normalized) return [];
+
+      // Split multi-page / multi-shift document whenever a shift date header appears
+      const lines = normalized.split("\n");
+      const shiftBlocks = [];
+      let currentBlock = null;
+
+      lines.forEach((rawLine) => {
+        const line = rawLine.trim();
+        if (!line) return;
+        const foundDate = parseHistoricalHandoverDate(line);
+        const shiftTypeMatch = line.match(/\b(Day|Night)\s*Shift\b/i);
+        if (foundDate && (shiftTypeMatch || /HANDOVER|METROPORT/i.test(line))) {
+          if (currentBlock) shiftBlocks.push(currentBlock);
+          currentBlock = {
+            dateIso: foundDate,
+            shiftType: shiftTypeMatch ? `${shiftTypeMatch[1]} Shift` : "Shift",
+            headerLine: line,
+            lines: []
+          };
+        } else {
+          if (!currentBlock) {
+            currentBlock = {
+              dateIso: fallbackDateIso,
+              shiftType: "Shift",
+              headerLine: `Handover ${fallbackDateIso}`,
+              lines: []
+            };
+          }
+          currentBlock.lines.push(line);
+        }
+      });
+      if (currentBlock) shiftBlocks.push(currentBlock);
+
+      const resolveStaffByNick = (nick) => {
+        const key = String(nick || "").trim().toLowerCase().replace(/[^a-z]/g, "");
+        if (!key) return null;
+        const fullName = HANDOVER_NICKNAME_MAP[key];
+        if (fullName) {
+          return staffPool.find((s) => normKey(s.name) === normKey(fullName)) || null;
+        }
+        return staffPool.find((s) => s.name.toLowerCase().startsWith(key)) || null;
+      };
+
+      return shiftBlocks.map((blk, bIdx) => {
+        const rosterMap = {};
+        const tasksByCat = {
+          reefers: [],
+          return_to_shippers: [],
+          acfs: [],
+          bonneys: [],
+          kiwirail: [],
+          nexus: [],
+          ruakura: [],
+          container_connect: [],
+          gens: [],
+          other: [],
+          injuries_incidents: []
+        };
+        const trainNotes = [];
+
+        let activeBucket = "other";
+        const isNight = /night/i.test(blk.shiftType);
+        const defaultStart = isNight ? "1800" : "0600";
+        const defaultFinish = isNight ? "0600" : "1800";
+
+        const pushTask = (catId, text, containerRef = "") => {
+          const clean = String(text || "").replace(/^\|+|\|+$/g, "").trim();
+          if (!clean || clean.length < 2) return;
+          if (/^(Page\s*\d+|\d+|KiwiRail\.?|HANDOVER|METROPORT|AUCKLAND|EXPORTS|Imports)$/i.test(clean)) return;
+          if (tasksByCat[catId].some((t) => t.text === clean && t.containerRef === containerRef)) return;
+          tasksByCat[catId].push({
+            id: `bo-${Date.now()}-${bIdx}-${catId}-${tasksByCat[catId].length}`,
+            containerRef,
+            text: clean,
+            status: "Completed"
+          });
+        };
+
+        const assignStaffRole = (rawNamesStr, roleLabel, isSick = false, customTimes = null) => {
+          const tokens = String(rawNamesStr || "")
+            .split(/[,/&]+|\band\b/i)
+            .map((t) => t.trim())
+            .filter(Boolean);
+          tokens.forEach((tok) => {
+            const timePair = tok.match(/(\d{4})\s*[-–]?\s*(\d{4})/);
+            const singleTime = tok.match(/\b(\d{4})\b/);
+            const nameOnly = tok
+              .replace(/\b(starts\s+at|off\s+sick|lunch|key\s+lock.*|\d{4})\b/gi, "")
+              .replace(/[^A-Za-z\s]/g, "")
+              .trim();
+            const member = resolveStaffByNick(nameOnly);
+            if (!member) return;
+            const st = customTimes?.start || (timePair ? timePair[1] : singleTime ? singleTime[1] : defaultStart);
+            const fn = customTimes?.finish || (timePair ? timePair[2] : defaultFinish);
+            const sec = ["Gate", "Reefer"].includes(roleLabel) ? "Gate" : "TL";
+            rosterMap[member.id] = {
+              staffId: member.id,
+              section: sec,
+              role: isSick ? (member.defaultRole || "Gate") : roleLabel,
+              start: isSick ? "" : st,
+              finish: isSick ? "" : fn,
+              isOff: isSick,
+              offLabel: isSick ? "Sick Leave" : "",
+              isSick,
+              coveredBy: "",
+              notes: isSick ? "Sick Leave (Imported)" : ""
+            };
+          });
+        };
+
+        blk.lines.forEach((rawLine) => {
+          const line = rawLine.replace(/\[Page\s*\d+\]/gi, "").trim();
+          if (!line) return;
+
+          // Detect Team / Roster lines
+          if (/\b(Train\/TL|Train:|Gate\s*\/\s*Reefer|Gate:|TL:|Reefer:|OFF\s+SICK)\b/i.test(line)) {
+            const tlTrainMatch = line.match(/Train\/TL:\s*([A-Za-z]+)\s*(\d{4})?\s*(\d{4})?/i);
+            if (tlTrainMatch) {
+              assignStaffRole(tlTrainMatch[1], "TL", false, {
+                start: tlTrainMatch[2] || defaultStart,
+                finish: tlTrainMatch[3] || defaultFinish
+              });
+            }
+            const gateRfrMatch = line.match(/Gate\s*\/\s*Reefer:\s*([A-Za-z]+)\s*(\d{4})?\s*[-–]?\s*(\d{4})?/i);
+            if (gateRfrMatch) {
+              assignStaffRole(gateRfrMatch[1], "Gate", false, {
+                start: gateRfrMatch[2] || defaultStart,
+                finish: gateRfrMatch[3] || defaultFinish
+              });
+            }
+            const trainOnlyMatch = line.match(/\bTrain[:\s]+([A-Za-z\s/&]+?)(?=\b1800\b|\bGate|\bTL|\bReefer|\bPlease|\bWagon|\|)/i);
+            if (trainOnlyMatch) assignStaffRole(trainOnlyMatch[1], "Train");
+
+            const gateOnlyMatch = line.match(/\bGate:\s*([A-Za-z\s,&]+?)(?=\bTL|\bReefer|\b0800|\b1800|\|)/i);
+            if (gateOnlyMatch) assignStaffRole(gateOnlyMatch[1], "Gate");
+
+            const tlOnlyMatch = line.match(/\bTL:\s*([A-Za-z\s,&]+?)(?=\bReefer|\bGate|\bTrain|\b\(From|\|)/i);
+            if (tlOnlyMatch) assignStaffRole(tlOnlyMatch[1], "TL");
+
+            const rfrOnlyMatch = line.match(/\bReefer:\s*([A-Za-z\s,&]+?)(?=\||$)/i);
+            if (rfrOnlyMatch) assignStaffRole(rfrOnlyMatch[1], "Reefer");
+
+            const sickMatch = line.match(/OFF\s+SICK\s+([A-Za-z]+)/i);
+            if (sickMatch) assignStaffRole(sickMatch[1], "Gate", true);
+
+            const keyMatch = line.match(/KEY\s+LOCK\s+FOR\s+THE\s+ROOM\s+(\d{4})/i);
+            if (keyMatch) pushTask("other", `Key lock for the room: ${keyMatch[1]}`);
+            return;
+          }
+
+          // Section switching headers
+          if (/^Permanent\s+X\s+Grids/i.test(line)) {
+            activeBucket = "other";
+            pushTask("other", "Permanent X Grids:");
+            return;
+          }
+          if (/^Return\s+to\s*$/i.test(line) || /^shippers$/i.test(line)) {
+            activeBucket = "return_to_shippers";
+            return;
+          }
+          if (/^ACFS:/i.test(line)) {
+            activeBucket = "acfs";
+            return;
+          }
+          if (/^Bonney's:/i.test(line)) {
+            activeBucket = "bonneys";
+            return;
+          }
+          if (/^KIWI\s*RAIL/i.test(line)) {
+            activeBucket = "kiwirail";
+            return;
+          }
+          if (/^Nexus$/i.test(line)) {
+            activeBucket = "nexus";
+            return;
+          }
+          if (/^Ruakura:/i.test(line)) {
+            activeBucket = "ruakura";
+            return;
+          }
+          if (/^Reefer\s+Malfunction\s+Reports/i.test(line) || /^Maersk\s+Reefer\s+Manual\s+Monitoring/i.test(line)) {
+            activeBucket = "reefers";
+            pushTask("reefers", line);
+            return;
+          }
+          if (/^NEW\s+LOAD\s+REQUIREMENT\s+FOR\s+RUAKURA/i.test(line)) {
+            activeBucket = "ruakura";
+            pushTask("ruakura", line);
+            return;
+          }
+          if (/^STG-HUB/i.test(line)) {
+            activeBucket = "acfs";
+            pushTask("acfs", line);
+            return;
+          }
+
+          // Gens table rows
+          if (/\|\s*Gens\s*\|/i.test(line) || /\b(WEB\d+|POT\d+|WE\d+)\b/i.test(line)) {
+            const genChunks = line
+              .replace(/\|\s*Gens\s*\|/i, "")
+              .split("|")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            genChunks.forEach((chunk) => {
+              const codeMatch = chunk.match(/\b((?:WEB|POT|WE)\d+)\b/i);
+              pushTask("gens", chunk, codeMatch ? codeMatch[1].toUpperCase() : "");
+            });
+            return;
+          }
+
+          // Injuries / Incidents table rows
+          if (/Injuries\/\s*incidents:/i.test(line) || /\b(Strop|PDU|50E\s+has\s+a\s+Tag)\b/i.test(line)) {
+            const incChunks = line
+              .replace(/\|\s*Injuries\/\s*incidents:\s*Information\s*\|/i, "")
+              .split("|")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            incChunks.forEach((chunk) => pushTask("injuries_incidents", chunk));
+            return;
+          }
+
+          // Container numbers (e.g., TCLU1911231, CGMU3097638)
+          const cntrMatch = line.match(/^([A-Z]{4}\d{7})\b(.*)$/);
+          if (cntrMatch) {
+            const cNo = cntrMatch[1].toUpperCase();
+            const rest = cntrMatch[2].trim();
+            if (/return\s+to\s+shipper/i.test(rest)) {
+              pushTask("return_to_shippers", `${cNo} ${rest}`.trim(), cNo);
+            } else {
+              pushTask(activeBucket, rest ? `${cNo} ${rest}` : `${cNo} — On hold / Return to shipper`, cNo);
+            }
+            return;
+          }
+
+          // Rail / Train movement notes
+          if (/\b(MP\d+\/\d+|MR\s+trains|Wagon\s+consists|IPA\s+WAGONS)\b/i.test(line)) {
+            trainNotes.push(line);
+          }
+
+          if (/Safety\s+(moment|is\s+the\s+moment)/i.test(line)) {
+            pushTask("injuries_incidents", line);
+            return;
+          }
+
+          pushTask(activeBucket, line);
+        });
+
+        const totalTasks = Object.values(tasksByCat).reduce((acc, arr) => acc + arr.length, 0);
+        return {
+          id: `shift-blk-${bIdx}`,
+          dateIso: blk.dateIso,
+          shiftType: blk.shiftType,
+          headerLine: blk.headerLine,
+          rosterMap,
+          rosterCount: Object.keys(rosterMap).length,
+          tasksByCat,
+          totalTasks,
+          trainNotes
+        };
+      });
+    }
+
     function HandoverApp() {
       const [opWindowInfo, setOpWindowInfo] = useState(() => {
         const now = new Date();
@@ -759,6 +1074,27 @@
       const [lateStatusFilter, setLateStatusFilter] = useState("all");
       const [lateFilterQuery, setLateFilterQuery] = useState("");
 
+      // =======================================================================
+      // BACK OFFICE STATE (LOGIN: GARETH + PIN [DEFAULT 0000 SILENT])
+      // =======================================================================
+      const [showBackOfficeModal, setShowBackOfficeModal] = useState(false);
+      const [isBackOfficeAuthed, setIsBackOfficeAuthed] = useState(false);
+      const [backOfficeStoredPin, setBackOfficeStoredPin] = useState("0000");
+      const [boLoginUser, setBoLoginUser] = useState("");
+      const [boLoginPin, setBoLoginPin] = useState("");
+      const [boLoginError, setBoLoginError] = useState("");
+
+      const [showChangePinPanel, setShowChangePinPanel] = useState(false);
+      const [boNewPin, setBoNewPin] = useState("");
+      const [boConfirmPin, setBoConfirmPin] = useState("");
+      const [boPinFeedback, setBoPinFeedback] = useState("");
+
+      const [boScanText, setBoScanText] = useState("");
+      const [boMarkAllCompleted, setBoMarkAllCompleted] = useState(true);
+      const [boParsedShifts, setBoParsedShifts] = useState([]);
+      const [boIsScanningFile, setBoIsScanningFile] = useState(false);
+      const [boScanStatusMsg, setBoScanStatusMsg] = useState("");
+
       const isViewingDifferentOpDate = handoverDate !== opWindowInfo.opDate;
 
       const pastedQrsMismatchesToday = useMemo(() => {
@@ -847,6 +1183,17 @@
           setSavedHandovers(val && typeof val === "object" ? val : {});
         });
 
+        const boPinRef = db.ref("handover_backoffice_config/pin");
+        boPinRef.on("value", (snap) => {
+          const val = snap.val();
+          if (val && typeof val === "string" && val.trim().length > 0) {
+            setBackOfficeStoredPin(val.trim());
+          } else {
+            boPinRef.set("0000");
+            setBackOfficeStoredPin("0000");
+          }
+        });
+
         return () => {
           staffRef.off();
           dailyRef.off();
@@ -855,8 +1202,224 @@
           vesselsByDateRef.off();
           trainHandoverRef.off();
           savedRef.off();
+          boPinRef.off();
         };
       }, []);
+
+      // =======================================================================
+      // BACK OFFICE LOGIN, PIN UPDATE, & HISTORICAL SCANNER HANDLERS
+      // =======================================================================
+      const handleBackOfficeLoginSubmit = (e) => {
+        e.preventDefault();
+        const userNorm = boLoginUser.trim().toLowerCase();
+        const pinClean = boLoginPin.trim();
+        if (userNorm !== "gareth") {
+          setBoLoginError("Invalid username. Access restricted.");
+          return;
+        }
+        if (!pinClean || pinClean !== backOfficeStoredPin) {
+          setBoLoginError("Incorrect PIN.");
+          return;
+        }
+        setIsBackOfficeAuthed(true);
+        setBoLoginError("");
+        setBoLoginPin("");
+      };
+
+      const handleUpdateBackOfficePin = (e) => {
+        e.preventDefault();
+        const p1 = boNewPin.trim();
+        const p2 = boConfirmPin.trim();
+        if (p1.length < 4) {
+          setBoPinFeedback("PIN must be at least 4 characters/digits.");
+          return;
+        }
+        if (p1 !== p2) {
+          setBoPinFeedback("New PIN and confirmation do not match.");
+          return;
+        }
+        setBackOfficeStoredPin(p1);
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref("handover_backoffice_config/pin").set(p1);
+        }
+        setBoNewPin("");
+        setBoConfirmPin("");
+        setBoPinFeedback("PIN updated successfully.");
+        setShowChangePinPanel(false);
+      };
+
+      const handleBoScanTextChange = (txt) => {
+        setBoScanText(txt);
+        if (!txt.trim()) {
+          setBoParsedShifts([]);
+          return;
+        }
+        setBoParsedShifts(parseHistoricalHandoversText(txt, staffPool, handoverDate));
+      };
+
+      const handleBoUpdateShiftDate = (idx, newDateIso) => {
+        setBoParsedShifts((prev) =>
+          prev.map((s, i) => (i === idx ? { ...s, dateIso: newDateIso } : s))
+        );
+      };
+
+      const handleBoFileUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setBoIsScanningFile(true);
+        setBoScanStatusMsg(`Scanning "${file.name}" and extracting handover sections...`);
+
+        try {
+          const base64Data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const res = String(reader.result || "");
+              const commaIdx = res.indexOf(",");
+              resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+
+          const mimeType = file.type || "application/pdf";
+          const apiKey = "";
+          const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+          const prompt =
+            "Transcribe ALL pages of this KiwiRail / Metroport Auckland shift handover document accurately into plain text preserving each shift date header (e.g. 'Saturday 28th November 2026 – Day Shift'), section headings (Return to shippers, ACFS, Bonney's, KIWI RAIL, Nexus, Ruakura, Team, Gens, Injuries/ incidents), container numbers, and all notes verbatim.";
+
+          const payload = {
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { text: prompt },
+                  {
+                    inlineData: {
+                      mimeType,
+                      data: base64Data
+                    }
+                  }
+                ]
+              }
+            ]
+          };
+
+          let response = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            response = await fetch(apiUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            });
+            if (response.ok) break;
+            await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
+          }
+
+          if (!response || !response.ok) {
+            throw new Error("Document OCR request failed. You can also paste the text directly below.");
+          }
+
+          const result = await response.json();
+          const extractedText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          if (!extractedText.trim()) {
+            throw new Error("No readable text returned from scan.");
+          }
+
+          setBoScanText(extractedText);
+          const parsed = parseHistoricalHandoversText(extractedText, staffPool, handoverDate);
+          setBoParsedShifts(parsed);
+          setBoScanStatusMsg(`✓ Extracted ${parsed.length} shift handover(s) from "${file.name}".`);
+        } catch (err) {
+          setBoScanStatusMsg(`⚠️ ${err.message || "Could not read file."}`);
+        } finally {
+          setBoIsScanningFile(false);
+          e.target.value = "";
+        }
+      };
+
+      const handleCommitBackOfficeImport = () => {
+        if (boParsedShifts.length === 0) return;
+
+        const targetStatus = boMarkAllCompleted ? "Completed" : "Follow Up";
+        const nextTasksAll = { ...handoverTasksByDate };
+        const nextRosterAll = { ...dailyRosterByDate };
+        const nextTrainAll = { ...trainHandoverByDate };
+        let totalImportedTasks = 0;
+        let firstImportedDate = boParsedShifts[0].dateIso;
+
+        boParsedShifts.forEach((blk) => {
+          const dIso = blk.dateIso || handoverDate;
+          if (!firstImportedDate) firstImportedDate = dIso;
+
+          // 1. Merge roster entries for that date
+          if (blk.rosterCount > 0) {
+            nextRosterAll[dIso] = {
+              ...(nextRosterAll[dIso] || {}),
+              ...blk.rosterMap
+            };
+            if (window.firebase && firebase.apps.length) {
+              firebase.database().ref(`handover_daily_roster_v2/${dIso}`).set(nextRosterAll[dIso]);
+            }
+          }
+
+          // 2. Merge category box items with selected status
+          const dayCats = { ...(nextTasksAll[dIso] || {}) };
+          HANDOVER_CATEGORIES.forEach((cat) => {
+            const incoming = (blk.tasksByCat[cat.id] || []).map((item) => ({
+              ...item,
+              status: targetStatus
+            }));
+            if (incoming.length > 0) {
+              const existing = Array.isArray(dayCats[cat.id]) ? dayCats[cat.id] : [];
+              dayCats[cat.id] = [...existing, ...incoming];
+              totalImportedTasks += incoming.length;
+            }
+          });
+          nextTasksAll[dIso] = dayCats;
+          if (window.firebase && firebase.apps.length) {
+            firebase.database().ref(`handover_category_tasks/${dIso}`).set(dayCats);
+          }
+
+          // 3. Merge train notes if present
+          if (blk.trainNotes && blk.trainNotes.length > 0) {
+            const existingTrain = nextTrainAll[dIso] || {
+              road36Train: "",
+              road36Status: "Empty / Clear",
+              road35Train: "",
+              road35Status: "Empty / Clear",
+              nextInboundTrain: "",
+              nextInboundEta: "",
+              nextOutboundTrain: "",
+              nextOutboundEtd: "",
+              notesList: []
+            };
+            const appendedTrainNotes = blk.trainNotes.map((txt, idx) => ({
+              id: `bo-tn-${Date.now()}-${idx}`,
+              text: txt,
+              createdAt: blk.shiftType
+            }));
+            nextTrainAll[dIso] = {
+              ...existingTrain,
+              notesList: [...(existingTrain.notesList || []), ...appendedTrainNotes]
+            };
+            if (window.firebase && firebase.apps.length) {
+              firebase.database().ref(`handover_train_yard_v1/${dIso}`).set(nextTrainAll[dIso]);
+            }
+          }
+        });
+
+        setDailyRosterByDate(nextRosterAll);
+        setHandoverTasksByDate(nextTasksAll);
+        setTrainHandoverByDate(nextTrainAll);
+        if (firstImportedDate) setHandoverDate(firstImportedDate);
+
+        setBoScanStatusMsg(
+          `✓ Saved ${totalImportedTasks} handover entries across ${boParsedShifts.length} date(s) (${targetStatus}).`
+        );
+        setBoParsedShifts([]);
+        setBoScanText("");
+      };
 
       // =======================================================================
       // LATE RECEIVALS STATE (Declared above vessel import handler)
@@ -1905,152 +2468,282 @@
           </datalist>
 
           {/* ================================================================= */}
-          {/* SCHEDULE CHANGE ALERT POP-UP MODAL (ON ARRIVAL/SAIL/CUTOFF CHANGE)*/}
+          {/* ADMIN MODAL (LOGIN: GARETH + PIN & HANDOVER ARCHIVE SCANNER)      */}
           {/* ================================================================= */}
-          {scheduleChangeAlerts && (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-white border-2 border-amber-400 rounded-2xl shadow-2xl max-w-2xl w-full p-5 space-y-4">
-                <div className="flex items-start justify-between border-b border-slate-200 pb-3">
-                  <div>
-                    <h3 className="text-base font-bold text-amber-950 flex items-center gap-2">
-                      <span>⚠️ Vessel Schedule Changes Detected ({scheduleChangeAlerts.sourceType})</span>
-                    </h3>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      The pasted {scheduleChangeAlerts.sourceType} schedule updated existing vessel Arrival, Departure, or Cut-Off times:
-                    </p>
+          {showBackOfficeModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+                <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-lg">🔐</span>
+                    <div>
+                      <h3 className="text-sm font-bold tracking-wide uppercase">
+                        Admin — Historical Handover Scanner &amp; Archive
+                      </h3>
+                      <p className="text-[11px] text-slate-300">
+                        Scan or paste past shift handovers to auto-assign by date and category box
+                      </p>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setScheduleChangeAlerts(null)}
-                    className="text-slate-500 hover:text-slate-900 text-xs bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300"
-                  >
-                    ✕ Dismiss
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {isBackOfficeAuthed && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowChangePinPanel(!showChangePinPanel);
+                            setBoPinFeedback("");
+                          }}
+                          className="text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 px-2.5 py-1 rounded-lg font-semibold"
+                        >
+                          🔑 Change PIN
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsBackOfficeAuthed(false);
+                            setShowChangePinPanel(false);
+                            setBoLoginPin("");
+                          }}
+                          className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 px-2.5 py-1 rounded-lg"
+                        >
+                          Lock
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowBackOfficeModal(false)}
+                      className="text-xs bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg border border-slate-600"
+                    >
+                      ✕ Close
+                    </button>
+                  </div>
                 </div>
 
-                <div className="max-h-80 overflow-y-auto space-y-2.5">
-                  {scheduleChangeAlerts.changes.map((chg, idx) => (
-                    <div key={idx} className="bg-amber-50/80 border border-amber-300 rounded-xl p-3 text-xs space-y-1.5">
+                {!isBackOfficeAuthed ? (
+                  <form onSubmit={handleBackOfficeLoginSubmit} className="p-6 max-w-sm mx-auto w-full space-y-4">
+                    <div className="text-center space-y-1">
+                      <h4 className="text-base font-bold text-slate-900">Admin Sign In</h4>
+                      <p className="text-xs text-slate-500">Enter your username and PIN to continue</p>
+                    </div>
+
+                    {boLoginError && (
+                      <div className="bg-red-50 border border-red-300 text-red-800 text-xs font-semibold px-3 py-2 rounded-lg">
+                        {boLoginError}
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-bold text-slate-700">Username</label>
+                      <input
+                        type="text"
+                        autoFocus
+                        autoComplete="off"
+                        value={boLoginUser}
+                        onChange={(e) => setBoLoginUser(e.target.value)}
+                        placeholder="Enter username"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-xs font-bold text-slate-700">PIN</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="new-password"
+                        value={boLoginPin}
+                        onChange={(e) => setBoLoginPin(e.target.value)}
+                        placeholder="••••"
+                        className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs"
+                    >
+                      Unlock Admin
+                    </button>
+                  </form>
+                ) : (
+                  <div className="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+                    {showChangePinPanel && (
+                      <form
+                        onSubmit={handleUpdateBackOfficePin}
+                        className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex flex-wrap items-end gap-3"
+                      >
+                        <div>
+                          <label className="block text-[11px] font-bold text-amber-950 mb-1">New PIN</label>
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            autoComplete="new-password"
+                            value={boNewPin}
+                            onChange={(e) => setBoNewPin(e.target.value)}
+                            placeholder="New PIN"
+                            className="bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 font-mono text-xs w-32"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-amber-950 mb-1">Confirm New PIN</label>
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            autoComplete="new-password"
+                            value={boConfirmPin}
+                            onChange={(e) => setBoConfirmPin(e.target.value)}
+                            placeholder="Confirm PIN"
+                            className="bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 font-mono text-xs w-32"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+                        >
+                          Save New PIN
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowChangePinPanel(false)}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700"
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    )}
+
+                    {boPinFeedback && (
+                      <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 px-3 py-2 rounded-lg font-semibold flex items-center justify-between">
+                        <span>✓ {boPinFeedback}</span>
+                        <button type="button" onClick={() => setBoPinFeedback("")}>✕</button>
+                      </div>
+                    )}
+
+                    {/* Scanner Upload & Paste Controls */}
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono font-bold text-slate-900 text-sm">
-                          {chg.vessel} <span className="text-indigo-700">({chg.voyage})</span>
-                        </span>
-                        {chg.affectedContainers && chg.affectedContainers.length > 0 && (
-                          <span className="px-2 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 font-bold text-[11px]">
-                            ⚠️ Active Late Receivals: {chg.affectedContainers.join(", ")}
+                        <div>
+                          <span className="font-bold text-slate-900 text-sm block">
+                            1. Upload Scanned Handover (PDF / Image) or Paste Text
                           </span>
+                          <span className="text-[11px] text-slate-600">
+                            Automatically detects multiple shift dates in a single file and routes notes into Reefers, Return to Shippers, ACFS, Bonney&apos;s, KiwiRail, Nexus, Ruakura, Gens, Incidents, and Roster.
+                          </span>
+                        </div>
+                        <label className="cursor-pointer px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs shrink-0">
+                          {boIsScanningFile ? "⏳ Scanning Document..." : "📄 Scan PDF / Image File"}
+                          <input
+                            type="file"
+                            accept=".pdf,image/*"
+                            disabled={boIsScanningFile}
+                            onChange={handleBoFileUpload}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      <textarea
+                        rows={5}
+                        value={boScanText}
+                        onChange={(e) => handleBoScanTextChange(e.target.value)}
+                        placeholder="Or paste copied handover text from one or multiple shifts here..."
+                        className="w-full bg-white border border-slate-300 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <label className="flex items-center gap-2 cursor-pointer select-none bg-emerald-50 border border-emerald-300 px-3 py-1.5 rounded-lg">
+                          <input
+                            type="checkbox"
+                            checked={boMarkAllCompleted}
+                            onChange={(e) => setBoMarkAllCompleted(e.target.checked)}
+                            className="w-4 h-4 accent-emerald-600 rounded"
+                          />
+                          <span className="font-bold text-emerald-950">
+                            Mark all imported tasks &amp; items as Completed
+                          </span>
+                        </label>
+
+                        {boParsedShifts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={handleCommitBackOfficeImport}
+                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs"
+                          >
+                            💾 Auto-Assign &amp; Save {boParsedShifts.length} Shift(s)
+                          </button>
                         )}
                       </div>
-                      <div className="space-y-1">
-                        {chg.diffs.map((d, dIdx) => (
-                          <div key={dIdx} className="font-mono text-xs flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-slate-700 w-32">{d.field}:</span>
-                            <span className="line-through text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                              {d.oldVal}
-                            </span>
-                            <span className="font-bold text-amber-800">→</span>
-                            <span className="font-bold text-red-900 bg-red-100 px-1.5 py-0.5 rounded border border-red-300">
-                              {d.newVal}
-                            </span>
+                    </div>
+
+                    {boScanStatusMsg && (
+                      <div className="bg-indigo-50 border border-indigo-200 text-indigo-950 px-3 py-2 rounded-lg font-semibold flex items-center justify-between">
+                        <span>{boScanStatusMsg}</span>
+                        <button type="button" onClick={() => setBoScanStatusMsg("")}>✕</button>
+                      </div>
+                    )}
+
+                    {/* Parsed Shift Blocks Preview */}
+                    {boParsedShifts.length > 0 && (
+                      <div className="space-y-3">
+                        <div className="font-bold text-slate-800 uppercase tracking-wide">
+                          2. Detected Shift Handovers ({boParsedShifts.length}) — Verify Dates &amp; Category Routing
+                        </div>
+                        {boParsedShifts.map((blk, idx) => (
+                          <div key={blk.id} className="bg-white border border-slate-300 rounded-xl p-3 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                              <div>
+                                <span className="font-bold text-slate-900 text-xs">{blk.headerLine}</span>
+                                <span className="ml-2 text-[11px] font-mono text-indigo-700">
+                                  ({blk.totalTasks} box items • {blk.rosterCount} staff matched)
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] font-semibold text-slate-600">Target Date:</span>
+                                <input
+                                  type="date"
+                                  value={blk.dateIso}
+                                  onChange={(e) => handleBoUpdateShiftDate(idx, e.target.value)}
+                                  className="bg-slate-50 border border-slate-300 rounded px-2 py-1 font-mono font-bold text-xs"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                              {HANDOVER_CATEGORIES.map((cat) => {
+                                const items = blk.tasksByCat[cat.id] || [];
+                                if (items.length === 0) return null;
+                                return (
+                                  <div key={cat.id} className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1">
+                                    <div className="font-bold text-[11px] text-slate-800 flex items-center justify-between">
+                                      <span>{cat.label}</span>
+                                      <span className="font-mono text-[10px] bg-white border border-slate-300 px-1.5 rounded">
+                                        {items.length}
+                                      </span>
+                                    </div>
+                                    <ul className="space-y-0.5 text-[11px] text-slate-700 max-h-28 overflow-y-auto">
+                                      {items.map((it) => (
+                                        <li key={it.id} className="truncate" title={it.text}>
+                                          {it.containerRef && (
+                                            <span className="font-mono font-bold text-amber-900 mr-1">
+                                              [{it.containerRef}]
+                                            </span>
+                                          )}
+                                          {it.text}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         ))}
                       </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setScheduleChangeAlerts(null)}
-                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold shadow-xs"
-                  >
-                    Acknowledge Changes
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ================================================================= */}
-          {/* MANAGE PCC STAFF MODAL                                            */}
-          {/* ================================================================= */}
-          {showManageStaffModal && (
-            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-2xl w-full p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Manage PCC Office Staff</h3>
-                    <p className="text-xs text-slate-500">Add or remove staff members and set their home roster group</p>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowManageStaffModal(false)}
-                    className="text-slate-500 hover:text-slate-900 text-xs bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-300"
-                  >
-                    ✕ Close
-                  </button>
-                </div>
-
-                <form onSubmit={handleAddNewStaff} className="flex flex-wrap items-center gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
-                  <input
-                    type="text"
-                    value={newStaffName}
-                    onChange={(e) => setNewStaffName(e.target.value)}
-                    placeholder="Full Name (e.g. John Smith)"
-                    className="flex-1 min-w-[160px] bg-white border border-slate-300 text-slate-900 rounded-lg px-2.5 py-1.5"
-                  />
-                  <select
-                    value={newStaffSection}
-                    onChange={(e) => setNewStaffSection(e.target.value)}
-                    className="bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5"
-                  >
-                    <option value="TL">TL / Trains Group</option>
-                    <option value="Gate">Gate / Reefers Group</option>
-                  </select>
-                  <select
-                    value={newStaffRole}
-                    onChange={(e) => setNewStaffRole(e.target.value)}
-                    className="bg-white border border-slate-300 text-slate-800 rounded-lg px-2.5 py-1.5"
-                  >
-                    {ROLE_OPTIONS.map((r) => (
-                      <option key={r} value={r}>{r}</option>
-                    ))}
-                  </select>
-                  <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-3.5 py-1.5 rounded-lg">
-                    + Add Staff
-                  </button>
-                </form>
-
-                <div className="max-h-72 overflow-y-auto divide-y divide-slate-200 border border-slate-200 rounded-xl">
-                  {staffPool.map((m) => (
-                    <div key={m.id} className="px-3 py-2 flex items-center justify-between text-xs bg-white">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-900">{m.name}</span>
-                        <span className="font-mono text-[11px] text-slate-500">({getQrsCodeForFullName(m.name)})</span>
-                        <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-700 text-[10px] font-semibold">
-                          {m.section === "TL" ? "TL / Trains" : "Gate / Reefers"}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveStaff(m.id)}
-                        className="text-red-600 hover:text-red-800 font-semibold px-2 py-0.5"
-                      >
-                        ✕ Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex justify-between items-center pt-1 text-xs">
-                  <button type="button" onClick={handleResetDefaultStaffPool} className="text-slate-500 hover:text-slate-800 underline">
-                    Reset to Default 19 PCC Staff
-                  </button>
-                  <button type="button" onClick={() => setShowManageStaffModal(false)} className="px-4 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">
-                    Done
-                  </button>
-                </div>
+                )}
               </div>
             </div>
           )}
@@ -2113,94 +2806,37 @@
                   <button type="button" onClick={handleSaveDailyHandoverRecord} className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs">
                     💾 Save Handover
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowBackOfficeModal(true);
+                      setBoLoginError("");
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold shadow-xs"
+                  >
+                    🔐 Admin
+                  </button>
                 </div>
               </div>
 
-              {isViewingDifferentOpDate && (
-                <div className="bg-amber-50 border-2 border-amber-400 text-amber-950 text-xs px-3.5 py-2 rounded-xl flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">⚠️</span>
-                    <span>
-                      <strong>Date Notice:</strong> You are viewing <strong>{formatDisplayDate(handoverDate)} ({handoverDate})</strong>. Today&apos;s active 06:00 handover date is <strong>{formatDisplayDate(opWindowInfo.opDate)} ({opWindowInfo.opDate})</strong> (06:00 → 06:00 next day).
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setHandoverDate(opWindowInfo.opDate)}
-                    className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold shrink-0"
-                  >
-                    Switch to Today&apos;s 06:00 Handover
-                  </button>
-                </div>
-              )}
-
-              {carryOverFeedback && (
-                <div className="bg-amber-50 border border-amber-300 text-amber-900 text-xs px-3 py-1.5 rounded-lg flex items-center justify-between">
-                  <span>{carryOverFeedback}</span>
-                  <button type="button" onClick={() => setCarryOverFeedback("")} className="font-bold">✕</button>
-                </div>
-              )}
-
-              {handoverSearchQuery.trim() !== "" && (
-                <div className="bg-slate-50 border border-blue-300 rounded-xl p-3 space-y-1.5 text-xs">
-                  <div className="font-bold text-blue-800">Search Matches ({handoverSearchResults.length})</div>
-                  {handoverSearchResults.length === 0 ? (
-                    <p className="text-slate-500 italic">No matches found.</p>
-                  ) : (
-                    handoverSearchResults.map((hit, idx) => (
-                      <div key={idx} className="bg-white border border-slate-200 rounded-lg p-2 flex items-center justify-between gap-2">
-                        <div>
-                          <span className="font-mono font-bold text-indigo-700 mr-2">{hit.dateIso}</span>
-                          <span className="font-bold text-slate-800 mr-2">[{hit.sourceLabel}]</span>
-                          {hit.refCode && <span className="font-mono font-bold text-amber-800 mr-2">{hit.refCode}</span>}
-                          <span className="text-slate-700">{hit.summary}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHandoverDate(hit.dateIso);
-                            setHandoverSearchQuery("");
-                          }}
-                          className="px-2.5 py-1 rounded bg-blue-600 text-white font-semibold shrink-0"
-                        >
-                          Open Day
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </header>
-
-            {/* ================================================================= */}
-            {/* SECTION 1: WHO IS WORKING (TL / TRAINS & GATE / REEFERS)          */}
-            {/* ================================================================= */}
-            <section className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    👥 Who Is Working
-                  </h2>
-                  <span className="text-xs font-mono bg-amber-50 border border-amber-200 text-amber-900 px-2 py-0.5 rounded-full font-semibold">
-                    TL/Trains: {workingTlCount}
-                  </span>
-                  <span className="text-xs font-mono bg-emerald-50 border border-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full font-semibold">
-                    Gate/Reefers: {workingGateCount}
-                  </span>
+              {/* Who Is Working Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-slate-900 uppercase tracking-wide">👥 Who Is Working</span>
                   {sickCount > 0 && (
-                    <span className="text-xs font-mono bg-red-100 border border-red-300 text-red-900 px-2 py-0.5 rounded-full font-bold">
-                      Sick: {sickCount}
+                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-900 border border-red-300 font-bold text-[11px]">
+                      {sickCount} Sick
                     </span>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setShowOffDuty(!showOffDuty)}
                     className={`px-2.5 py-1 rounded-lg font-semibold border ${
                       showOffDuty
-                        ? "bg-slate-800 text-white border-slate-900"
+                        ? "bg-slate-800 text-white border-slate-800"
                         : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
                     }`}
                   >
@@ -2209,7 +2845,7 @@
                   <button
                     type="button"
                     onClick={() => setShowQrsPasteBox(!showQrsPasteBox)}
-                    className={`px-3 py-1 rounded-lg font-bold shadow-xs ${
+                    className={`px-2.5 py-1 rounded-lg font-bold shadow-xs ${
                       showQrsPasteBox
                         ? "bg-slate-800 text-white"
                         : "bg-blue-600 hover:bg-blue-700 text-white"
@@ -2326,7 +2962,7 @@
                   )}
                 </div>
               </div>
-            </section>
+            </header>
 
             {/* ================================================================= */}
             {/* SECTION 2: TRAINS (TCT RECEIVING + SELECT VESSELS + YARD TRACKS)  */}
