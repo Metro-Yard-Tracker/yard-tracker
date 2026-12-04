@@ -10,6 +10,25 @@
   <script crossorigin src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <style>
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      .print-sheet {
+        box-shadow: none !important;
+        border: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+    }
+  </style>
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased">
   <div id="root">
@@ -19,7 +38,7 @@
   </div>
 
   <script>
-    window.onerror = function (msg, url, line, col, err) {
+    window.onerror = function (msg, url, line) {
       var root = document.getElementById("root");
       if (root) {
         root.innerHTML =
@@ -45,7 +64,7 @@
     }
 
     // =========================================================================
-    // PCC OFFICE STAFF POOLS (Exact Full Names)
+    // DEFAULT CONFIGURATION LISTS (Customizable in Admin Panel)
     // =========================================================================
     const TL_TRAINS_ROSTER = [
       "Bonnie Falasi",
@@ -87,7 +106,7 @@
       }))
     ];
 
-    const ROLE_OPTIONS = ["TL", "Train", "Gate", "Reefer", "Hoist", "Yard Cover", "Split / Other"];
+    const DEFAULT_ROLES = ["TL", "Train", "Gate", "Reefer", "Hoist", "Yard Cover", "Split / Other"];
 
     const ROLE_BADGE_STYLES = {
       "TL": "bg-amber-100 text-amber-900 border-amber-300",
@@ -99,7 +118,7 @@
       "Split / Other": "bg-slate-200 text-slate-800 border-slate-300"
     };
 
-    const SHIFT_PRESETS = [
+    const DEFAULT_SHIFT_PRESETS = [
       { label: "0600-1400", start: "0600", finish: "1400", isOff: false },
       { label: "0600-1800", start: "0600", finish: "1800", isOff: false },
       { label: "1000-1800", start: "1000", finish: "1800", isOff: false },
@@ -113,7 +132,7 @@
       { label: "Sick Leave", start: "", finish: "", isOff: true, offLabel: "Sick Leave" }
     ];
 
-    const HANDOVER_CATEGORIES = [
+    const DEFAULT_CATEGORIES = [
       { id: "reefers", label: "Reefers" },
       { id: "return_to_shippers", label: "Return to Shippers" },
       { id: "acfs", label: "ACFS" },
@@ -125,6 +144,37 @@
       { id: "gens", label: "Gens" },
       { id: "other", label: "Other" },
       { id: "injuries_incidents", label: "Injuries / Incidents", bottomPriority: true }
+    ];
+
+    const DEFAULT_YARD_STATUSES = [
+      "Empty / Clear",
+      "Unloading",
+      "Loading",
+      "Good to Go",
+      "Hold / Issue"
+    ];
+
+    const LATE_STATUS_OPTIONS = [
+      {
+        value: "Follow Up",
+        badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
+        isResolved: false
+      },
+      {
+        value: "Awaiting More Info",
+        badgeClass: "bg-sky-100 text-sky-900 border-sky-300",
+        isResolved: false
+      },
+      {
+        value: "Received",
+        badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-400",
+        isResolved: true
+      },
+      {
+        value: "Completed",
+        badgeClass: "bg-slate-200 text-slate-800 border-slate-300",
+        isResolved: true
+      }
     ];
 
     const TASK_STATUS_OPTIONS = [
@@ -144,6 +194,8 @@
         cardBorder: "border-l-4 border-l-emerald-500 opacity-75"
       }
     ];
+
+    const isLateItemResolved = (status) => status === "Received" || status === "Completed";
 
     // =========================================================================
     // HELPERS: 06:00-06:00 DATES, SHIFT COLORS, & TIMESTAMPS
@@ -167,17 +219,6 @@
       return formatDateISO(base);
     };
 
-    const formatDisplayDate = (isoStr) => {
-      const dt = parseDateISO(isoStr);
-      if (!dt) return isoStr;
-      return dt.toLocaleDateString("en-NZ", {
-        weekday: "short",
-        day: "2-digit",
-        month: "short",
-        year: "numeric"
-      });
-    };
-
     const getOperationalHandoverDateISO = (nowDate = new Date()) => {
       const adjusted = new Date(nowDate.getTime());
       if (adjusted.getHours() < 6) {
@@ -188,7 +229,7 @@
 
     const getCurrentShiftWindowLabel = (nowDate = new Date()) => {
       const h = nowDate.getHours();
-      return h >= 6 && h < 18 ? "Day Window (06:00–18:00)" : "Night Window (18:00–06:00)";
+      return h >= 6 && h < 18 ? "Day Window (06:00-18:00)" : "Night Window (18:00-06:00)";
     };
 
     const normalize4DigitTime = (raw) => {
@@ -214,7 +255,6 @@
       return `${surname}, ${firstInitial}`;
     };
 
-    // Parse "03-Dec-26 11:00" or "03-Dec-2026 11:00" -> Date object
     function parseScheduleTimestamp(tsStr) {
       const clean = String(tsStr || "").trim();
       const m = clean.match(/^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})\s+(\d{1,2}):(\d{2})$/);
@@ -233,7 +273,6 @@
       return new Date(year, mon, day, hour, min, 0, 0);
     }
 
-    // Custom Shift Color Palette
     function getShiftColorClasses(start4, finish4, isOff, offLabel = "") {
       const offUpper = String(offLabel || "").toUpperCase();
       if (isOff || offUpper.includes("SICK") || offUpper.includes("RDO") || offUpper.includes("OFF")) {
@@ -299,9 +338,7 @@
         return { role: "Split / Other", note: formattedSplit, isOff: false, offLabel: "" };
       }
 
-      if (upper.includes("D/UP")) {
-        return { role: "TL", note: clean, isOff: false, offLabel: "" };
-      }
+      if (upper.includes("D/UP")) return { role: "TL", note: clean, isOff: false, offLabel: "" };
       if (upper.includes("COVERING YARD") || upper.includes("YARD")) {
         return { role: "Yard Cover", note: clean, isOff: false, offLabel: "" };
       }
@@ -329,9 +366,6 @@
       return `${yyyy}-${mm}-${dd}`;
     }
 
-    // =========================================================================
-    // RESILIENT QRS PDF COPY-PASTE PARSER
-    // =========================================================================
     function parseQrsRosterPaste(rawText, staffPool, fallbackDateIso) {
       const combinedPool = [...staffPool];
       DEFAULT_PCC_STAFF.forEach((def) => {
@@ -472,9 +506,6 @@
       };
     }
 
-    // =========================================================================
-    // RESILIENT DUAL TCT & METROPORT VESSEL SCHEDULE COPY-PASTE PARSER
-    // =========================================================================
     function parseVesselSchedulePaste(rawText, forcedType = "AUTO") {
       const text = String(rawText || "").replace(/\r\n?/g, "\n").trim();
       if (!text) return { detectedType: "TCT", records: [], skippedLines: [] };
@@ -663,321 +694,6 @@
       return { detectedType, records, skippedLines };
     }
 
-    // =========================================================================
-    // HISTORICAL HANDOVER SCANNER & MULTI-DATE AUTO-ROUTER
-    // =========================================================================
-    const HANDOVER_NICKNAME_MAP = {
-      kat: "Katrina Hutchinson",
-      katrina: "Katrina Hutchinson",
-      maia: "Madison Collenette",
-      madi: "Madison Collenette",
-      madison: "Madison Collenette",
-      shania: "Shania Shabneez",
-      bonnie: "Bonnie Falasi",
-      liz: "Elizabeth Jones",
-      elizabeth: "Elizabeth Jones",
-      hemant: "Hemant Vora",
-      pete: "Peter Herk",
-      peter: "Peter Herk",
-      iain: "Iain Hutchinson",
-      alfredo: "Alfred Belleza",
-      alfred: "Alfred Belleza",
-      thomas: "Thomas Brunton",
-      terance: "Terence Bailey",
-      terence: "Terence Bailey",
-      antz: "Anthony Hokai",
-      anthony: "Anthony Hokai",
-      sopian: "Saia Mataele",
-      shopian: "Saia Mataele",
-      saia: "Saia Mataele",
-      fernando: "Fernando De Mattos",
-      gareth: "Gareth Selby",
-      ian: "Ian Halim",
-      imo: "Imo Fuatai",
-      nehaad: "Nehaad Khan",
-      niemaia: "Niemaia Bola"
-    };
-
-    function parseHistoricalHandoverDate(text) {
-      const m = String(text || "").match(
-        /\b(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)?\s*(\d{1,2})(?:st|nd|rd|th)?\s+(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})\b/i
-      );
-      if (!m) return null;
-      const months = {
-        january: "01", february: "02", march: "03", april: "04", may: "05", june: "06",
-        july: "07", august: "08", september: "09", october: "10", november: "11", december: "12"
-      };
-      const dd = m[1].padStart(2, "0");
-      const mm = months[m[2].toLowerCase()];
-      const yyyy = m[3];
-      return `${yyyy}-${mm}-${dd}`;
-    }
-
-    function parseHistoricalHandoversText(rawText, staffPool, fallbackDateIso) {
-      const normalized = String(rawText || "").replace(/\r\n?/g, "\n").trim();
-      if (!normalized) return [];
-
-      // Split multi-page / multi-shift document whenever a shift date header appears
-      const lines = normalized.split("\n");
-      const shiftBlocks = [];
-      let currentBlock = null;
-
-      lines.forEach((rawLine) => {
-        const line = rawLine.trim();
-        if (!line) return;
-        const foundDate = parseHistoricalHandoverDate(line);
-        const shiftTypeMatch = line.match(/\b(Day|Night)\s*Shift\b/i);
-        if (foundDate && (shiftTypeMatch || /HANDOVER|METROPORT/i.test(line))) {
-          if (currentBlock) shiftBlocks.push(currentBlock);
-          currentBlock = {
-            dateIso: foundDate,
-            shiftType: shiftTypeMatch ? `${shiftTypeMatch[1]} Shift` : "Shift",
-            headerLine: line,
-            lines: []
-          };
-        } else {
-          if (!currentBlock) {
-            currentBlock = {
-              dateIso: fallbackDateIso,
-              shiftType: "Shift",
-              headerLine: `Handover ${fallbackDateIso}`,
-              lines: []
-            };
-          }
-          currentBlock.lines.push(line);
-        }
-      });
-      if (currentBlock) shiftBlocks.push(currentBlock);
-
-      const resolveStaffByNick = (nick) => {
-        const key = String(nick || "").trim().toLowerCase().replace(/[^a-z]/g, "");
-        if (!key) return null;
-        const fullName = HANDOVER_NICKNAME_MAP[key];
-        if (fullName) {
-          return staffPool.find((s) => normKey(s.name) === normKey(fullName)) || null;
-        }
-        return staffPool.find((s) => s.name.toLowerCase().startsWith(key)) || null;
-      };
-
-      return shiftBlocks.map((blk, bIdx) => {
-        const rosterMap = {};
-        const tasksByCat = {
-          reefers: [],
-          return_to_shippers: [],
-          acfs: [],
-          bonneys: [],
-          kiwirail: [],
-          nexus: [],
-          ruakura: [],
-          container_connect: [],
-          gens: [],
-          other: [],
-          injuries_incidents: []
-        };
-        const trainNotes = [];
-
-        let activeBucket = "other";
-        const isNight = /night/i.test(blk.shiftType);
-        const defaultStart = isNight ? "1800" : "0600";
-        const defaultFinish = isNight ? "0600" : "1800";
-
-        const pushTask = (catId, text, containerRef = "") => {
-          const clean = String(text || "").replace(/^\|+|\|+$/g, "").trim();
-          if (!clean || clean.length < 2) return;
-          if (/^(Page\s*\d+|\d+|KiwiRail\.?|HANDOVER|METROPORT|AUCKLAND|EXPORTS|Imports)$/i.test(clean)) return;
-          if (tasksByCat[catId].some((t) => t.text === clean && t.containerRef === containerRef)) return;
-          tasksByCat[catId].push({
-            id: `bo-${Date.now()}-${bIdx}-${catId}-${tasksByCat[catId].length}`,
-            containerRef,
-            text: clean,
-            status: "Completed"
-          });
-        };
-
-        const assignStaffRole = (rawNamesStr, roleLabel, isSick = false, customTimes = null) => {
-          const tokens = String(rawNamesStr || "")
-            .split(/[,/&]+|\band\b/i)
-            .map((t) => t.trim())
-            .filter(Boolean);
-          tokens.forEach((tok) => {
-            const timePair = tok.match(/(\d{4})\s*[-–]?\s*(\d{4})/);
-            const singleTime = tok.match(/\b(\d{4})\b/);
-            const nameOnly = tok
-              .replace(/\b(starts\s+at|off\s+sick|lunch|key\s+lock.*|\d{4})\b/gi, "")
-              .replace(/[^A-Za-z\s]/g, "")
-              .trim();
-            const member = resolveStaffByNick(nameOnly);
-            if (!member) return;
-            const st = customTimes?.start || (timePair ? timePair[1] : singleTime ? singleTime[1] : defaultStart);
-            const fn = customTimes?.finish || (timePair ? timePair[2] : defaultFinish);
-            const sec = ["Gate", "Reefer"].includes(roleLabel) ? "Gate" : "TL";
-            rosterMap[member.id] = {
-              staffId: member.id,
-              section: sec,
-              role: isSick ? (member.defaultRole || "Gate") : roleLabel,
-              start: isSick ? "" : st,
-              finish: isSick ? "" : fn,
-              isOff: isSick,
-              offLabel: isSick ? "Sick Leave" : "",
-              isSick,
-              coveredBy: "",
-              notes: isSick ? "Sick Leave (Imported)" : ""
-            };
-          });
-        };
-
-        blk.lines.forEach((rawLine) => {
-          const line = rawLine.replace(/\[Page\s*\d+\]/gi, "").trim();
-          if (!line) return;
-
-          // Detect Team / Roster lines
-          if (/\b(Train\/TL|Train:|Gate\s*\/\s*Reefer|Gate:|TL:|Reefer:|OFF\s+SICK)\b/i.test(line)) {
-            const tlTrainMatch = line.match(/Train\/TL:\s*([A-Za-z]+)\s*(\d{4})?\s*(\d{4})?/i);
-            if (tlTrainMatch) {
-              assignStaffRole(tlTrainMatch[1], "TL", false, {
-                start: tlTrainMatch[2] || defaultStart,
-                finish: tlTrainMatch[3] || defaultFinish
-              });
-            }
-            const gateRfrMatch = line.match(/Gate\s*\/\s*Reefer:\s*([A-Za-z]+)\s*(\d{4})?\s*[-–]?\s*(\d{4})?/i);
-            if (gateRfrMatch) {
-              assignStaffRole(gateRfrMatch[1], "Gate", false, {
-                start: gateRfrMatch[2] || defaultStart,
-                finish: gateRfrMatch[3] || defaultFinish
-              });
-            }
-            const trainOnlyMatch = line.match(/\bTrain[:\s]+([A-Za-z\s/&]+?)(?=\b1800\b|\bGate|\bTL|\bReefer|\bPlease|\bWagon|\|)/i);
-            if (trainOnlyMatch) assignStaffRole(trainOnlyMatch[1], "Train");
-
-            const gateOnlyMatch = line.match(/\bGate:\s*([A-Za-z\s,&]+?)(?=\bTL|\bReefer|\b0800|\b1800|\|)/i);
-            if (gateOnlyMatch) assignStaffRole(gateOnlyMatch[1], "Gate");
-
-            const tlOnlyMatch = line.match(/\bTL:\s*([A-Za-z\s,&]+?)(?=\bReefer|\bGate|\bTrain|\b\(From|\|)/i);
-            if (tlOnlyMatch) assignStaffRole(tlOnlyMatch[1], "TL");
-
-            const rfrOnlyMatch = line.match(/\bReefer:\s*([A-Za-z\s,&]+?)(?=\||$)/i);
-            if (rfrOnlyMatch) assignStaffRole(rfrOnlyMatch[1], "Reefer");
-
-            const sickMatch = line.match(/OFF\s+SICK\s+([A-Za-z]+)/i);
-            if (sickMatch) assignStaffRole(sickMatch[1], "Gate", true);
-
-            const keyMatch = line.match(/KEY\s+LOCK\s+FOR\s+THE\s+ROOM\s+(\d{4})/i);
-            if (keyMatch) pushTask("other", `Key lock for the room: ${keyMatch[1]}`);
-            return;
-          }
-
-          // Section switching headers
-          if (/^Permanent\s+X\s+Grids/i.test(line)) {
-            activeBucket = "other";
-            pushTask("other", "Permanent X Grids:");
-            return;
-          }
-          if (/^Return\s+to\s*$/i.test(line) || /^shippers$/i.test(line)) {
-            activeBucket = "return_to_shippers";
-            return;
-          }
-          if (/^ACFS:/i.test(line)) {
-            activeBucket = "acfs";
-            return;
-          }
-          if (/^Bonney's:/i.test(line)) {
-            activeBucket = "bonneys";
-            return;
-          }
-          if (/^KIWI\s*RAIL/i.test(line)) {
-            activeBucket = "kiwirail";
-            return;
-          }
-          if (/^Nexus$/i.test(line)) {
-            activeBucket = "nexus";
-            return;
-          }
-          if (/^Ruakura:/i.test(line)) {
-            activeBucket = "ruakura";
-            return;
-          }
-          if (/^Reefer\s+Malfunction\s+Reports/i.test(line) || /^Maersk\s+Reefer\s+Manual\s+Monitoring/i.test(line)) {
-            activeBucket = "reefers";
-            pushTask("reefers", line);
-            return;
-          }
-          if (/^NEW\s+LOAD\s+REQUIREMENT\s+FOR\s+RUAKURA/i.test(line)) {
-            activeBucket = "ruakura";
-            pushTask("ruakura", line);
-            return;
-          }
-          if (/^STG-HUB/i.test(line)) {
-            activeBucket = "acfs";
-            pushTask("acfs", line);
-            return;
-          }
-
-          // Gens table rows
-          if (/\|\s*Gens\s*\|/i.test(line) || /\b(WEB\d+|POT\d+|WE\d+)\b/i.test(line)) {
-            const genChunks = line
-              .replace(/\|\s*Gens\s*\|/i, "")
-              .split("|")
-              .map((s) => s.trim())
-              .filter(Boolean);
-            genChunks.forEach((chunk) => {
-              const codeMatch = chunk.match(/\b((?:WEB|POT|WE)\d+)\b/i);
-              pushTask("gens", chunk, codeMatch ? codeMatch[1].toUpperCase() : "");
-            });
-            return;
-          }
-
-          // Injuries / Incidents table rows
-          if (/Injuries\/\s*incidents:/i.test(line) || /\b(Strop|PDU|50E\s+has\s+a\s+Tag)\b/i.test(line)) {
-            const incChunks = line
-              .replace(/\|\s*Injuries\/\s*incidents:\s*Information\s*\|/i, "")
-              .split("|")
-              .map((s) => s.trim())
-              .filter(Boolean);
-            incChunks.forEach((chunk) => pushTask("injuries_incidents", chunk));
-            return;
-          }
-
-          // Container numbers (e.g., TCLU1911231, CGMU3097638)
-          const cntrMatch = line.match(/^([A-Z]{4}\d{7})\b(.*)$/);
-          if (cntrMatch) {
-            const cNo = cntrMatch[1].toUpperCase();
-            const rest = cntrMatch[2].trim();
-            if (/return\s+to\s+shipper/i.test(rest)) {
-              pushTask("return_to_shippers", `${cNo} ${rest}`.trim(), cNo);
-            } else {
-              pushTask(activeBucket, rest ? `${cNo} ${rest}` : `${cNo} — On hold / Return to shipper`, cNo);
-            }
-            return;
-          }
-
-          // Rail / Train movement notes
-          if (/\b(MP\d+\/\d+|MR\s+trains|Wagon\s+consists|IPA\s+WAGONS)\b/i.test(line)) {
-            trainNotes.push(line);
-          }
-
-          if (/Safety\s+(moment|is\s+the\s+moment)/i.test(line)) {
-            pushTask("injuries_incidents", line);
-            return;
-          }
-
-          pushTask(activeBucket, line);
-        });
-
-        const totalTasks = Object.values(tasksByCat).reduce((acc, arr) => acc + arr.length, 0);
-        return {
-          id: `shift-blk-${bIdx}`,
-          dateIso: blk.dateIso,
-          shiftType: blk.shiftType,
-          headerLine: blk.headerLine,
-          rosterMap,
-          rosterCount: Object.keys(rosterMap).length,
-          tasksByCat,
-          totalTasks,
-          trainNotes
-        };
-      });
-    }
-
     function HandoverApp() {
       const [opWindowInfo, setOpWindowInfo] = useState(() => {
         const now = new Date();
@@ -992,8 +708,14 @@
       const [handoverDate, setHandoverDate] = useState(() => getOperationalHandoverDateISO(new Date()));
       const [isSynced, setIsSynced] = useState(false);
 
-      // PCC Office Staff Pool
+      // Admin-Configurable Lists
       const [staffPool, setStaffPool] = useState(() => DEFAULT_PCC_STAFF);
+      const [customCategories, setCustomCategories] = useState(() => DEFAULT_CATEGORIES);
+      const [roleOptions, setRoleOptions] = useState(() => DEFAULT_ROLES);
+      const [shiftPresets, setShiftPresets] = useState(() => DEFAULT_SHIFT_PRESETS);
+      const [yardStatusOptions, setYardStatusOptions] = useState(() => DEFAULT_YARD_STATUSES);
+
+      // Daily Roster State
       const [dailyRosterByDate, setDailyRosterByDate] = useState({});
       const [showOffDuty, setShowOffDuty] = useState(false);
       const [expandedStaffId, setExpandedStaffId] = useState(null);
@@ -1019,8 +741,12 @@
       const [taskDrafts, setTaskDrafts] = useState({});
       const [carryOverFeedback, setCarryOverFeedback] = useState("");
 
-      // Vessels Schedule scoped per Handover Date (starts blank each day until pasted)
+      // Vessels Schedule scoped per Handover Date + Immutable Archive Snapshots
       const [vesselsByDate, setVesselsByDate] = useState({});
+      const [vesselArchives, setVesselArchives] = useState([]);
+      const [showScheduleArchivesModal, setShowScheduleArchivesModal] = useState(false);
+      const [selectedSnapshotId, setSelectedSnapshotId] = useState("");
+
       const vesselsSchedule = useMemo(() => {
         const list = vesselsByDate[handoverDate];
         return Array.isArray(list) ? list : [];
@@ -1033,7 +759,7 @@
       const [vesselImportBanner, setVesselImportBanner] = useState("");
       const [scheduleChangeAlerts, setScheduleChangeAlerts] = useState(null);
 
-      // Trains Box Controls (Select Vessels toggle, checkboxes, minimize, inline paste)
+      // Trains Box Controls
       const [showAllTrainVessels, setShowAllTrainVessels] = useState(false);
       const [showTrainPasteBox, setShowTrainPasteBox] = useState(false);
       const [isTrainScheduleMinimized, setIsTrainScheduleMinimized] = useState(false);
@@ -1041,7 +767,7 @@
       const [filterOnlySelectedVessels, setFilterOnlySelectedVessels] = useState(false);
       const [selectedTrainVesselIds, setSelectedTrainVesselIds] = useState([]);
 
-      // Train Handover Box State (35 Road, 36 Road, Next Inbound/Outbound, Train Issues/Notes)
+      // Train Handover Box State
       const [trainHandoverByDate, setTrainHandoverByDate] = useState({});
       const [trainNoteDraft, setTrainNoteDraft] = useState("");
 
@@ -1074,28 +800,34 @@
       const [lateStatusFilter, setLateStatusFilter] = useState("all");
       const [lateFilterQuery, setLateFilterQuery] = useState("");
 
-      // =======================================================================
-      // BACK OFFICE STATE (LOGIN: GARETH + PIN [DEFAULT 0000 SILENT])
-      // =======================================================================
-      const [showBackOfficeModal, setShowBackOfficeModal] = useState(false);
-      const [isBackOfficeAuthed, setIsBackOfficeAuthed] = useState(false);
-      const [backOfficeStoredPin, setBackOfficeStoredPin] = useState("0000");
-      const [boLoginUser, setBoLoginUser] = useState("");
-      const [boLoginPin, setBoLoginPin] = useState("");
-      const [boLoginError, setBoLoginError] = useState("");
+      // Duplicate Late Receival Container Warning State
+      const [duplicateLateWarning, setDuplicateLateWarning] = useState(null);
+
+      // Print Handover Modal State
+      const [showPrintModal, setShowPrintModal] = useState(false);
+
+      // Admin Modal State (Username: Gareth [case-insensitive] + Silent PIN [Default 0000])
+      const [showAdminModal, setShowAdminModal] = useState(false);
+      const [isAdminAuthed, setIsAdminAuthed] = useState(false);
+      const [adminStoredPin, setAdminStoredPin] = useState("0000");
+      const [adminLoginUser, setAdminLoginUser] = useState("");
+      const [adminLoginPin, setAdminLoginPin] = useState("");
+      const [adminLoginError, setAdminLoginError] = useState("");
+      const [adminActiveTab, setAdminActiveTab] = useState("categories");
 
       const [showChangePinPanel, setShowChangePinPanel] = useState(false);
-      const [boNewPin, setBoNewPin] = useState("");
-      const [boConfirmPin, setBoConfirmPin] = useState("");
-      const [boPinFeedback, setBoPinFeedback] = useState("");
+      const [adminNewPin, setAdminNewPin] = useState("");
+      const [adminConfirmPin, setAdminConfirmPin] = useState("");
+      const [adminFeedbackMsg, setAdminFeedbackMsg] = useState("");
 
-      const [boScanText, setBoScanText] = useState("");
-      const [boMarkAllCompleted, setBoMarkAllCompleted] = useState(true);
-      const [boParsedShifts, setBoParsedShifts] = useState([]);
-      const [boIsScanningFile, setBoIsScanningFile] = useState(false);
-      const [boScanStatusMsg, setBoScanStatusMsg] = useState("");
-
-      const isViewingDifferentOpDate = handoverDate !== opWindowInfo.opDate;
+      // Admin Form Inputs
+      const [newCategoryLabel, setNewCategoryLabel] = useState("");
+      const [newCategoryPriority, setNewCategoryPriority] = useState(false);
+      const [newRoleInput, setNewRoleInput] = useState("");
+      const [newPresetStart, setNewPresetStart] = useState("");
+      const [newPresetFinish, setNewPresetFinish] = useState("");
+      const [newPresetOffLabel, setNewPresetOffLabel] = useState("");
+      const [newYardStatusInput, setNewYardStatusInput] = useState("");
 
       const pastedQrsMismatchesToday = useMemo(() => {
         if (!qrsParsePreview || !qrsParsePreview.sawExplicitDate) return false;
@@ -1131,18 +863,36 @@
         staffRef.on("value", (snap) => {
           const val = snap.val();
           if (Array.isArray(val) && val.length > 0) {
-            const merged = [...val];
-            DEFAULT_PCC_STAFF.forEach((def) => {
-              if (!merged.some((s) => normKey(s.name) === normKey(def.name))) {
-                merged.push(def);
-              }
-            });
-            setStaffPool(merged);
+            setStaffPool(val);
           } else {
             staffRef.set(DEFAULT_PCC_STAFF);
             setStaffPool(DEFAULT_PCC_STAFF);
           }
           setIsSynced(true);
+        });
+
+        const catsRef = db.ref("handover_admin_categories");
+        catsRef.on("value", (snap) => {
+          const val = snap.val();
+          if (Array.isArray(val) && val.length > 0) setCustomCategories(val);
+        });
+
+        const rolesRef = db.ref("handover_admin_roles");
+        rolesRef.on("value", (snap) => {
+          const val = snap.val();
+          if (Array.isArray(val) && val.length > 0) setRoleOptions(val);
+        });
+
+        const presetsRef = db.ref("handover_admin_presets");
+        presetsRef.on("value", (snap) => {
+          const val = snap.val();
+          if (Array.isArray(val) && val.length > 0) setShiftPresets(val);
+        });
+
+        const yardStatusesRef = db.ref("handover_admin_yard_statuses");
+        yardStatusesRef.on("value", (snap) => {
+          const val = snap.val();
+          if (Array.isArray(val) && val.length > 0) setYardStatusOptions(val);
         });
 
         const dailyRef = db.ref("handover_daily_roster_v2");
@@ -1163,12 +913,21 @@
           setLateReceivalsByDate(val && typeof val === "object" ? val : {});
         });
 
-        db.ref("handover_vessels_schedule").remove();
-
         const vesselsByDateRef = db.ref("handover_vessels_schedule_v2");
         vesselsByDateRef.on("value", (snap) => {
           const val = snap.val();
           setVesselsByDate(val && typeof val === "object" ? val : {});
+        });
+
+        const vesselArchivesRef = db.ref("handover_vessel_archives");
+        vesselArchivesRef.on("value", (snap) => {
+          const val = snap.val();
+          if (val && typeof val === "object") {
+            const list = Object.values(val).sort((a, b) => (b.archivedAtMs || 0) - (a.archivedAtMs || 0));
+            setVesselArchives(list);
+          } else {
+            setVesselArchives([]);
+          }
         });
 
         const trainHandoverRef = db.ref("handover_train_yard_v1");
@@ -1183,246 +942,36 @@
           setSavedHandovers(val && typeof val === "object" ? val : {});
         });
 
-        const boPinRef = db.ref("handover_backoffice_config/pin");
-        boPinRef.on("value", (snap) => {
+        const adminPinRef = db.ref("handover_backoffice_config/pin");
+        adminPinRef.on("value", (snap) => {
           const val = snap.val();
           if (val && typeof val === "string" && val.trim().length > 0) {
-            setBackOfficeStoredPin(val.trim());
+            setAdminStoredPin(val.trim());
           } else {
-            boPinRef.set("0000");
-            setBackOfficeStoredPin("0000");
+            adminPinRef.set("0000");
+            setAdminStoredPin("0000");
           }
         });
 
         return () => {
           staffRef.off();
+          catsRef.off();
+          rolesRef.off();
+          presetsRef.off();
+          yardStatusesRef.off();
           dailyRef.off();
           tasksRef.off();
           lateRef.off();
           vesselsByDateRef.off();
+          vesselArchivesRef.off();
           trainHandoverRef.off();
           savedRef.off();
-          boPinRef.off();
+          adminPinRef.off();
         };
       }, []);
 
       // =======================================================================
-      // BACK OFFICE LOGIN, PIN UPDATE, & HISTORICAL SCANNER HANDLERS
-      // =======================================================================
-      const handleBackOfficeLoginSubmit = (e) => {
-        e.preventDefault();
-        const userNorm = boLoginUser.trim().toLowerCase();
-        const pinClean = boLoginPin.trim();
-        if (userNorm !== "gareth") {
-          setBoLoginError("Invalid username. Access restricted.");
-          return;
-        }
-        if (!pinClean || pinClean !== backOfficeStoredPin) {
-          setBoLoginError("Incorrect PIN.");
-          return;
-        }
-        setIsBackOfficeAuthed(true);
-        setBoLoginError("");
-        setBoLoginPin("");
-      };
-
-      const handleUpdateBackOfficePin = (e) => {
-        e.preventDefault();
-        const p1 = boNewPin.trim();
-        const p2 = boConfirmPin.trim();
-        if (p1.length < 4) {
-          setBoPinFeedback("PIN must be at least 4 characters/digits.");
-          return;
-        }
-        if (p1 !== p2) {
-          setBoPinFeedback("New PIN and confirmation do not match.");
-          return;
-        }
-        setBackOfficeStoredPin(p1);
-        if (window.firebase && firebase.apps.length) {
-          firebase.database().ref("handover_backoffice_config/pin").set(p1);
-        }
-        setBoNewPin("");
-        setBoConfirmPin("");
-        setBoPinFeedback("PIN updated successfully.");
-        setShowChangePinPanel(false);
-      };
-
-      const handleBoScanTextChange = (txt) => {
-        setBoScanText(txt);
-        if (!txt.trim()) {
-          setBoParsedShifts([]);
-          return;
-        }
-        setBoParsedShifts(parseHistoricalHandoversText(txt, staffPool, handoverDate));
-      };
-
-      const handleBoUpdateShiftDate = (idx, newDateIso) => {
-        setBoParsedShifts((prev) =>
-          prev.map((s, i) => (i === idx ? { ...s, dateIso: newDateIso } : s))
-        );
-      };
-
-      const handleBoFileUpload = async (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setBoIsScanningFile(true);
-        setBoScanStatusMsg(`Scanning "${file.name}" and extracting handover sections...`);
-
-        try {
-          const base64Data = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => {
-              const res = String(reader.result || "");
-              const commaIdx = res.indexOf(",");
-              resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          });
-
-          const mimeType = file.type || "application/pdf";
-          const apiKey = "";
-          const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-
-          const prompt =
-            "Transcribe ALL pages of this KiwiRail / Metroport Auckland shift handover document accurately into plain text preserving each shift date header (e.g. 'Saturday 28th November 2026 – Day Shift'), section headings (Return to shippers, ACFS, Bonney's, KIWI RAIL, Nexus, Ruakura, Team, Gens, Injuries/ incidents), container numbers, and all notes verbatim.";
-
-          const payload = {
-            contents: [
-              {
-                role: "user",
-                parts: [
-                  { text: prompt },
-                  {
-                    inlineData: {
-                      mimeType,
-                      data: base64Data
-                    }
-                  }
-                ]
-              }
-            ]
-          };
-
-          let response = null;
-          for (let attempt = 0; attempt < 3; attempt++) {
-            response = await fetch(apiUrl, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload)
-            });
-            if (response.ok) break;
-            await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
-          }
-
-          if (!response || !response.ok) {
-            throw new Error("Document OCR request failed. You can also paste the text directly below.");
-          }
-
-          const result = await response.json();
-          const extractedText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-          if (!extractedText.trim()) {
-            throw new Error("No readable text returned from scan.");
-          }
-
-          setBoScanText(extractedText);
-          const parsed = parseHistoricalHandoversText(extractedText, staffPool, handoverDate);
-          setBoParsedShifts(parsed);
-          setBoScanStatusMsg(`✓ Extracted ${parsed.length} shift handover(s) from "${file.name}".`);
-        } catch (err) {
-          setBoScanStatusMsg(`⚠️ ${err.message || "Could not read file."}`);
-        } finally {
-          setBoIsScanningFile(false);
-          e.target.value = "";
-        }
-      };
-
-      const handleCommitBackOfficeImport = () => {
-        if (boParsedShifts.length === 0) return;
-
-        const targetStatus = boMarkAllCompleted ? "Completed" : "Follow Up";
-        const nextTasksAll = { ...handoverTasksByDate };
-        const nextRosterAll = { ...dailyRosterByDate };
-        const nextTrainAll = { ...trainHandoverByDate };
-        let totalImportedTasks = 0;
-        let firstImportedDate = boParsedShifts[0].dateIso;
-
-        boParsedShifts.forEach((blk) => {
-          const dIso = blk.dateIso || handoverDate;
-          if (!firstImportedDate) firstImportedDate = dIso;
-
-          // 1. Merge roster entries for that date
-          if (blk.rosterCount > 0) {
-            nextRosterAll[dIso] = {
-              ...(nextRosterAll[dIso] || {}),
-              ...blk.rosterMap
-            };
-            if (window.firebase && firebase.apps.length) {
-              firebase.database().ref(`handover_daily_roster_v2/${dIso}`).set(nextRosterAll[dIso]);
-            }
-          }
-
-          // 2. Merge category box items with selected status
-          const dayCats = { ...(nextTasksAll[dIso] || {}) };
-          HANDOVER_CATEGORIES.forEach((cat) => {
-            const incoming = (blk.tasksByCat[cat.id] || []).map((item) => ({
-              ...item,
-              status: targetStatus
-            }));
-            if (incoming.length > 0) {
-              const existing = Array.isArray(dayCats[cat.id]) ? dayCats[cat.id] : [];
-              dayCats[cat.id] = [...existing, ...incoming];
-              totalImportedTasks += incoming.length;
-            }
-          });
-          nextTasksAll[dIso] = dayCats;
-          if (window.firebase && firebase.apps.length) {
-            firebase.database().ref(`handover_category_tasks/${dIso}`).set(dayCats);
-          }
-
-          // 3. Merge train notes if present
-          if (blk.trainNotes && blk.trainNotes.length > 0) {
-            const existingTrain = nextTrainAll[dIso] || {
-              road36Train: "",
-              road36Status: "Empty / Clear",
-              road35Train: "",
-              road35Status: "Empty / Clear",
-              nextInboundTrain: "",
-              nextInboundEta: "",
-              nextOutboundTrain: "",
-              nextOutboundEtd: "",
-              notesList: []
-            };
-            const appendedTrainNotes = blk.trainNotes.map((txt, idx) => ({
-              id: `bo-tn-${Date.now()}-${idx}`,
-              text: txt,
-              createdAt: blk.shiftType
-            }));
-            nextTrainAll[dIso] = {
-              ...existingTrain,
-              notesList: [...(existingTrain.notesList || []), ...appendedTrainNotes]
-            };
-            if (window.firebase && firebase.apps.length) {
-              firebase.database().ref(`handover_train_yard_v1/${dIso}`).set(nextTrainAll[dIso]);
-            }
-          }
-        });
-
-        setDailyRosterByDate(nextRosterAll);
-        setHandoverTasksByDate(nextTasksAll);
-        setTrainHandoverByDate(nextTrainAll);
-        if (firstImportedDate) setHandoverDate(firstImportedDate);
-
-        setBoScanStatusMsg(
-          `✓ Saved ${totalImportedTasks} handover entries across ${boParsedShifts.length} date(s) (${targetStatus}).`
-        );
-        setBoParsedShifts([]);
-        setBoScanText("");
-      };
-
-      // =======================================================================
-      // LATE RECEIVALS STATE (Declared above vessel import handler)
+      // LATE RECEIVALS STATE & DUPLICATE CONTAINER CHECKS
       // =======================================================================
       const currentLateReceivals = useMemo(() => {
         const raw = lateReceivalsByDate[handoverDate];
@@ -1441,6 +990,250 @@
         });
       }, [currentLateReceivals, lateStatusFilter, lateFilterQuery]);
 
+      const commitLateReceivalEntries = (entriesToAdd) => {
+        if (!entriesToAdd || entriesToAdd.length === 0) return;
+        const updatedDateList = [...currentLateReceivals, ...entriesToAdd];
+        setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
+        }
+        setLateBatchForm((prev) => ({ ...prev, containersText: "", notes: "" }));
+        setDuplicateLateWarning(null);
+      };
+
+      const handleAddLateReceivalBatch = (e) => {
+        e.preventDefault();
+        const rawContainers = String(lateBatchForm.containersText || "")
+          .split(/[\n,\s;]+/)
+          .map((c) => c.trim().toUpperCase())
+          .filter(Boolean);
+        const containerList = rawContainers.length > 0 ? rawContainers : ["UNSPECIFIED"];
+        const attached = findVesselScheduleDates(lateBatchForm.vessel, lateBatchForm.voyage);
+
+        const candidateEntries = containerList.map((cNo, idx) => ({
+          id: `lr-${Date.now()}-${idx}`,
+          containerNo: cNo,
+          bookingNo: lateBatchForm.bookingNo.trim().toUpperCase(),
+          vessel: lateBatchForm.vessel.trim().toUpperCase(),
+          voyage: lateBatchForm.voyage.trim().toUpperCase(),
+          arriveDate: lateBatchForm.arriveDate.trim() || attached?.arriveDate || "",
+          tctCutoff: lateBatchForm.tctCutoff.trim() || attached?.tctCutoff || "",
+          metroportCutoff: lateBatchForm.metroportCutoff.trim() || attached?.metroportCutoff || "",
+          sailDate: lateBatchForm.sailDate.trim() || attached?.sailDate || "",
+          containerArrival: lateBatchForm.containerArrival.trim(),
+          potCode: lateBatchForm.potCode.trim().toUpperCase(),
+          hazardous: lateBatchForm.hazardous,
+          reefer: lateBatchForm.reefer,
+          offPower: lateBatchForm.reefer === "Yes" ? lateBatchForm.offPower : "No",
+          status: lateBatchForm.status || "Follow Up",
+          notes: lateBatchForm.notes.trim()
+        }));
+
+        // Check for duplicate container numbers on active day OR any historical/future day
+        const duplicateMatches = [];
+        const seenInBatch = new Set();
+
+        candidateEntries.forEach((cand) => {
+          if (cand.containerNo === "UNSPECIFIED") return;
+          if (seenInBatch.has(cand.containerNo)) {
+            duplicateMatches.push({
+              containerNo: cand.containerNo,
+              existingDate: handoverDate,
+              vessel: cand.vessel || "Same Batch",
+              voyage: cand.voyage || "",
+              bookingNo: cand.bookingNo || "",
+              status: "Duplicate inside current paste"
+            });
+            return;
+          }
+          seenInBatch.add(cand.containerNo);
+
+          Object.keys(lateReceivalsByDate || {}).forEach((dIso) => {
+            const listOnDate = Array.isArray(lateReceivalsByDate[dIso])
+              ? lateReceivalsByDate[dIso]
+              : Object.values(lateReceivalsByDate[dIso] || {});
+            listOnDate.forEach((existingItem) => {
+              if ((existingItem.containerNo || "").toUpperCase() === cand.containerNo) {
+                duplicateMatches.push({
+                  containerNo: cand.containerNo,
+                  existingDate: dIso,
+                  vessel: existingItem.vessel || "--",
+                  voyage: existingItem.voyage || "",
+                  bookingNo: existingItem.bookingNo || "--",
+                  status: existingItem.status || "Follow Up"
+                });
+              }
+            });
+          });
+        });
+
+        if (duplicateMatches.length > 0) {
+          const dupSet = new Set(duplicateMatches.map((d) => d.containerNo));
+          const uniqueNonDups = [];
+          const addedUniqueSet = new Set();
+          candidateEntries.forEach((cand) => {
+            if (!dupSet.has(cand.containerNo) && !addedUniqueSet.has(cand.containerNo)) {
+              addedUniqueSet.add(cand.containerNo);
+              uniqueNonDups.push(cand);
+            }
+          });
+          setDuplicateLateWarning({
+            duplicates: duplicateMatches,
+            allCandidates: candidateEntries,
+            nonDuplicateCandidates: uniqueNonDups
+          });
+          return;
+        }
+
+        commitLateReceivalEntries(candidateEntries);
+      };
+
+      const handleUpdateLateItemStatus = (itemId, newStatus) => {
+        const updatedDateList = currentLateReceivals.map((it) =>
+          it.id === itemId ? { ...it, status: newStatus } : it
+        );
+        setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
+        }
+      };
+
+      const handleDeleteLateItem = (itemId) => {
+        const updatedDateList = currentLateReceivals.filter((it) => it.id !== itemId);
+        setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
+        }
+      };
+
+      // =======================================================================
+      // ADMIN LOGIN & SELF-SERVICE CONFIGURATION HANDLERS
+      // =======================================================================
+      const handleAdminLoginSubmit = (e) => {
+        e.preventDefault();
+        const userNorm = adminLoginUser.trim().toLowerCase();
+        const pinClean = adminLoginPin.trim();
+        if (userNorm !== "gareth") {
+          setAdminLoginError("Invalid username. Access restricted.");
+          return;
+        }
+        if (!pinClean || pinClean !== adminStoredPin) {
+          setAdminLoginError("Incorrect PIN.");
+          return;
+        }
+        setIsAdminAuthed(true);
+        setAdminLoginError("");
+        setAdminLoginPin("");
+      };
+
+      const handleUpdateAdminPin = (e) => {
+        e.preventDefault();
+        const p1 = adminNewPin.trim();
+        const p2 = adminConfirmPin.trim();
+        if (p1.length < 4) {
+          setAdminFeedbackMsg("PIN must be at least 4 characters/digits.");
+          return;
+        }
+        if (p1 !== p2) {
+          setAdminFeedbackMsg("New PIN and confirmation do not match.");
+          return;
+        }
+        setAdminStoredPin(p1);
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref("handover_backoffice_config/pin").set(p1);
+        }
+        setAdminNewPin("");
+        setAdminConfirmPin("");
+        setAdminFeedbackMsg("PIN updated successfully.");
+        setShowChangePinPanel(false);
+      };
+
+      const saveCustomCategories = (nextList) => {
+        setCustomCategories(nextList);
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref("handover_admin_categories").set(nextList);
+        }
+      };
+
+      const handleAddCategoryBox = (e) => {
+        e.preventDefault();
+        const lbl = newCategoryLabel.trim();
+        if (!lbl) return;
+        const slug = lbl.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || `cat_${Date.now()}`;
+        if (customCategories.some((c) => c.id === slug)) {
+          setAdminFeedbackMsg("A category box with that name already exists.");
+          return;
+        }
+        saveCustomCategories([
+          ...customCategories,
+          { id: slug, label: lbl, bottomPriority: Boolean(newCategoryPriority) }
+        ]);
+        setNewCategoryLabel("");
+        setNewCategoryPriority(false);
+        setAdminFeedbackMsg(`Added category box "${lbl}".`);
+      };
+
+      const handleMoveCategoryBox = (idx, dir) => {
+        const target = idx + dir;
+        if (target < 0 || target >= customCategories.length) return;
+        const copy = [...customCategories];
+        const tmp = copy[idx];
+        copy[idx] = copy[target];
+        copy[target] = tmp;
+        saveCustomCategories(copy);
+      };
+
+      const handleDeleteCategoryBox = (catId) => {
+        if (customCategories.length <= 1) return;
+        saveCustomCategories(customCategories.filter((c) => c.id !== catId));
+      };
+
+      const saveRoleOptions = (nextRoles) => {
+        setRoleOptions(nextRoles);
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref("handover_admin_roles").set(nextRoles);
+        }
+      };
+
+      const saveShiftPresets = (nextPresets) => {
+        setShiftPresets(nextPresets);
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref("handover_admin_presets").set(nextPresets);
+        }
+      };
+
+      const saveYardStatusOptions = (nextStatuses) => {
+        setYardStatusOptions(nextStatuses);
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref("handover_admin_yard_statuses").set(nextStatuses);
+        }
+      };
+
+      const handleDownloadFullJsonBackup = () => {
+        const backupPayload = {
+          exportedAt: new Date().toISOString(),
+          staffPool,
+          customCategories,
+          roleOptions,
+          shiftPresets,
+          yardStatusOptions,
+          dailyRosterByDate,
+          handoverTasksByDate,
+          lateReceivalsByDate,
+          trainHandoverByDate,
+          vesselsByDate,
+          vesselArchives,
+          savedHandovers
+        };
+        const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `southdown-pcc-handover-backup-${opWindowInfo.opDate}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
       // =======================================================================
       // TRAIN HANDOVER BOX (35 ROAD, 36 ROAD, NEXT IN/OUT, ISSUES & NOTES)
       // =======================================================================
@@ -1448,16 +1241,16 @@
         const raw = trainHandoverByDate[handoverDate] || {};
         return {
           road36Train: raw.road36Train || "",
-          road36Status: raw.road36Status || "Empty / Clear",
+          road36Status: raw.road36Status || (yardStatusOptions[0] || "Empty / Clear"),
           road35Train: raw.road35Train || "",
-          road35Status: raw.road35Status || "Empty / Clear",
+          road35Status: raw.road35Status || (yardStatusOptions[0] || "Empty / Clear"),
           nextInboundTrain: raw.nextInboundTrain || "",
           nextInboundEta: raw.nextInboundEta || "",
           nextOutboundTrain: raw.nextOutboundTrain || "",
           nextOutboundEtd: raw.nextOutboundEtd || "",
           notesList: Array.isArray(raw.notesList) ? raw.notesList : []
         };
-      }, [trainHandoverByDate, handoverDate]);
+      }, [trainHandoverByDate, handoverDate, yardStatusOptions]);
 
       const updateTrainHandoverFields = (patch) => {
         const nextObj = { ...currentTrainHandover, ...patch };
@@ -1587,7 +1380,7 @@
       };
 
       const applyPresetToMember = (member, presetLabel) => {
-        const preset = SHIFT_PRESETS.find((p) => p.label === presetLabel);
+        const preset = shiftPresets.find((p) => p.label === presetLabel);
         if (!preset) return;
         updateStaffAssignment(member.id, {
           section: member.section,
@@ -1684,7 +1477,7 @@
       };
 
       // =======================================================================
-      // TRAINS BOX: FILTER VESSELS BASED ON TAURANGA (TCT) RECEIVING TIMES
+      // TRAINS BOX: FILTER VESSELS & SCHEDULE ARCHIVES
       // =======================================================================
       const trainPlannerVessels = useMemo(() => {
         const twelveHoursMs = 12 * 60 * 60 * 1000;
@@ -1837,9 +1630,6 @@
         });
       };
 
-      // =======================================================================
-      // DUAL TCT & METROPORT SCHEDULE MERGE + CHANGE ALERT POP-UP
-      // =======================================================================
       const saveVesselsScheduleList = (updatedList, targetDate = handoverDate) => {
         setVesselsByDate((prev) => ({
           ...prev,
@@ -1848,6 +1638,34 @@
         if (window.firebase && firebase.apps.length) {
           firebase.database().ref(`handover_vessels_schedule_v2/${targetDate}`).set(updatedList);
         }
+      };
+
+      const archiveScheduleSnapshot = (sourceType, mergedRecords, rawPasteStr) => {
+        const now = new Date();
+        const snapId = `varch-${now.getTime()}`;
+        const snapshot = {
+          id: snapId,
+          handoverDate,
+          sourceType,
+          archivedAtLabel: `${formatDateISO(now)} ${now.toTimeString().slice(0, 5)}`,
+          archivedAtMs: now.getTime(),
+          vesselCount: mergedRecords.length,
+          vessels: mergedRecords,
+          rawText: rawPasteStr || ""
+        };
+        setVesselArchives((prev) => [snapshot, ...prev]);
+        if (window.firebase && firebase.apps.length) {
+          firebase.database().ref(`handover_vessel_archives/${snapId}`).set(snapshot);
+        }
+      };
+
+      const handleRestoreArchiveSnapshot = (snap) => {
+        if (!snap || !Array.isArray(snap.vessels)) return;
+        saveVesselsScheduleList(snap.vessels, handoverDate);
+        setVesselImportBanner(
+          `Restored archived ${snap.sourceType} schedule from ${snap.archivedAtLabel} (${snap.vessels.length} vessels).`
+        );
+        setShowScheduleArchivesModal(false);
       };
 
       const handleClearAllVessels = () => {
@@ -1947,8 +1765,9 @@
         });
 
         saveVesselsScheduleList(nextList);
+        archiveScheduleSnapshot(sourceType, nextList, vesselPasteText);
         setVesselImportBanner(
-          `Merged ${sourceType} schedule (${addedCount} added, ${updatedCount} updated).`
+          `Merged & archived ${sourceType} schedule (${addedCount} added, ${updatedCount} updated).`
         );
         setVesselPasteText("");
         setVesselPastePreview(null);
@@ -2018,60 +1837,6 @@
         });
       };
 
-      const handleAddLateReceivalBatch = (e) => {
-        e.preventDefault();
-        const rawContainers = String(lateBatchForm.containersText || "")
-          .split(/[\n,\s;]+/)
-          .map((c) => c.trim().toUpperCase())
-          .filter(Boolean);
-        const containerList = rawContainers.length > 0 ? rawContainers : ["UNSPECIFIED"];
-        const attached = findVesselScheduleDates(lateBatchForm.vessel, lateBatchForm.voyage);
-
-        const newEntries = containerList.map((cNo, idx) => ({
-          id: `lr-${Date.now()}-${idx}`,
-          containerNo: cNo,
-          bookingNo: lateBatchForm.bookingNo.trim().toUpperCase(),
-          vessel: lateBatchForm.vessel.trim().toUpperCase(),
-          voyage: lateBatchForm.voyage.trim().toUpperCase(),
-          arriveDate: lateBatchForm.arriveDate.trim() || attached?.arriveDate || "",
-          tctCutoff: lateBatchForm.tctCutoff.trim() || attached?.tctCutoff || "",
-          metroportCutoff: lateBatchForm.metroportCutoff.trim() || attached?.metroportCutoff || "",
-          sailDate: lateBatchForm.sailDate.trim() || attached?.sailDate || "",
-          containerArrival: lateBatchForm.containerArrival.trim(),
-          potCode: lateBatchForm.potCode.trim().toUpperCase(),
-          hazardous: lateBatchForm.hazardous,
-          reefer: lateBatchForm.reefer,
-          offPower: lateBatchForm.reefer === "Yes" ? lateBatchForm.offPower : "No",
-          status: lateBatchForm.status || "Follow Up",
-          notes: lateBatchForm.notes.trim()
-        }));
-
-        const updatedDateList = [...currentLateReceivals, ...newEntries];
-        setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
-        if (window.firebase && firebase.apps.length) {
-          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
-        }
-        setLateBatchForm((prev) => ({ ...prev, containersText: "", notes: "" }));
-      };
-
-      const handleUpdateLateItemStatus = (itemId, newStatus) => {
-        const updatedDateList = currentLateReceivals.map((it) =>
-          it.id === itemId ? { ...it, status: newStatus } : it
-        );
-        setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
-        if (window.firebase && firebase.apps.length) {
-          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
-        }
-      };
-
-      const handleDeleteLateItem = (itemId) => {
-        const updatedDateList = currentLateReceivals.filter((it) => it.id !== itemId);
-        setLateReceivalsByDate((prev) => ({ ...prev, [handoverDate]: updatedDateList }));
-        if (window.firebase && firebase.apps.length) {
-          firebase.database().ref(`handover_late_receivals/${handoverDate}`).set(updatedDateList);
-        }
-      };
-
       // =======================================================================
       // HANDOVER CATEGORY BOXES & CARRY-OVER HANDLERS
       // =======================================================================
@@ -2087,8 +1852,8 @@
         return [];
       };
 
-      const openLateCount = currentLateReceivals.filter((i) => i.status !== "Completed").length;
-      const openCategoryTasksCount = HANDOVER_CATEGORIES.reduce(
+      const openLateCount = currentLateReceivals.filter((i) => !isLateItemResolved(i.status)).length;
+      const openCategoryTasksCount = customCategories.reduce(
         (sum, cat) => sum + getTasksForCategory(cat.id).filter((t) => t.status !== "Completed").length,
         0
       );
@@ -2163,7 +1928,7 @@
         const nextDayMap = { ...(handoverTasksByDate[nextDayIso] || {}) };
         let carriedCount = 0;
 
-        HANDOVER_CATEGORIES.forEach((cat) => {
+        customCategories.forEach((cat) => {
           const unresolved = getTasksForCategory(cat.id).filter((t) => t.status !== "Completed");
           if (unresolved.length > 0) {
             const existingNext = Array.isArray(nextDayMap[cat.id]) ? nextDayMap[cat.id] : [];
@@ -2177,7 +1942,8 @@
           }
         });
 
-        const unresolvedLate = currentLateReceivals.filter((i) => i.status !== "Completed");
+        // Carry over only unresolved late receivals (excludes both "Received" and "Completed")
+        const unresolvedLate = currentLateReceivals.filter((i) => !isLateItemResolved(i.status));
         if (unresolvedLate.length > 0) {
           const existingNextLate = Array.isArray(lateReceivalsByDate[nextDayIso]) ? lateReceivalsByDate[nextDayIso] : [];
           const lateClones = unresolvedLate.map((item, idx) => ({
@@ -2207,7 +1973,7 @@
 
       const handleSaveDailyHandoverRecord = () => {
         const tasksSnapshot = {};
-        HANDOVER_CATEGORIES.forEach((cat) => {
+        customCategories.forEach((cat) => {
           const list = getTasksForCategory(cat.id);
           if (list.length > 0) tasksSnapshot[cat.id] = list;
         });
@@ -2254,7 +2020,7 @@
           });
 
           const catMap = handoverTasksByDate[dIso] || {};
-          HANDOVER_CATEGORIES.forEach((cat) => {
+          customCategories.forEach((cat) => {
             const list = Array.isArray(catMap[cat.id]) ? catMap[cat.id] : [];
             list.forEach((t) => {
               const hay = `${t.containerRef || ""} ${t.text || ""} ${cat.label}`.toLowerCase();
@@ -2271,7 +2037,7 @@
           });
         });
         return matches;
-      }, [handoverSearchQuery, handoverTasksByDate, lateReceivalsByDate, savedHandovers]);
+      }, [handoverSearchQuery, handoverTasksByDate, lateReceivalsByDate, savedHandovers, customCategories]);
 
       const archiveDatesList = Array.from(
         new Set([
@@ -2367,7 +2133,7 @@
                   onChange={(e) => updateStaffAssignment(person.id, { role: e.target.value })}
                   className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-bold"
                 >
-                  {ROLE_OPTIONS.map((r) => (
+                  {roleOptions.map((r) => (
                     <option key={r} value={r}>{r}</option>
                   ))}
                 </select>
@@ -2410,7 +2176,7 @@
                   className="bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px]"
                 >
                   <option value="">Preset...</option>
-                  {SHIFT_PRESETS.map((p) => (
+                  {shiftPresets.map((p) => (
                     <option key={p.label} value={p.label}>{p.label}</option>
                   ))}
                 </select>
@@ -2457,6 +2223,11 @@
         );
       };
 
+      const selectedSnapshotObj = useMemo(() => {
+        if (!vesselArchives.length) return null;
+        return vesselArchives.find((s) => s.id === selectedSnapshotId) || vesselArchives[0];
+      }, [vesselArchives, selectedSnapshotId]);
+
       return (
         <div className="min-h-screen bg-slate-100 text-slate-900 p-3 md:p-5">
           <datalist id="vessel-options-list">
@@ -2468,31 +2239,597 @@
           </datalist>
 
           {/* ================================================================= */}
-          {/* ADMIN MODAL (LOGIN: GARETH + PIN & HANDOVER ARCHIVE SCANNER)      */}
+          {/* DUPLICATE LATE RECEIVAL CONTAINER WARNING MODAL                   */}
           {/* ================================================================= */}
-          {showBackOfficeModal && (
-            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+          {duplicateLateWarning && (
+            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+              <div className="bg-white border-2 border-amber-400 rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden">
+                <div className="bg-amber-500 text-slate-950 px-5 py-3.5 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">⚠️</span>
+                    <h3 className="text-sm font-bold uppercase tracking-wide">
+                      Duplicate Container Number Detected
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateLateWarning(null)}
+                    className="text-xs bg-amber-600/30 hover:bg-amber-600/50 text-slate-950 font-bold px-2.5 py-1 rounded-lg"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="p-4 space-y-3 text-xs">
+                  <p className="text-slate-700 font-medium">
+                    The following container number(s) have already been entered into Late Receivals:
+                  </p>
+
+                  <div className="border border-amber-200 rounded-xl overflow-hidden divide-y divide-amber-200 max-h-56 overflow-y-auto">
+                    {duplicateLateWarning.duplicates.map((dup, idx) => (
+                      <div key={idx} className="bg-amber-50/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-mono font-bold text-amber-950 text-xs">{dup.containerNo}</span>
+                          <span className="ml-2 text-slate-700">
+                            Logged on <strong>{dup.existingDate}</strong> &bull; Vessel: <strong>{dup.vessel}</strong> ({dup.voyage || "--"}) &bull; Booking: <strong>{dup.bookingNo}</strong>
+                          </span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-white border border-amber-300 font-bold text-[10px] text-amber-900">
+                          {dup.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setDuplicateLateWarning(null)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold border border-slate-300"
+                    >
+                      Cancel
+                    </button>
+                    {duplicateLateWarning.nonDuplicateCandidates.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => commitLateReceivalEntries(duplicateLateWarning.nonDuplicateCandidates)}
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                      >
+                        Skip Duplicate(s) &amp; Add {duplicateLateWarning.nonDuplicateCandidates.length} New
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => commitLateReceivalEntries(duplicateLateWarning.allCandidates)}
+                      className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold"
+                    >
+                      Add Anyway ({duplicateLateWarning.allCandidates.length})
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* PRINT HANDOVER MODAL (CLEAN A4 LAYOUT — EXCLUDES VESSEL SCHEDULE) */}
+          {/* ================================================================= */}
+          {showPrintModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-2 sm:p-4">
+              <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-5xl w-full max-h-[94vh] flex flex-col overflow-hidden print-sheet">
+                <div className="bg-slate-900 text-white px-5 py-3 flex items-center justify-between no-print">
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-wide">
+                      🖨️ Print Handover Preview (Vessel Schedule Excluded)
+                    </h3>
+                    <p className="text-[11px] text-slate-300">
+                      Formatted cleanly for A4 printing: Roster, Yard Tracks, Late Receivals, Category Notes &amp; Incidents
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs shadow-xs"
+                    >
+                      🖨️ Print Now
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPrintModal(false)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs border border-slate-600"
+                    >
+                      ✕ Close
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-900 flex-1 bg-white">
+                  {/* Print Document Header */}
+                  <div className="border-b-2 border-slate-900 pb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-lg font-black uppercase tracking-tight">
+                        Southdown PCC — Shift Handover Report
+                      </h2>
+                      <p className="font-mono text-xs font-bold text-slate-700">
+                        Operational Window: 06:00 ({handoverDate}) → 06:00 ({addDaysISO(handoverDate, 1)})
+                      </p>
+                    </div>
+                    <div className="text-right font-mono text-[11px] text-slate-600">
+                      <div>Printed: {opWindowInfo.opDate} {opWindowInfo.clockStr}</div>
+                      <div>Active Staff: {workingTlCount + workingGateCount} Working</div>
+                    </div>
+                  </div>
+
+                  {/* 1. Shift Roster (2 Columns) */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="border border-slate-300 rounded-lg overflow-hidden">
+                      <div className="bg-slate-100 border-b border-slate-300 px-2.5 py-1 font-bold uppercase text-[11px]">
+                        TL / Trains ({workingTlCount} Working)
+                      </div>
+                      <div className="divide-y divide-slate-200">
+                        {tlSectionRows.length === 0 ? (
+                          <div className="px-2.5 py-1.5 text-slate-400 italic">None assigned</div>
+                        ) : (
+                          tlSectionRows.map((p) => (
+                            <div key={p.id} className="px-2.5 py-1 flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-semibold">
+                                {p.name} {p.hasShift && !p.isOff ? `(${p.role})` : ""}
+                                {p.isSick ? ` — SICK ${p.coveredBy ? `(Cover: ${p.coveredBy})` : ""}` : ""}
+                                {p.notes && !p.isSick ? ` • ${p.notes}` : ""}
+                              </span>
+                              <span className="font-mono font-bold">
+                                {p.isOff || !p.hasShift ? (p.offLabel || "Off") : `${p.start}-${p.finish}`}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-300 rounded-lg overflow-hidden">
+                      <div className="bg-slate-100 border-b border-slate-300 px-2.5 py-1 font-bold uppercase text-[11px]">
+                        Gate / Reefers ({workingGateCount} Working)
+                      </div>
+                      <div className="divide-y divide-slate-200">
+                        {gateSectionRows.length === 0 ? (
+                          <div className="px-2.5 py-1.5 text-slate-400 italic">None assigned</div>
+                        ) : (
+                          gateSectionRows.map((p) => (
+                            <div key={p.id} className="px-2.5 py-1 flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-semibold">
+                                {p.name} {p.hasShift && !p.isOff ? `(${p.role})` : ""}
+                                {p.isSick ? ` — SICK ${p.coveredBy ? `(Cover: ${p.coveredBy})` : ""}` : ""}
+                                {p.notes && !p.isSick ? ` • ${p.notes}` : ""}
+                              </span>
+                              <span className="font-mono font-bold">
+                                {p.isOff || !p.hasShift ? (p.offLabel || "Off") : `${p.start}-${p.finish}`}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2. Train Handover — Yard Tracks & Rail Movements */}
+                  <div className="border border-slate-300 rounded-lg overflow-hidden">
+                    <div className="bg-slate-100 border-b border-slate-300 px-2.5 py-1 font-bold uppercase text-[11px]">
+                      Train Handover — Yard Tracks &amp; Rail Movements
+                    </div>
+                    <div className="p-2.5 space-y-1.5 text-[11px]">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
+                        <div className="border border-slate-200 rounded px-2 py-1">
+                          <strong>36 Road:</strong> {currentTrainHandover.road36Train || "--"} ({currentTrainHandover.road36Status})
+                        </div>
+                        <div className="border border-slate-200 rounded px-2 py-1">
+                          <strong>35 Road:</strong> {currentTrainHandover.road35Train || "--"} ({currentTrainHandover.road35Status})
+                        </div>
+                        <div className="border border-slate-200 rounded px-2 py-1">
+                          <strong>Next In:</strong> {currentTrainHandover.nextInboundTrain || "--"} {currentTrainHandover.nextInboundEta ? `@ ${currentTrainHandover.nextInboundEta}` : ""}
+                        </div>
+                        <div className="border border-slate-200 rounded px-2 py-1">
+                          <strong>Next Out:</strong> {currentTrainHandover.nextOutboundTrain || "--"} {currentTrainHandover.nextOutboundEtd ? `@ ${currentTrainHandover.nextOutboundEtd}` : ""}
+                        </div>
+                      </div>
+                      {currentTrainHandover.notesList.length > 0 && (
+                        <ul className="list-disc pl-5 space-y-0.5 pt-1">
+                          {currentTrainHandover.notesList.map((n) => (
+                            <li key={n.id}>
+                              {n.createdAt ? <span className="font-mono font-bold mr-1">[{n.createdAt}]</span> : null}
+                              {n.text}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 3. Late Receivals */}
+                  <div className="border border-slate-300 rounded-lg overflow-hidden">
+                    <div className="bg-slate-100 border-b border-slate-300 px-2.5 py-1 font-bold uppercase text-[11px]">
+                      Late Receivals ({currentLateReceivals.length})
+                    </div>
+                    {currentLateReceivals.length === 0 ? (
+                      <div className="px-2.5 py-1.5 text-[11px] text-slate-400 italic">No late receivals logged.</div>
+                    ) : (
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                          <tr className="border-b border-slate-300 bg-slate-50">
+                            <th className="py-1 px-2">Container</th>
+                            <th className="py-1 px-2">Booking</th>
+                            <th className="py-1 px-2">Vessel / Voyage</th>
+                            <th className="py-1 px-2">TCT / Metro Cut-Off</th>
+                            <th className="py-1 px-2">POT</th>
+                            <th className="py-1 px-2">Flags</th>
+                            <th className="py-1 px-2">Note</th>
+                            <th className="py-1 px-2">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {currentLateReceivals.map((lr) => (
+                            <tr key={lr.id}>
+                              <td className="py-1 px-2 font-mono font-bold">{lr.containerNo}</td>
+                              <td className="py-1 px-2 font-mono">{lr.bookingNo || "--"}</td>
+                              <td className="py-1 px-2">{lr.vessel || "--"} {lr.voyage ? `(${lr.voyage})` : ""}</td>
+                              <td className="py-1 px-2 font-mono">TCT: {lr.tctCutoff || "--"} / MP: {lr.metroportCutoff || "--"}</td>
+                              <td className="py-1 px-2 font-mono font-bold">{lr.potCode || "--"}</td>
+                              <td className="py-1 px-2">
+                                {lr.hazardous === "Yes" ? "HAZ " : ""}
+                                {lr.reefer === "Yes" ? `RFR${lr.offPower === "Yes" ? "(OFF)" : ""}` : ""}
+                                {lr.hazardous !== "Yes" && lr.reefer !== "Yes" ? "DRY" : ""}
+                              </td>
+                              <td className="py-1 px-2">{lr.notes || "--"}</td>
+                              <td className="py-1 px-2 font-bold">{lr.status}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+
+                  {/* 4. Handover Category Notes (2-Column Print Grid) */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {customCategories.filter((c) => !c.bottomPriority).map((cat) => {
+                      const items = getTasksForCategory(cat.id);
+                      return (
+                        <div key={cat.id} className="border border-slate-300 rounded-lg overflow-hidden break-inside-avoid">
+                          <div className="bg-slate-100 border-b border-slate-300 px-2.5 py-1 font-bold uppercase text-[11px] flex justify-between">
+                            <span>{cat.label}</span>
+                            <span className="font-mono text-[10px]">{items.length}</span>
+                          </div>
+                          <div className="p-2 text-[11px]">
+                            {items.length === 0 ? (
+                              <span className="text-slate-400 italic">Nil</span>
+                            ) : (
+                              <ul className="space-y-1">
+                                {items.map((t) => (
+                                  <li key={t.id} className="flex items-start justify-between gap-2">
+                                    <span>
+                                      {t.containerRef ? <strong className="font-mono mr-1">[{t.containerRef}]</strong> : null}
+                                      {t.text}
+                                    </span>
+                                    <span className="font-mono font-bold text-[10px] shrink-0">[{t.status}]</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* 5. Bottom Priority Boxes (Injuries / Incidents) */}
+                  {customCategories.filter((c) => c.bottomPriority).map((cat) => {
+                    const items = getTasksForCategory(cat.id);
+                    return (
+                      <div key={cat.id} className="border-2 border-slate-800 rounded-lg overflow-hidden break-inside-avoid">
+                        <div className="bg-slate-200 border-b border-slate-800 px-2.5 py-1 font-black uppercase text-[11px]">
+                          🚨 {cat.label} ({items.length})
+                        </div>
+                        <div className="p-2 text-[11px]">
+                          {items.length === 0 ? (
+                            <span className="text-slate-500 italic">No injuries or incidents reported.</span>
+                          ) : (
+                            <ul className="space-y-1">
+                              {items.map((t) => (
+                                <li key={t.id} className="flex items-start justify-between gap-2">
+                                  <span>
+                                    {t.containerRef ? <strong className="font-mono mr-1">[{t.containerRef}]</strong> : null}
+                                    {t.text}
+                                  </span>
+                                  <span className="font-mono font-bold text-[10px] shrink-0">[{t.status}]</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* VESSEL SCHEDULE ARCHIVES MODAL (ALL LOADED SCHEDULE SNAPSHOTS)     */}
+          {/* ================================================================= */}
+          {showScheduleArchivesModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+              <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+                <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-wide">
+                      🗄️ Vessel Schedule Archives ({vesselArchives.length} Snapshots)
+                    </h3>
+                    <p className="text-[11px] text-slate-300">
+                      Every TCT and MetroPort schedule merged into the app is automatically archived here
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowScheduleArchivesModal(false)}
+                    className="text-xs bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg border border-slate-600"
+                  >
+                    ✕ Close
+                  </button>
+                </div>
+
+                <div className="p-4 overflow-y-auto space-y-3 text-xs flex-1">
+                  {vesselArchives.length === 0 ? (
+                    <div className="p-8 text-center text-slate-500 italic">
+                      No archived vessel schedules yet. Whenever you merge a TCT or MetroPort schedule, a timestamped archive copy is saved automatically.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div className="flex items-center gap-2 flex-1 min-w-[240px]">
+                          <span className="font-bold text-slate-700 shrink-0">Select Archive:</span>
+                          <select
+                            value={selectedSnapshotObj?.id || ""}
+                            onChange={(e) => setSelectedSnapshotId(e.target.value)}
+                            className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-xs"
+                          >
+                            {vesselArchives.map((snap) => (
+                              <option key={snap.id} value={snap.id}>
+                                {snap.archivedAtLabel} — {snap.sourceType} ({snap.vesselCount} vessels • Handover {snap.handoverDate})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {selectedSnapshotObj && (
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreArchiveSnapshot(selectedSnapshotObj)}
+                            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs"
+                          >
+                            ↩ Load Into Active Day ({handoverDate})
+                          </button>
+                        )}
+                      </div>
+
+                      {selectedSnapshotObj && (
+                        <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-slate-100 text-slate-600 uppercase border-b border-slate-200 text-[10px]">
+                                <th className="py-2 px-2.5">Vessel / Voyage</th>
+                                <th className="py-2 px-2">TCT Cut-Off</th>
+                                <th className="py-2 px-2">MetroPort Cut-Off</th>
+                                <th className="py-2 px-2">Normal Recv</th>
+                                <th className="py-2 px-2">Reefer Recv</th>
+                                <th className="py-2 px-2">Haz Recv</th>
+                                <th className="py-2 px-2">Arrives / Departs</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 font-mono text-[11px]">
+                              {(selectedSnapshotObj.vessels || []).map((v, i) => (
+                                <tr key={i} className="hover:bg-slate-50">
+                                  <td className="py-1.5 px-2.5 font-bold text-slate-900">
+                                    {v.vessel} ({v.voyage})
+                                  </td>
+                                  <td className="py-1.5 px-2 text-indigo-800 font-bold">{v.tctCutoff || "--"}</td>
+                                  <td className="py-1.5 px-2 text-amber-800 font-bold">{v.metroportCutoff || "--"}</td>
+                                  <td className="py-1.5 px-2">{v.tctReceivingNormal || "--"}</td>
+                                  <td className="py-1.5 px-2">{v.tctReceivingReefer || "--"}</td>
+                                  <td className="py-1.5 px-2">{v.tctReceivingHaz || "--"}</td>
+                                  <td className="py-1.5 px-2">Arr: {v.arriveDate || "--"} | Dep: {v.sailDate || "--"}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* SCHEDULE CHANGE ALERTS MODAL (ARRIVAL / SAIL / CUT-OFF DIFFS)     */}
+          {/* ================================================================= */}
+          {scheduleChangeAlerts && (
+            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+              <div className="bg-white border-2 border-amber-400 rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden">
+                <div className="bg-amber-500 text-slate-950 px-5 py-3.5 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">⚠️</span>
+                    <h3 className="text-sm font-bold uppercase tracking-wide">
+                      Vessel Schedule Time Changes Detected ({scheduleChangeAlerts.sourceType})
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleChangeAlerts(null)}
+                    className="text-xs bg-amber-600/30 hover:bg-amber-600/50 text-slate-950 font-bold px-2.5 py-1 rounded-lg"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="p-4 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
+                  <p className="text-slate-700 font-medium">
+                    The following vessel times changed compared to your previously loaded schedule:
+                  </p>
+                  <div className="space-y-2.5">
+                    {scheduleChangeAlerts.changes.map((chg, idx) => (
+                      <div key={idx} className="bg-amber-50/70 border border-amber-300 rounded-xl p-3 space-y-1.5">
+                        <div className="font-mono font-bold text-slate-900">
+                          {chg.vessel} <span className="text-indigo-700">({chg.voyage})</span>
+                        </div>
+                        <ul className="space-y-1 font-mono text-[11px]">
+                          {chg.diffs.map((d, dIdx) => (
+                            <li key={dIdx}>
+                              <strong>{d.field}:</strong>{" "}
+                              <span className="line-through text-rose-700">{d.oldVal}</span>{" "}
+                              <span className="font-bold text-emerald-800">→ {d.newVal}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {chg.affectedContainers && chg.affectedContainers.length > 0 && (
+                          <div className="bg-rose-100 border border-rose-300 text-rose-950 px-2.5 py-1 rounded text-[11px] font-bold">
+                            🚨 Affects Late Receival Container(s): {chg.affectedContainers.join(", ")}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex justify-end pt-2 border-t border-slate-200">
+                    <button
+                      type="button"
+                      onClick={() => setScheduleChangeAlerts(null)}
+                      className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold"
+                    >
+                      Acknowledge Changes
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* MANAGE STAFF MODAL (+ / - STAFF QUICK DRAWER)                     */}
+          {/* ================================================================= */}
+          {showManageStaffModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+              <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+                <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
+                  <h3 className="text-sm font-bold uppercase tracking-wide">
+                    👥 Manage PCC Staff Pool ({staffPool.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowManageStaffModal(false)}
+                    className="text-xs bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg border border-slate-600"
+                  >
+                    ✕ Close
+                  </button>
+                </div>
+
+                <div className="p-4 overflow-y-auto space-y-3 text-xs flex-1">
+                  <form onSubmit={handleAddNewStaff} className="flex flex-wrap gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <input
+                      type="text"
+                      value={newStaffName}
+                      onChange={(e) => setNewStaffName(e.target.value)}
+                      placeholder="Full Name (e.g. Jordan Smith)"
+                      className="flex-1 min-w-[160px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
+                    />
+                    <select
+                      value={newStaffSection}
+                      onChange={(e) => setNewStaffSection(e.target.value)}
+                      className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
+                    >
+                      <option value="TL">TL / Trains</option>
+                      <option value="Gate">Gate / Reefers</option>
+                    </select>
+                    <select
+                      value={newStaffRole}
+                      onChange={(e) => setNewStaffRole(e.target.value)}
+                      className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
+                    >
+                      {roleOptions.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                    <button type="submit" className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold">
+                      + Add Staff
+                    </button>
+                  </form>
+
+                  <div className="border border-slate-200 rounded-xl divide-y divide-slate-200 max-h-72 overflow-y-auto">
+                    {staffPool.map((m) => (
+                      <div key={m.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-slate-900">{m.name}</span>
+                          <span className="ml-2 text-[11px] text-slate-500">
+                            ({m.section === "TL" ? "TL / Trains" : "Gate / Reefers"} • Default: {m.defaultRole})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveStaff(m.id)}
+                          className="text-rose-600 hover:text-rose-800 font-bold px-2 py-0.5 rounded hover:bg-rose-50"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-between items-center pt-2 border-t border-slate-200">
+                    <button
+                      type="button"
+                      onClick={handleResetDefaultStaffPool}
+                      className="text-slate-600 hover:text-slate-900 underline text-[11px]"
+                    >
+                      Reset to Default PCC Roster
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowManageStaffModal(false)}
+                      className="px-4 py-1.5 rounded-lg bg-slate-900 text-white font-bold"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* ADMIN MODAL (LOGIN: GARETH + SILENT PIN & SELF-SERVICE CONFIG)    */}
+          {/* ================================================================= */}
+          {showAdminModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 no-print">
               <div className="bg-white border border-slate-300 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
                 <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <span className="text-lg">🔐</span>
                     <div>
                       <h3 className="text-sm font-bold tracking-wide uppercase">
-                        Admin — Historical Handover Scanner &amp; Archive
+                        Admin — Live Lists, Boxes, Presets &amp; Backups
                       </h3>
                       <p className="text-[11px] text-slate-300">
-                        Scan or paste past shift handovers to auto-assign by date and category box
+                        Manage category boxes, master staff pool, roles, shift presets, yard track statuses &amp; backups
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {isBackOfficeAuthed && (
+                    {isAdminAuthed && (
                       <>
                         <button
                           type="button"
                           onClick={() => {
                             setShowChangePinPanel(!showChangePinPanel);
-                            setBoPinFeedback("");
+                            setAdminFeedbackMsg("");
                           }}
                           className="text-xs bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 px-2.5 py-1 rounded-lg font-semibold"
                         >
@@ -2501,9 +2838,9 @@
                         <button
                           type="button"
                           onClick={() => {
-                            setIsBackOfficeAuthed(false);
+                            setIsAdminAuthed(false);
                             setShowChangePinPanel(false);
-                            setBoLoginPin("");
+                            setAdminLoginPin("");
                           }}
                           className="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 px-2.5 py-1 rounded-lg"
                         >
@@ -2513,7 +2850,7 @@
                     )}
                     <button
                       type="button"
-                      onClick={() => setShowBackOfficeModal(false)}
+                      onClick={() => setShowAdminModal(false)}
                       className="text-xs bg-slate-800 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg border border-slate-600"
                     >
                       ✕ Close
@@ -2521,16 +2858,16 @@
                   </div>
                 </div>
 
-                {!isBackOfficeAuthed ? (
-                  <form onSubmit={handleBackOfficeLoginSubmit} className="p-6 max-w-sm mx-auto w-full space-y-4">
+                {!isAdminAuthed ? (
+                  <form onSubmit={handleAdminLoginSubmit} className="p-6 max-w-sm mx-auto w-full space-y-4">
                     <div className="text-center space-y-1">
                       <h4 className="text-base font-bold text-slate-900">Admin Sign In</h4>
                       <p className="text-xs text-slate-500">Enter your username and PIN to continue</p>
                     </div>
 
-                    {boLoginError && (
+                    {adminLoginError && (
                       <div className="bg-red-50 border border-red-300 text-red-800 text-xs font-semibold px-3 py-2 rounded-lg">
-                        {boLoginError}
+                        {adminLoginError}
                       </div>
                     )}
 
@@ -2540,8 +2877,8 @@
                         type="text"
                         autoFocus
                         autoComplete="off"
-                        value={boLoginUser}
-                        onChange={(e) => setBoLoginUser(e.target.value)}
+                        value={adminLoginUser}
+                        onChange={(e) => setAdminLoginUser(e.target.value)}
                         placeholder="Enter username"
                         className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
@@ -2553,8 +2890,8 @@
                         type="password"
                         inputMode="numeric"
                         autoComplete="new-password"
-                        value={boLoginPin}
-                        onChange={(e) => setBoLoginPin(e.target.value)}
+                        value={adminLoginPin}
+                        onChange={(e) => setAdminLoginPin(e.target.value)}
                         placeholder="••••"
                         className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       />
@@ -2571,7 +2908,7 @@
                   <div className="p-5 overflow-y-auto space-y-4 text-xs flex-1">
                     {showChangePinPanel && (
                       <form
-                        onSubmit={handleUpdateBackOfficePin}
+                        onSubmit={handleUpdateAdminPin}
                         className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 flex flex-wrap items-end gap-3"
                       >
                         <div>
@@ -2580,8 +2917,8 @@
                             type="password"
                             inputMode="numeric"
                             autoComplete="new-password"
-                            value={boNewPin}
-                            onChange={(e) => setBoNewPin(e.target.value)}
+                            value={adminNewPin}
+                            onChange={(e) => setAdminNewPin(e.target.value)}
                             placeholder="New PIN"
                             className="bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 font-mono text-xs w-32"
                           />
@@ -2592,8 +2929,8 @@
                             type="password"
                             inputMode="numeric"
                             autoComplete="new-password"
-                            value={boConfirmPin}
-                            onChange={(e) => setBoConfirmPin(e.target.value)}
+                            value={adminConfirmPin}
+                            onChange={(e) => setAdminConfirmPin(e.target.value)}
                             placeholder="Confirm PIN"
                             className="bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 font-mono text-xs w-32"
                           />
@@ -2614,132 +2951,323 @@
                       </form>
                     )}
 
-                    {boPinFeedback && (
+                    {adminFeedbackMsg && (
                       <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 px-3 py-2 rounded-lg font-semibold flex items-center justify-between">
-                        <span>✓ {boPinFeedback}</span>
-                        <button type="button" onClick={() => setBoPinFeedback("")}>✕</button>
+                        <span>✓ {adminFeedbackMsg}</span>
+                        <button type="button" onClick={() => setAdminFeedbackMsg("")}>✕</button>
                       </div>
                     )}
 
-                    {/* Scanner Upload & Paste Controls */}
-                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="font-bold text-slate-900 text-sm block">
-                            1. Upload Scanned Handover (PDF / Image) or Paste Text
-                          </span>
-                          <span className="text-[11px] text-slate-600">
-                            Automatically detects multiple shift dates in a single file and routes notes into Reefers, Return to Shippers, ACFS, Bonney&apos;s, KiwiRail, Nexus, Ruakura, Gens, Incidents, and Roster.
-                          </span>
-                        </div>
-                        <label className="cursor-pointer px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-xs shrink-0">
-                          {boIsScanningFile ? "⏳ Scanning Document..." : "📄 Scan PDF / Image File"}
-                          <input
-                            type="file"
-                            accept=".pdf,image/*"
-                            disabled={boIsScanningFile}
-                            onChange={handleBoFileUpload}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
-
-                      <textarea
-                        rows={5}
-                        value={boScanText}
-                        onChange={(e) => handleBoScanTextChange(e.target.value)}
-                        placeholder="Or paste copied handover text from one or multiple shifts here..."
-                        className="w-full bg-white border border-slate-300 font-mono text-xs rounded-lg p-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                      />
-
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <label className="flex items-center gap-2 cursor-pointer select-none bg-emerald-50 border border-emerald-300 px-3 py-1.5 rounded-lg">
-                          <input
-                            type="checkbox"
-                            checked={boMarkAllCompleted}
-                            onChange={(e) => setBoMarkAllCompleted(e.target.checked)}
-                            className="w-4 h-4 accent-emerald-600 rounded"
-                          />
-                          <span className="font-bold text-emerald-950">
-                            Mark all imported tasks &amp; items as Completed
-                          </span>
-                        </label>
-
-                        {boParsedShifts.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={handleCommitBackOfficeImport}
-                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs"
-                          >
-                            💾 Auto-Assign &amp; Save {boParsedShifts.length} Shift(s)
-                          </button>
-                        )}
-                      </div>
+                    {/* Admin Section Tabs */}
+                    <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2.5">
+                      {[
+                        { id: "categories", label: "📋 Category Boxes" },
+                        { id: "staff", label: "👥 Master Staff Pool" },
+                        { id: "roles", label: "⏰ Roles & Shift Presets" },
+                        { id: "yard", label: "🛤️ Yard Track Statuses" },
+                        { id: "backups", label: "💾 Backups & Cleanup" }
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setAdminActiveTab(tab.id)}
+                          className={`px-3 py-1.5 rounded-lg font-bold border ${
+                            adminActiveTab === tab.id
+                              ? "bg-indigo-600 text-white border-indigo-700"
+                              : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
                     </div>
 
-                    {boScanStatusMsg && (
-                      <div className="bg-indigo-50 border border-indigo-200 text-indigo-950 px-3 py-2 rounded-lg font-semibold flex items-center justify-between">
-                        <span>{boScanStatusMsg}</span>
-                        <button type="button" onClick={() => setBoScanStatusMsg("")}>✕</button>
+                    {/* TAB 1: CATEGORY BOXES */}
+                    {adminActiveTab === "categories" && (
+                      <div className="space-y-3">
+                        <form onSubmit={handleAddCategoryBox} className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={newCategoryLabel}
+                            onChange={(e) => setNewCategoryLabel(e.target.value)}
+                            placeholder="New Handover Box Title (e.g. Maersk, Metroport Rail)..."
+                            className="flex-1 min-w-[200px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
+                          />
+                          <label className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={newCategoryPriority}
+                              onChange={(e) => setNewCategoryPriority(e.target.checked)}
+                              className="accent-red-600"
+                            />
+                            <span className="font-semibold text-slate-700">Bottom Red Priority Banner</span>
+                          </label>
+                          <button type="submit" className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+                            + Add Box
+                          </button>
+                        </form>
+
+                        <div className="border border-slate-200 rounded-xl divide-y divide-slate-200">
+                          {customCategories.map((cat, idx) => (
+                            <div key={cat.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                              <div>
+                                <span className="font-bold text-slate-900">{cat.label}</span>
+                                {cat.bottomPriority && (
+                                  <span className="ml-2 px-1.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 text-[10px] font-bold">
+                                    Bottom Priority
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => handleMoveCategoryBox(idx, -1)}
+                                  className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-30 font-bold"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === customCategories.length - 1}
+                                  onClick={() => handleMoveCategoryBox(idx, 1)}
+                                  className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-30 font-bold"
+                                >
+                                  ↓
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCategoryBox(cat.id)}
+                                  className="px-2 py-0.5 rounded text-rose-600 hover:bg-rose-50 font-bold"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
 
-                    {/* Parsed Shift Blocks Preview */}
-                    {boParsedShifts.length > 0 && (
+                    {/* TAB 2: MASTER STAFF POOL */}
+                    {adminActiveTab === "staff" && (
                       <div className="space-y-3">
-                        <div className="font-bold text-slate-800 uppercase tracking-wide">
-                          2. Detected Shift Handovers ({boParsedShifts.length}) — Verify Dates &amp; Category Routing
-                        </div>
-                        {boParsedShifts.map((blk, idx) => (
-                          <div key={blk.id} className="bg-white border border-slate-300 rounded-xl p-3 space-y-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                        <form onSubmit={handleAddNewStaff} className="flex flex-wrap gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                          <input
+                            type="text"
+                            value={newStaffName}
+                            onChange={(e) => setNewStaffName(e.target.value)}
+                            placeholder="Full Name (e.g. Jordan Smith)"
+                            className="flex-1 min-w-[160px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
+                          />
+                          <select
+                            value={newStaffSection}
+                            onChange={(e) => setNewStaffSection(e.target.value)}
+                            className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
+                          >
+                            <option value="TL">TL / Trains</option>
+                            <option value="Gate">Gate / Reefers</option>
+                          </select>
+                          <select
+                            value={newStaffRole}
+                            onChange={(e) => setNewStaffRole(e.target.value)}
+                            className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
+                          >
+                            {roleOptions.map((r) => (
+                              <option key={r} value={r}>{r}</option>
+                            ))}
+                          </select>
+                          <button type="submit" className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold">
+                            + Add Staff
+                          </button>
+                        </form>
+
+                        <div className="border border-slate-200 rounded-xl divide-y divide-slate-200 max-h-64 overflow-y-auto">
+                          {staffPool.map((m) => (
+                            <div key={m.id} className="px-3 py-2 flex items-center justify-between gap-2">
                               <div>
-                                <span className="font-bold text-slate-900 text-xs">{blk.headerLine}</span>
-                                <span className="ml-2 text-[11px] font-mono text-indigo-700">
-                                  ({blk.totalTasks} box items • {blk.rosterCount} staff matched)
+                                <span className="font-bold text-slate-900">{m.name}</span>
+                                <span className="ml-2 text-[11px] text-slate-500">
+                                  ({m.section === "TL" ? "TL / Trains" : "Gate / Reefers"} • Default: {m.defaultRole})
                                 </span>
                               </div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[11px] font-semibold text-slate-600">Target Date:</span>
-                                <input
-                                  type="date"
-                                  value={blk.dateIso}
-                                  onChange={(e) => handleBoUpdateShiftDate(idx, e.target.value)}
-                                  className="bg-slate-50 border border-slate-300 rounded px-2 py-1 font-mono font-bold text-xs"
-                                />
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveStaff(m.id)}
+                                className="text-rose-600 hover:text-rose-800 font-bold px-2 py-0.5 rounded hover:bg-rose-50"
+                              >
+                                Remove
+                              </button>
                             </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                              {HANDOVER_CATEGORIES.map((cat) => {
-                                const items = blk.tasksByCat[cat.id] || [];
-                                if (items.length === 0) return null;
-                                return (
-                                  <div key={cat.id} className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1">
-                                    <div className="font-bold text-[11px] text-slate-800 flex items-center justify-between">
-                                      <span>{cat.label}</span>
-                                      <span className="font-mono text-[10px] bg-white border border-slate-300 px-1.5 rounded">
-                                        {items.length}
-                                      </span>
-                                    </div>
-                                    <ul className="space-y-0.5 text-[11px] text-slate-700 max-h-28 overflow-y-auto">
-                                      {items.map((it) => (
-                                        <li key={it.id} className="truncate" title={it.text}>
-                                          {it.containerRef && (
-                                            <span className="font-mono font-bold text-amber-900 mr-1">
-                                              [{it.containerRef}]
-                                            </span>
-                                          )}
-                                          {it.text}
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  </div>
-                                );
-                              })}
+                    {/* TAB 3: ROLES & SHIFT PRESETS */}
+                    {adminActiveTab === "roles" && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <div className="font-bold text-slate-800">Role Badges</div>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={newRoleInput}
+                              onChange={(e) => setNewRoleInput(e.target.value)}
+                              placeholder="New role (e.g. Relief TL)"
+                              className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const r = newRoleInput.trim();
+                                if (!r || roleOptions.includes(r)) return;
+                                saveRoleOptions([...roleOptions, r]);
+                                setNewRoleInput("");
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold"
+                            >
+                              + Add
+                            </button>
+                          </div>
+                          <div className="border border-slate-200 rounded-xl divide-y divide-slate-200">
+                            {roleOptions.map((r) => (
+                              <div key={r} className="px-3 py-1.5 flex items-center justify-between">
+                                <span className="font-semibold">{r}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => saveRoleOptions(roleOptions.filter((x) => x !== r))}
+                                  className="text-rose-600 font-bold"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="font-bold text-slate-800">Shift Presets</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <input
+                              type="text"
+                              maxLength={4}
+                              value={newPresetStart}
+                              onChange={(e) => setNewPresetStart(e.target.value.replace(/\D/g, ""))}
+                              placeholder="Start (0700)"
+                              className="w-24 bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono"
+                            />
+                            <input
+                              type="text"
+                              maxLength={4}
+                              value={newPresetFinish}
+                              onChange={(e) => setNewPresetFinish(e.target.value.replace(/\D/g, ""))}
+                              placeholder="End (1500)"
+                              className="w-24 bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono"
+                            />
+                            <input
+                              type="text"
+                              value={newPresetOffLabel}
+                              onChange={(e) => setNewPresetOffLabel(e.target.value)}
+                              placeholder="Or Off Label (Annual Leave)"
+                              className="flex-1 min-w-[120px] bg-white border border-slate-300 rounded-lg px-2 py-1.5"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (newPresetOffLabel.trim()) {
+                                  const lbl = newPresetOffLabel.trim();
+                                  saveShiftPresets([...shiftPresets, { label: lbl, start: "", finish: "", isOff: true, offLabel: lbl }]);
+                                  setNewPresetOffLabel("");
+                                } else if (newPresetStart.length === 4 && newPresetFinish.length === 4) {
+                                  const lbl = `${newPresetStart}-${newPresetFinish}`;
+                                  saveShiftPresets([...shiftPresets, { label: lbl, start: newPresetStart, finish: newPresetFinish, isOff: false }]);
+                                  setNewPresetStart("");
+                                  setNewPresetFinish("");
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold"
+                            >
+                              + Add
+                            </button>
+                          </div>
+                          <div className="border border-slate-200 rounded-xl divide-y divide-slate-200 max-h-56 overflow-y-auto">
+                            {shiftPresets.map((p) => (
+                              <div key={p.label} className="px-3 py-1.5 flex items-center justify-between font-mono">
+                                <span>{p.label}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => saveShiftPresets(shiftPresets.filter((x) => x.label !== p.label))}
+                                  className="text-rose-600 font-bold"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 4: YARD TRACK STATUSES */}
+                    {adminActiveTab === "yard" && (
+                      <div className="space-y-3">
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newYardStatusInput}
+                            onChange={(e) => setNewYardStatusInput(e.target.value)}
+                            placeholder="New 35/36 Road Status (e.g. Shunting, Ready for Departure)..."
+                            className="flex-1 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const st = newYardStatusInput.trim();
+                              if (!st || yardStatusOptions.includes(st)) return;
+                              saveYardStatusOptions([...yardStatusOptions, st]);
+                              setNewYardStatusInput("");
+                            }}
+                            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white font-bold"
+                          >
+                            + Add Status
+                          </button>
+                        </div>
+                        <div className="border border-slate-200 rounded-xl divide-y divide-slate-200">
+                          {yardStatusOptions.map((st) => (
+                            <div key={st} className="px-3 py-2 flex items-center justify-between">
+                              <span className="font-semibold">{st}</span>
+                              <button
+                                type="button"
+                                onClick={() => saveYardStatusOptions(yardStatusOptions.filter((x) => x !== st))}
+                                className="text-rose-600 font-bold"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* TAB 5: BACKUPS & CLEANUP */}
+                    {adminActiveTab === "backups" && (
+                      <div className="space-y-3">
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <div className="font-bold text-slate-900 text-sm">Download Complete JSON Backup</div>
+                            <div className="text-[11px] text-slate-600">
+                              Exports all rosters, late receivals, category notes, train logs, and vessel schedule archives.
                             </div>
                           </div>
-                        ))}
+                          <button
+                            type="button"
+                            onClick={handleDownloadFullJsonBackup}
+                            className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs"
+                          >
+                            ⬇️ Download Backup (.json)
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2749,9 +3277,9 @@
           )}
 
           {/* ================================================================= */}
-          {/* MAIN HEADER (CLEAN — SHIFT COLOR LEGEND REMOVED)                  */}
+          {/* MAIN HEADER BAR                                                   */}
           {/* ================================================================= */}
-          <div className="max-w-7xl mx-auto space-y-4">
+          <div className="max-w-7xl mx-auto space-y-4 no-print">
             <header className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -2808,9 +3336,16 @@
                   </button>
                   <button
                     type="button"
+                    onClick={() => setShowPrintModal(true)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-bold"
+                  >
+                    🖨️ Print Handover
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
-                      setShowBackOfficeModal(true);
-                      setBoLoginError("");
+                      setShowAdminModal(true);
+                      setAdminLoginError("");
                     }}
                     className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold shadow-xs"
                   >
@@ -2818,6 +3353,50 @@
                   </button>
                 </div>
               </div>
+
+              {/* Global Search Results Banner */}
+              {handoverSearchQuery.trim() !== "" && (
+                <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-blue-950">
+                      🔍 Search Results for &quot;{handoverSearchQuery}&quot; ({handoverSearchResults.length})
+                    </span>
+                    <button type="button" onClick={() => setHandoverSearchQuery("")} className="text-blue-700 font-bold">
+                      Close Search
+                    </button>
+                  </div>
+                  {handoverSearchResults.length === 0 ? (
+                    <div className="text-slate-500 italic">No matching containers, bookings, vessels, or notes found.</div>
+                  ) : (
+                    <div className="max-h-40 overflow-y-auto divide-y divide-blue-200 bg-white border border-blue-200 rounded-lg">
+                      {handoverSearchResults.map((res, idx) => (
+                        <div
+                          key={idx}
+                          onClick={() => setHandoverDate(res.dateIso)}
+                          className="px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 hover:bg-blue-50 cursor-pointer"
+                        >
+                          <div>
+                            <span className="font-mono font-bold text-indigo-800 mr-2">{res.dateIso}</span>
+                            <span className="font-bold text-slate-800 mr-2">[{res.sourceLabel}]</span>
+                            {res.refCode && <span className="font-mono font-bold text-amber-900 mr-1.5">{res.refCode}</span>}
+                            <span className="text-slate-700">{res.summary}</span>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 font-bold text-[10px]">
+                            {res.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {carryOverFeedback && (
+                <div className="bg-amber-50 border border-amber-300 text-amber-950 text-xs px-3 py-1.5 rounded-lg flex items-center justify-between">
+                  <span>↪ {carryOverFeedback}</span>
+                  <button type="button" onClick={() => setCarryOverFeedback("")} className="font-bold">✕</button>
+                </div>
+              )}
 
               {/* Who Is Working Toolbar */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 text-xs">
@@ -2872,15 +3451,13 @@
 
               {showQrsPasteBox && (
                 <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3.5 space-y-2.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-bold text-blue-950">
-                        Paste QRS PDF Roster Text (Target Handover: {handoverDate})
-                      </span>
-                      <p className="text-[11px] text-slate-600">
-                        Copy directly from the QRS PDF and paste below. Automatically handles glued prefixes and multi-word surnames.
-                      </p>
-                    </div>
+                  <div>
+                    <span className="font-bold text-blue-950">
+                      Paste QRS PDF Roster Text (Target Handover: {handoverDate})
+                    </span>
+                    <p className="text-[11px] text-slate-600">
+                      Copy directly from the QRS PDF and paste below. Automatically handles glued prefixes and multi-word surnames.
+                    </p>
                   </div>
 
                   <textarea
@@ -2965,7 +3542,7 @@
             </header>
 
             {/* ================================================================= */}
-            {/* SECTION 2: TRAINS (TCT RECEIVING + SELECT VESSELS + YARD TRACKS)  */}
+            {/* SECTION 2: TRAINS (TCT RECEIVING + SELECT VESSELS + ARCHIVES)     */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-indigo-300 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -3047,6 +3624,13 @@
                   </button>
                   <button
                     type="button"
+                    onClick={() => setShowScheduleArchivesModal(true)}
+                    className="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300"
+                  >
+                    🗄️ Schedule Archives ({vesselArchives.length})
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setIsTrainScheduleMinimized(!isTrainScheduleMinimized)}
                     className="px-2.5 py-1 rounded-lg font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300"
                   >
@@ -3055,7 +3639,7 @@
                 </div>
               </div>
 
-              {/* Inline TCT / MetroPort Paste Drawer Right Inside Trains Planner */}
+              {/* Inline TCT / MetroPort Paste Drawer */}
               {showTrainPasteBox && (
                 <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 space-y-2.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3064,7 +3648,7 @@
                         Paste TCT &amp; MetroPort Vessel Schedules Directly Here (for {handoverDate})
                       </span>
                       <p className="text-[11px] text-slate-600">
-                        Supports both single-line and wrapped multi-line vessel rows (with or without port codes). Any Arrival, Sail, or Cut-Off time changes trigger an alert pop-up.
+                        Automatically archives a timestamped snapshot on merge and alerts you if Arrival, Sail, or Cut-Off times change.
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
@@ -3118,18 +3702,9 @@
                           onClick={handleApplyVesselScheduleImport}
                           className="px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-bold shadow-xs shrink-0"
                         >
-                          Merge {vesselPastePreview.detectedType} Schedule ({vesselPastePreview.records.length})
+                          Merge &amp; Archive {vesselPastePreview.detectedType} ({vesselPastePreview.records.length})
                         </button>
                       </div>
-
-                      {vesselPastePreview.skippedLines && vesselPastePreview.skippedLines.length > 0 && (
-                        <div className="bg-amber-50 border border-amber-300 rounded-lg p-2 text-[11px] text-amber-950">
-                          <span className="font-bold">Unparsed lines ({vesselPastePreview.skippedLines.length}):</span>
-                          <pre className="mt-1 font-mono text-[10px] whitespace-pre-wrap text-slate-700 max-h-20 overflow-y-auto">
-                            {vesselPastePreview.skippedLines.join("\n")}
-                          </pre>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -3142,7 +3717,7 @@
                 </div>
               )}
 
-              {/* Collapsible Vessel Schedule Table (with conditional Select Vessels checkboxes on left) */}
+              {/* Collapsible Vessel Schedule Table */}
               {isTrainScheduleMinimized ? (
                 <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span>
@@ -3291,9 +3866,7 @@
                 </div>
               )}
 
-              {/* ============================================================= */}
-              {/* TRAIN HANDOVER BOX: 36 ROAD & 35 ROAD + NEXT IN/OUT + NOTES   */}
-              {/* ============================================================= */}
+              {/* TRAIN HANDOVER BOX: 36 ROAD & 35 ROAD + NEXT IN/OUT + NOTES */}
               <div className="bg-slate-50 border border-indigo-200 rounded-xl p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                   <h3 className="text-xs font-bold text-indigo-950 uppercase tracking-wide">
@@ -3308,19 +3881,7 @@
                       <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
                         36 ROAD
                       </span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                          currentTrainHandover.road36Status === "Good to Go"
-                            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                            : currentTrainHandover.road36Status === "Loading"
-                            ? "bg-blue-100 text-blue-900 border-blue-300"
-                            : currentTrainHandover.road36Status === "Unloading"
-                            ? "bg-amber-100 text-amber-900 border-amber-300"
-                            : currentTrainHandover.road36Status === "Hold / Issue"
-                            ? "bg-red-100 text-red-900 border-red-300"
-                            : "bg-slate-100 text-slate-600 border-slate-300"
-                        }`}
-                      >
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-slate-300">
                         {currentTrainHandover.road36Status}
                       </span>
                     </div>
@@ -3337,11 +3898,9 @@
                         onChange={(e) => updateTrainHandoverFields({ road36Status: e.target.value })}
                         className="bg-white border border-slate-300 font-semibold text-slate-900 rounded-lg px-2.5 py-1.5"
                       >
-                        <option value="Empty / Clear">Empty / Clear</option>
-                        <option value="Unloading">Unloading</option>
-                        <option value="Loading">Loading</option>
-                        <option value="Good to Go">Good to Go</option>
-                        <option value="Hold / Issue">Hold / Issue</option>
+                        {yardStatusOptions.map((st) => (
+                          <option key={st} value={st}>{st}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -3351,19 +3910,7 @@
                       <span className="font-mono font-bold text-slate-900 text-xs bg-slate-100 border border-slate-300 px-2 py-0.5 rounded">
                         35 ROAD
                       </span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                          currentTrainHandover.road35Status === "Good to Go"
-                            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                            : currentTrainHandover.road35Status === "Loading"
-                            ? "bg-blue-100 text-blue-900 border-blue-300"
-                            : currentTrainHandover.road35Status === "Unloading"
-                            ? "bg-amber-100 text-amber-900 border-amber-300"
-                            : currentTrainHandover.road35Status === "Hold / Issue"
-                            ? "bg-red-100 text-red-900 border-red-300"
-                            : "bg-slate-100 text-slate-600 border-slate-300"
-                        }`}
-                      >
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-700 border-slate-300">
                         {currentTrainHandover.road35Status}
                       </span>
                     </div>
@@ -3380,11 +3927,9 @@
                         onChange={(e) => updateTrainHandoverFields({ road35Status: e.target.value })}
                         className="bg-white border border-slate-300 font-semibold text-slate-900 rounded-lg px-2.5 py-1.5"
                       >
-                        <option value="Empty / Clear">Empty / Clear</option>
-                        <option value="Unloading">Unloading</option>
-                        <option value="Loading">Loading</option>
-                        <option value="Good to Go">Good to Go</option>
-                        <option value="Hold / Issue">Hold / Issue</option>
+                        {yardStatusOptions.map((st) => (
+                          <option key={st} value={st}>{st}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -3480,7 +4025,7 @@
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 3: LATE RECEIVALS (CONTAINER TABLE + HEADER SEARCH BAR)   */}
+            {/* SECTION 3: LATE RECEIVALS (RECEIVED STATUS + DUPLICATE GUARD)     */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-amber-300 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -3716,8 +4261,8 @@
 
               {currentLateReceivals.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex gap-1">
-                    {["all", "Follow Up", "Awaiting More Info", "Completed"].map((stVal) => (
+                  <div className="flex flex-wrap gap-1">
+                    {["all", "Follow Up", "Awaiting More Info", "Received", "Completed"].map((stVal) => (
                       <button
                         key={stVal}
                         type="button"
@@ -3735,7 +4280,6 @@
                 </div>
               )}
 
-              {/* Proper Late Receivals Container Table */}
               {filteredLateReceivals.length > 0 && (
                 <div className="border border-slate-200 rounded-lg overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
@@ -3754,12 +4298,13 @@
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {filteredLateReceivals.map((item) => {
+                        const resolved = isLateItemResolved(item.status);
                         const statusMeta =
-                          TASK_STATUS_OPTIONS.find((s) => s.value === item.status) || TASK_STATUS_OPTIONS[0];
+                          LATE_STATUS_OPTIONS.find((s) => s.value === item.status) || LATE_STATUS_OPTIONS[0];
                         return (
                           <tr
                             key={item.id}
-                            className={item.status === "Completed" ? "bg-slate-50 opacity-70" : "bg-white hover:bg-amber-50/40"}
+                            className={resolved ? "bg-slate-50 opacity-75" : "bg-white hover:bg-amber-50/40"}
                           >
                             <td className="py-2 px-2.5 font-mono font-bold text-amber-900 whitespace-nowrap">
                               {item.containerNo}
@@ -3805,17 +4350,29 @@
                               {item.notes || "--"}
                             </td>
                             <td className="py-2 px-2 whitespace-nowrap">
-                              <select
-                                value={item.status || "Follow Up"}
-                                onChange={(e) => handleUpdateLateItemStatus(item.id, e.target.value)}
-                                className={`rounded px-2 py-0.5 text-[11px] font-bold border ${statusMeta.badgeClass}`}
-                              >
-                                {TASK_STATUS_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value} className="bg-white text-slate-900">
-                                    {opt.value}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="flex items-center gap-1.5">
+                                <select
+                                  value={item.status || "Follow Up"}
+                                  onChange={(e) => handleUpdateLateItemStatus(item.id, e.target.value)}
+                                  className={`rounded px-2 py-0.5 text-[11px] font-bold border ${statusMeta.badgeClass}`}
+                                >
+                                  {LATE_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value} className="bg-white text-slate-900">
+                                      {opt.value}
+                                    </option>
+                                  ))}
+                                </select>
+                                {!resolved && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateLateItemStatus(item.id, "Received")}
+                                    title="Mark as Received (Completed — will not carry over)"
+                                    className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold shadow-xs"
+                                  >
+                                    ✓ Received
+                                  </button>
+                                )}
+                              </div>
                             </td>
                             <td className="py-2 px-2 text-right">
                               <button
@@ -3836,7 +4393,7 @@
             </section>
 
             {/* ================================================================= */}
-            {/* SECTION 4: HANDOVER CATEGORY BOXES                                */}
+            {/* SECTION 4: HANDOVER CATEGORY BOXES (ADMIN-CUSTOMIZABLE)           */}
             {/* ================================================================= */}
             <section className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
@@ -3866,7 +4423,7 @@
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                {HANDOVER_CATEGORIES.filter((c) => !c.bottomPriority).map((cat) => {
+                {customCategories.filter((c) => !c.bottomPriority).map((cat) => {
                   const list = getTasksForCategory(cat.id);
                   const openInCat = list.filter((t) => t.status !== "Completed").length;
                   if (categoryBoxFilter === "open" && openInCat === 0) return null;
@@ -3971,15 +4528,14 @@
                 })}
               </div>
 
-              {/* Bottom Priority Box: Injuries / Incidents */}
-              {(() => {
-                const injCat = HANDOVER_CATEGORIES.find((c) => c.id === "injuries_incidents");
+              {/* Bottom Priority Box(es): Injuries / Incidents */}
+              {customCategories.filter((c) => c.bottomPriority).map((injCat) => {
                 const list = getTasksForCategory(injCat.id);
                 const openInCat = list.filter((t) => t.status !== "Completed").length;
                 const draft = taskDrafts[injCat.id] || { containerRef: "", text: "", status: "Follow Up" };
 
                 return (
-                  <div className="bg-red-50/70 border border-red-300 rounded-xl p-3.5 space-y-2.5">
+                  <div key={injCat.id} className="bg-red-50/70 border border-red-300 rounded-xl p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between border-b border-red-200 pb-1.5">
                       <span className="text-xs font-bold text-red-900 uppercase tracking-wide">
                         🚨 {injCat.label}
@@ -4059,7 +4615,7 @@
                     )}
                   </div>
                 );
-              })()}
+              })}
             </section>
 
             {/* Saved Handovers Jump Bar */}
@@ -4088,7 +4644,18 @@
       );
     }
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<HandoverApp />);
+    function mountApp() {
+      const rootEl = document.getElementById("root");
+      if (rootEl) {
+        ReactDOM.createRoot(rootEl).render(<HandoverApp />);
+      }
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", mountApp);
+    } else {
+      mountApp();
+    }
   </script>
 </body>
 </html>
