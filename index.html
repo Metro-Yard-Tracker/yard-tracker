@@ -74,74 +74,93 @@
     const DEFAULT_YARD_SERVICES = ["120", "192", "194", "CMA", "225"];
     const YARD_SIZES = ["20ft", "40ft"];
 
-    const DEFAULT_GRID_ZONES = [
-      { id: 1, start: 1, end: 12, pPark: "P2" },
-      { id: 2, start: 13, end: 24, pPark: "P3" },
-      { id: 3, start: 25, end: 30, pPark: "P4" },
-      { id: 4, start: 31, end: 42, pPark: "P5" }
-    ];
-
-    const DEFAULT_CUSTOM_GRIDS = [
-      { id: 1, grid: "X37", pPark: "P5" },
-      { id: 2, grid: "X31", pPark: "P5" },
-      { id: 3, grid: "X39", pPark: "P5" },
-      { id: 4, grid: "X41", pPark: "P5" }
-    ];
-
-    const DEFAULT_DEDICATED_GRIDS = [
-      { id: 1, grid: "X37", service: "192", size: "40ft" },
-      { id: 2, grid: "X31", service: "192", size: "20ft" },
-      { id: 3, grid: "X39", service: "194", size: "40ft" },
-      { id: 4, grid: "X41", service: "120", size: "40ft" }
-    ];
-
-    const GRIDS_20FT = new Set([
-      "X1", "X7", "X12", "X13", "X18", "X19", "X24", "X25", "X30",
-      "X31", "X36", "X37", "X42"
-    ]);
-
-    const GRIDS_40FT = new Set([
-      "X2", "X3", "X4", "X5",
-      "X8", "X9", "X10", "X11",
-      "X14", "X15", "X16", "X17",
-      "X20", "X21", "X22", "X23",
-      "X26", "X27", "X28", "X29",
-      "X32", "X33", "X34", "X35",
-      "X38", "X39", "X40", "X41"
-    ]);
-
-    const GRIDS_INACTIVE = new Set(["X6"]);
-
-    const YARD_MAP_BLOCKS = [
-      { title: "X1–X6", letters: ["A", "B", "C", "D"], grids: ["X1", "X2", "X3", "X4", "X5", "X6"] },
-      { title: "X7–X12", letters: ["A", "B", "C", "D"], grids: ["X7", "X8", "X9", "X10", "X11", "X12"] },
-      { title: "X13–X18", letters: ["A", "B", "C", "D"], grids: ["X13", "X14", "X15", "X16", "X17", "X18"] },
-      { title: "X19–X24", letters: ["A", "B", "C", "D"], grids: ["X19", "X20", "X21", "X22", "X23", "X24"] },
-      { title: "X25–X30", letters: ["A", "B", "C", "D"], grids: ["X25", "X26", "X27", "X28", "X29", "X30"] },
-      { title: "X31–X36", letters: ["A", "B", "C", "D", "E", "F", "G", "H", "I"], grids: ["X31", "X32", "X33", "X34", "X35", "X36"] },
-      { title: "X37–X42", letters: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"], grids: ["X37", "X38", "X39", "X40", "X41", "X42"] }
-    ];
-
-    const ALL_X_GRID_CODES = Array.from({ length: 42 }, (_, idx) => `X${idx + 1}`);
-
-    const INITIAL_YARD_ROWS = Array.from({ length: 12 }, (_, index) => ({
-      id: index + 1,
+    const INITIAL_YARD_ROWS = Array.from({ length: 12 }, (_, idx) => ({
+      id: idx + 1,
       service: "",
       size: "",
       grid: "",
       pPark: "",
-      lastUpdated: "",
-      overridden: false,
+      trainBlocked: false,
+      tempGrid: "N/A",
       sharedGridOverridden: false,
       n4BlockedOverridden: false,
-      trainBlocked: false,
-      tempGrid: "N/A"
+      lastUpdated: ""
     }));
+
+    const YARD_MAP_BLOCKS = [
+      {
+        title: "Block 1 (X1–X6)",
+        grids: ["X1", "X2", "X3", "X4", "X5", "X6"],
+        letters: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]
+      },
+      {
+        title: "Block 2 (X7–X12)",
+        grids: ["X7", "X8", "X9", "X10", "X11", "X12"],
+        letters: ["A", "B", "C", "D"]
+      },
+      {
+        title: "Block 3 (X13–X18)",
+        grids: ["X13", "X14", "X15", "X16", "X17", "X18"],
+        letters: ["A", "B", "C", "D"]
+      },
+      {
+        title: "Block 4 (X19–X24)",
+        grids: ["X19", "X20", "X21", "X22", "X23", "X24"],
+        letters: ["A", "B", "C", "D"]
+      },
+      {
+        title: "Block 5 (X25–X30)",
+        grids: ["X25", "X26", "X27", "X28", "X29", "X30"],
+        letters: ["A", "B", "C", "D"]
+      },
+      {
+        title: "Block 6 (X31–X36)",
+        grids: ["X31", "X32", "X33", "X34", "X35", "X36"],
+        letters: ["A", "B", "C", "D"]
+      },
+      {
+        title: "Block 7 (X37–X42)",
+        grids: ["X37", "X38", "X39", "X40", "X41", "X42"],
+        letters: ["A", "B", "C", "D"]
+      }
+    ];
+
+    const ALL_X_GRID_CODES = YARD_MAP_BLOCKS.flatMap((blk) => blk.grids);
+    const GRIDS_INACTIVE = new Set(["X6"]);
+    const GRIDS_20FT = new Set([
+      "X1", "X2", "X3", "X4", "X5",
+      "X13", "X14", "X15", "X16", "X17", "X18",
+      "X25", "X26", "X27", "X28", "X29", "X30"
+    ]);
+    const GRIDS_40FT = new Set(
+      ALL_X_GRID_CODES.filter((g) => !GRIDS_INACTIVE.has(g) && !GRIDS_20FT.has(g))
+    );
 
     const getBlockLettersForGrid = (gridCode) => {
       const g = (gridCode || "").trim().toUpperCase();
-      const block = YARD_MAP_BLOCKS.find((b) => b.grids.includes(g));
-      return block ? block.letters : ["A", "B", "C", "D"];
+      const blk = YARD_MAP_BLOCKS.find((b) => b.grids.includes(g));
+      return blk ? blk.letters : ["A", "B", "C", "D"];
+    };
+
+    const DEFAULT_GRID_ZONES = [
+      { id: "z1", start: 1, end: 6, pPark: "P1" },
+      { id: "z2", start: 7, end: 12, pPark: "P2" },
+      { id: "z3", start: 13, end: 18, pPark: "P3" },
+      { id: "z4", start: 19, end: 24, pPark: "P4" },
+      { id: "z5", start: 25, end: 30, pPark: "P5" },
+      { id: "z6", start: 31, end: 36, pPark: "P6" },
+      { id: "z7", start: 37, end: 42, pPark: "P7" }
+    ];
+
+    const DEFAULT_CUSTOM_GRIDS = [];
+    const DEFAULT_DEDICATED_GRIDS = [];
+
+    const DEFAULT_SERVICE_SCHEDULES = {
+      "120": { arrival: "", cutoff: "", departure: "", weekendRuns: true, notes: "" },
+      "192": { arrival: "", cutoff: "", departure: "", weekendRuns: true, notes: "" },
+      "194": { arrival: "", cutoff: "", departure: "", weekendRuns: true, notes: "" },
+      CMA: { arrival: "", cutoff: "", departure: "", weekendRuns: true, notes: "" },
+      "225": { arrival: "", cutoff: "", departure: "", weekendRuns: true, notes: "" }
     };
 
     const getEffectiveRowPaint = (gCode, mapOverrides = {}) => {
@@ -1375,10 +1394,10 @@
       const isHeaderOrNoise = (line) =>
         /^Refreshed:/i.test(line) ||
         /^(TCT|METROPORT)\s+VESSEL\s+SCHEDULE/i.test(line) ||
-        /^Vessel\s+Voyage/i.test(line) ||
+        /^Vessel\b.*\bVoyage\b/i.test(line) ||
         /^\((Hazardous|Reefer)\)/i.test(line) ||
         /^(Tauranga|Metroport)\s+(Receiving|Cut-?Off)/i.test(line) ||
-        /^(Arrives|Departs|Berth|Stevedore|Operator|Service)$/i.test(line);
+        /^(Arrives|Departs|Berth|Stevedore|Operator|Service|Cut-?Off|Receiving)$/i.test(line);
 
       const cleanVesselLabel = (rawName) =>
         rawName.replace(/\s*!\s*$/g, "").replace(/\s+/g, " ").trim().toUpperCase();
@@ -1392,7 +1411,7 @@
 
         const tsMatches = [
           ...cleanedDetail.matchAll(
-            /\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}\b/g
+            /\b\d{1,2}[-/][A-Za-z0-9]{2,3}[-/]\d{2,4}(?:\s+\d{1,2}:\d{2})?\b/g
           )
         ].map((m) => m[0]);
         const hasStatusWord = /\b(SAILED|WORKING|ARRIVED|BERTHED)\b/i.exec(
@@ -1479,11 +1498,12 @@
       };
 
       const hasTimestamp = (str) =>
-        /\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}\b/.test(str);
+        /\b\d{1,2}[-/][A-Za-z0-9]{2,3}[-/]\d{2,4}(?:\s+\d{1,2}:\d{2})?\b/.test(str);
 
       rawLines.forEach((line) => {
         if (isHeaderOrNoise(line)) return;
 
+        // Pattern 1: Vessel with 2-6 char code in parentheses followed by voyage + timestamps on same line
         const codeSingleMatch = line.match(
           /^([A-Z0-9 .,'/&()-]+?\([A-Z0-9]{2,6}\))\s*!?\s+([A-Z0-9/-]{1,12}\s+.*)$/i
         );
@@ -1497,9 +1517,10 @@
           }
         }
 
+        // Pattern 2: Single line with vessel name (no code) followed by voyage + status/timestamp
         if (!pendingVesselParts.length && hasTimestamp(line)) {
           const noCodeSingleMatch = line.match(
-            /^([A-Z][A-Z0-9 .,'/&()-]{1,40}?)\s+([A-Z0-9/-]{2,12}\s+(?:SAILED|WORKING|ARRIVED|BERTHED|\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}).*)$/i
+            /^([A-Z][A-Z0-9 .,'/&()-]{1,45}?)\s+([A-Z0-9/-]{2,12}\s+(?:SAILED|WORKING|ARRIVED|BERTHED|\d{1,2}[-/][A-Za-z0-9]{2,3}[-/]\d{2,4}).*)$/i
           );
           if (noCodeSingleMatch) {
             const vName = cleanVesselLabel(noCodeSingleMatch[1]);
@@ -1511,11 +1532,13 @@
           }
         }
 
+        // Pattern 3: Line has no timestamp -> treat as vessel name header line
         if (!hasTimestamp(line)) {
           pendingVesselParts.push(line);
           return;
         }
 
+        // Pattern 4: Line has timestamp and we accumulated a vessel name above
         if (pendingVesselParts.length > 0 && hasTimestamp(line)) {
           const combinedVesselName = cleanVesselLabel(pendingVesselParts.join(" "));
           const parsed = parseDetailLine(combinedVesselName, line);
@@ -1545,6 +1568,10 @@
       const [yardSubTab, setYardSubTab] = useState("tracker");
       const [rows, setRows] = useState(INITIAL_YARD_ROWS);
       const [services, setServices] = useState(DEFAULT_YARD_SERVICES);
+      const [serviceSchedules, setServiceSchedules] = useState(DEFAULT_SERVICE_SCHEDULES);
+      const [groupByService, setGroupByService] = useState(false);
+      const [queryServiceName, setQueryServiceName] = useState("");
+      const [availableGrids, setAvailableGrids] = useState(ALL_X_GRID_CODES);
       const [gridZones, setGridZones] = useState(DEFAULT_GRID_ZONES);
       const [customGrids, setCustomGrids] = useState(DEFAULT_CUSTOM_GRIDS);
       const [dedicatedGrids, setDedicatedGrids] = useState(DEFAULT_DEDICATED_GRIDS);
@@ -1570,10 +1597,12 @@
       const [showFilterDropdown, setShowFilterDropdown] = useState(false);
       const [showHeaderGridMap, setShowHeaderGridMap] = useState(false);
 
-      // Train Block & Conflict Modals
+      // Drag-and-drop row reordering state for Yard Grid Tracker
+      const [draggedRowId, setDraggedRowId] = useState(null);
+      const [dragOverRowId, setDragOverRowId] = useState(null);
+      const [openActionDropdownRowId, setOpenActionDropdownRowId] = useState(null);
       const [trainBlockRowId, setTrainBlockRowId] = useState(null);
       const [tempGridInput, setTempGridInput] = useState("N/A");
-      const [isRemoveMode, setIsRemoveMode] = useState(false);
       const [rowPendingRemoval, setRowPendingRemoval] = useState(null);
       const [sharedGridConflict, setSharedGridConflict] = useState(null);
       const [n4BlockedWarningConflict, setN4BlockedWarningConflict] = useState(null);
@@ -1585,6 +1614,11 @@
 
       // Controls Tab inputs
       const [newServiceName, setNewServiceName] = useState("");
+      const [newServiceArrival, setNewServiceArrival] = useState("");
+      const [newServiceCutoff, setNewServiceCutoff] = useState("");
+      const [newServiceDeparture, setNewServiceDeparture] = useState("");
+      const [newServiceWeekendRuns, setNewServiceWeekendRuns] = useState(true);
+      const [newAvailableGridInput, setNewAvailableGridInput] = useState("");
       const [newZoneStart, setNewZoneStart] = useState("");
       const [newZoneEnd, setNewZoneEnd] = useState("");
       const [newZonePPark, setNewZonePPark] = useState("P2");
@@ -1770,6 +1804,22 @@
         bindYardPath("yard_services", (snap) => {
           const val = snap.val();
           if (Array.isArray(val) && val.length > 0) setServices(val);
+        });
+
+        bindYardPath("yard_service_schedules", (snap) => {
+          const val = snap.val();
+          if (val && typeof val === "object") {
+            setServiceSchedules((prev) => ({ ...prev, ...val }));
+          }
+        });
+
+        bindYardPath("yard_available_grids", (snap) => {
+          const val = snap.val();
+          if (Array.isArray(val) && val.length > 0) {
+            setAvailableGrids(sortGridCodes(Array.from(new Set([...ALL_X_GRID_CODES, ...val]))));
+          } else {
+            setAvailableGrids(ALL_X_GRID_CODES);
+          }
         });
 
         bindYardPath("yard_grid_zones", (snap) => {
@@ -1978,6 +2028,13 @@
         if (field === "grid" && value) {
           const cleanGrid = value.trim().toUpperCase();
           nextRow.grid = cleanGrid;
+
+          if (cleanGrid && !availableGrids.includes(cleanGrid)) {
+            const nextGridList = sortGridCodes([...availableGrids, cleanGrid]);
+            setAvailableGrids(nextGridList);
+            writeDbPath("yard_available_grids", nextGridList);
+          }
+
           const autoPPark = getAssignedPPark(cleanGrid, gridZones, customGrids);
           if (autoPPark) nextRow.pPark = autoPPark;
 
@@ -2174,13 +2231,65 @@
         });
       };
 
+      const handleDragStartRow = (e, rowId) => {
+        setDraggedRowId(rowId);
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(rowId));
+        }
+      };
+
+      const handleDragOverRow = (e, targetRowId) => {
+        e.preventDefault();
+        if (draggedRowId === null || draggedRowId === targetRowId) return;
+        setDragOverRowId(targetRowId);
+      };
+
+      const handleDropOnRow = (e, targetRowId) => {
+        e.preventDefault();
+        const sourceId =
+          draggedRowId !== null
+            ? draggedRowId
+            : Number(e.dataTransfer?.getData("text/plain") || 0);
+        setDraggedRowId(null);
+        setDragOverRowId(null);
+        if (!sourceId || sourceId === targetRowId) return;
+
+        const fromIdx = rows.findIndex((r) => r.id === sourceId);
+        const toIdx = rows.findIndex((r) => r.id === targetRowId);
+        if (fromIdx === -1 || toIdx === -1) return;
+
+        const reordered = [...rows];
+        const [movedItem] = reordered.splice(fromIdx, 1);
+        reordered.splice(toIdx, 0, movedItem);
+
+        // Re-index line IDs 1..12 while preserving all assignment fields
+        const normalizedRows = reordered.map((r, idx) => ({
+          ...r,
+          id: idx + 1
+        }));
+
+        commitRowsUpdate(normalizedRows, {
+          type: "ROW_REORDER",
+          line: `${fromIdx + 1} -> ${toIdx + 1}`,
+          grid: movedItem.grid || "--",
+          service: movedItem.service || "--",
+          note: `Reordered Line #${fromIdx + 1} to Line #${toIdx + 1}`
+        });
+      };
+
+      const handleDragEndRow = () => {
+        setDraggedRowId(null);
+        setDragOverRowId(null);
+      };
+
       const handleUpdateN4BlockedGrids = (nextGrids, actionLabel, affectedList) => {
         setN4BlockedGrids(nextGrids);
         writeDbPath("yard_n4_blocked_grids", nextGrids);
         appendHistoryEntry({
           type: "N4_GRID_BLOCK",
           grid: affectedList.join(", "),
-          note: `${actionLabel} grid(s): ${affectedList.join(", ")}`
+          note: `${actionLabel}: ${affectedList.join(", ")}`
         });
       };
 
@@ -2326,9 +2435,24 @@
       };
 
       const visibleYardRows = useMemo(() => {
-        if (selectedServiceFilters.length === 0) return rows;
-        return rows.filter((r) => selectedServiceFilters.includes(r.service));
-      }, [rows, selectedServiceFilters]);
+        const baseRows =
+          selectedServiceFilters.length === 0
+            ? rows
+            : rows.filter((r) => selectedServiceFilters.includes(r.service));
+
+        if (!groupByService) return baseRows;
+
+        return [...baseRows].sort((a, b) => {
+          const svcA = (a.service || "").trim();
+          const svcB = (b.service || "").trim();
+          if (!svcA && !svcB) return a.id - b.id;
+          if (!svcA) return 1;
+          if (!svcB) return -1;
+          const cmp = svcA.localeCompare(svcB, undefined, { numeric: true });
+          if (cmp !== 0) return cmp;
+          return a.id - b.id;
+        });
+      }, [rows, selectedServiceFilters, groupByService]);
 
       const activeLinesCount = rows.filter(
         (r) => r.service || r.size || r.grid || r.pPark
@@ -3814,6 +3938,24 @@
               {/* SUB-TAB: GRID TRACKER */}
               {yardSubTab === "tracker" && (
                 <section className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                  <div className="px-4 py-2.5 bg-slate-950/50 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="text-slate-400">
+                      {groupByService
+                        ? "Grouped by Service (unassigned lines at bottom)"
+                        : "Drag line handles (⋮⋮) to reorder or toggle Group by Service"}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setGroupByService((prev) => !prev)}
+                      className={`px-3 py-1.5 rounded-lg font-semibold border transition ${
+                        groupByService
+                          ? "bg-amber-500 text-slate-950 border-amber-400"
+                          : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700"
+                      }`}
+                    >
+                      {groupByService ? "Grouped by Service: ON" : "Group by Service"}
+                    </button>
+                  </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-sm">
                       <thead>
@@ -3887,52 +4029,111 @@
                           </th>
                           <th className="py-3 px-3.5 font-semibold">Service</th>
                           <th className="py-3 px-3.5 font-semibold">Size</th>
-                          <th className="py-3 px-3.5 font-semibold">X-Grid</th>
+                          <th className="py-3 px-3.5 font-semibold">Grid</th>
                           <th className="py-3 px-3.5 font-semibold">P-Park</th>
-                          <th className="py-3 px-3.5 font-semibold">Train Block / Temp</th>
                           <th className="py-3 px-3.5 font-semibold">Updated</th>
                           <th className="py-3 px-3.5 font-semibold text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/70">
-                        {visibleYardRows.map((row) => {
-                          const statusInfo = evaluateRowGridStatus(
+                        {visibleYardRows.map((row, idx) => {
+                          const statusEval = evaluateRowGridStatus(
                             row,
                             dedicatedGrids,
                             n4BlockedGrids,
                             n4BlockedSlots,
                             mapOverrides
                           );
-                          const hasConflict = Boolean(statusInfo && statusInfo.hasConflict);
+                          const hasConflict = Boolean(statusEval?.hasConflict);
+                          const isDragging = draggedRowId === row.id;
+                          const isDragTarget = dragOverRowId === row.id;
+                          const prevRow = idx > 0 ? visibleYardRows[idx - 1] : null;
+                          const isNewServiceGroup =
+                            groupByService &&
+                            prevRow &&
+                            (prevRow.service || "") !== (row.service || "");
+                          const svcSched = row.service
+                            ? serviceSchedules[row.service] || {}
+                            : null;
+                          const hasServiceTimes = Boolean(
+                            svcSched &&
+                              (svcSched.arrival ||
+                                svcSched.cutoff ||
+                                svcSched.departure)
+                          );
                           return (
                             <tr
                               key={row.id}
+                              draggable={selectedServiceFilters.length === 0}
+                              onDragStart={(e) => handleDragStartRow(e, row.id)}
+                              onDragOver={(e) => handleDragOverRow(e, row.id)}
+                              onDrop={(e) => handleDropOnRow(e, row.id)}
+                              onDragEnd={handleDragEndRow}
                               className={`transition ${
-                                row.trainBlocked
+                                isNewServiceGroup ? "border-t-2 border-t-amber-400/60" : ""
+                              } ${
+                                isDragging
+                                  ? "opacity-40 bg-slate-800"
+                                  : isDragTarget
+                                  ? "border-t-2 border-t-amber-400 bg-amber-500/10"
+                                  : row.trainBlocked
                                   ? "bg-rose-950/30 hover:bg-rose-950/40"
                                   : hasConflict
                                   ? "bg-amber-950/25 hover:bg-amber-950/35"
                                   : "hover:bg-slate-800/40"
                               }`}
                             >
-                              <td className="py-2.5 px-3.5 font-mono font-bold text-slate-400 text-base">
-                                {row.id}
+                              <td
+                                title={
+                                  selectedServiceFilters.length === 0
+                                    ? "Drag to reorder line"
+                                    : "Clear service filter to reorder"
+                                }
+                                className={`py-2.5 px-3.5 font-mono font-bold text-slate-400 text-base select-none ${
+                                  selectedServiceFilters.length === 0
+                                    ? "cursor-grab active:cursor-grabbing hover:text-amber-300"
+                                    : ""
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="text-slate-500 text-sm">⋮⋮</span>
+                                  <span>{row.id}</span>
+                                </span>
                               </td>
                               <td className="py-2.5 px-3.5">
-                                <select
-                                  value={row.service}
-                                  onChange={(e) =>
-                                    checkAndApplyRowChange(row.id, "service", e.target.value)
-                                  }
-                                  className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-sm"
-                                >
-                                  <option value="">-- Service --</option>
-                                  {services.map((svc) => (
-                                    <option key={svc} value={svc}>
-                                      {svc}
-                                    </option>
-                                  ))}
-                                </select>
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <select
+                                      value={row.service}
+                                      onChange={(e) =>
+                                        checkAndApplyRowChange(row.id, "service", e.target.value)
+                                      }
+                                      className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-100 font-mono font-bold text-sm"
+                                    >
+                                      <option value="">-- Service --</option>
+                                      {services.map((svc) => (
+                                        <option key={svc} value={svc}>
+                                          {svc}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    {row.service && hasServiceTimes && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setQueryServiceName(row.service)}
+                                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-300 transition"
+                                        title={`View ${row.service} arrival, cut-off & departure times`}
+                                      >
+                                        Times
+                                      </button>
+                                    )}
+                                  </div>
+                                  {row.service && svcSched?.cutoff && (
+                                    <div className="text-xs font-mono text-amber-300/90">
+                                      Cut-off: <strong>{svcSched.cutoff}</strong>
+                                    </div>
+                                  )}
+                                </div>
                               </td>
                               <td className="py-2.5 px-3.5">
                                 <select
@@ -3982,41 +4183,86 @@
                                   ))}
                                 </select>
                               </td>
-                              <td className="py-2.5 px-3.5">
-                                {row.trainBlocked ? (
-                                  <div className="flex items-center gap-2">
-                                    <span className="px-2.5 py-1 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 font-mono text-xs">
-                                      Blocked (Temp: {row.tempGrid || "N/A"})
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleClearTrainBlock(row.id)}
-                                      className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold"
-                                    >
-                                      Unblock
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenTrainBlockModal(row)}
-                                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold"
-                                  >
-                                    Train Block
-                                  </button>
-                                )}
-                              </td>
                               <td className="py-2.5 px-3.5 font-mono text-xs text-slate-400 whitespace-nowrap">
                                 {formatTo24Hour(row.lastUpdated)}
                               </td>
-                              <td className="py-2.5 px-3.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleRequestRemoveRow(row)}
-                                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold"
-                                >
-                                  Clear
-                                </button>
+                              <td className="py-2.5 px-3.5 text-right relative">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {row.trainBlocked && (
+                                    <span className="px-2 py-1 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 font-mono text-[11px]">
+                                      Train Block ({row.tempGrid || "N/A"})
+                                    </span>
+                                  )}
+                                  <div className="relative inline-block text-left">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setOpenActionDropdownRowId((prev) =>
+                                          prev === row.id ? null : row.id
+                                        )
+                                      }
+                                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition ${
+                                        row.trainBlocked
+                                          ? "bg-rose-950/70 hover:bg-rose-900/70 text-rose-200 border-rose-500/40"
+                                          : "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700"
+                                      }`}
+                                    >
+                                      <span>Actions</span>
+                                      <span className="text-[10px]">▾</span>
+                                    </button>
+
+                                    {openActionDropdownRowId === row.id && (
+                                      <div className="absolute right-0 mt-1.5 w-48 bg-slate-950 border border-slate-700 rounded-xl shadow-2xl z-30 py-1 text-left text-xs overflow-hidden">
+                                        {row.trainBlocked ? (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setOpenActionDropdownRowId(null);
+                                                handleOpenTrainBlockModal(row);
+                                              }}
+                                              className="w-full px-3 py-2 text-left text-amber-300 hover:bg-slate-800 font-semibold"
+                                            >
+                                              Edit Temp Grid ({row.tempGrid || "N/A"})
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setOpenActionDropdownRowId(null);
+                                                handleClearTrainBlock(row.id);
+                                              }}
+                                              className="w-full px-3 py-2 text-left text-emerald-300 hover:bg-slate-800 font-semibold"
+                                            >
+                                              Unblock Train Load-Out
+                                            </button>
+                                          </>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenActionDropdownRowId(null);
+                                              handleOpenTrainBlockModal(row);
+                                            }}
+                                            className="w-full px-3 py-2 text-left text-rose-300 hover:bg-slate-800 font-semibold"
+                                          >
+                                            Train Block
+                                          </button>
+                                        )}
+                                        <div className="border-t border-slate-800 my-0.5" />
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionDropdownRowId(null);
+                                            handleRequestRemoveRow(row);
+                                          }}
+                                          className="w-full px-3 py-2 text-left text-slate-300 hover:bg-rose-950/60 hover:text-rose-200 font-semibold"
+                                        >
+                                          Clear Line
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
                               </td>
                             </tr>
                           );
@@ -4210,26 +4456,180 @@
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
                       <h3 className="text-sm font-bold text-slate-100">
-                        Services List
+                        Services &amp; Schedule Times (Mon–Fri Fixed)
                       </h3>
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
                           const s = newServiceName.trim().toUpperCase();
-                          if (!s || services.includes(s)) return;
-                          const next = [...services, s];
-                          setServices(next);
-                          writeDbPath("yard_services", next);
+                          if (!s) return;
+                          if (!services.includes(s)) {
+                            const next = [...services, s];
+                            setServices(next);
+                            writeDbPath("yard_services", next);
+                          }
+                          const schedEntry = {
+                            arrival: newServiceArrival.trim(),
+                            cutoff: newServiceCutoff.trim(),
+                            departure: newServiceDeparture.trim(),
+                            weekendRuns: Boolean(newServiceWeekendRuns)
+                          };
+                          const nextSched = {
+                            ...serviceSchedules,
+                            [s]: {
+                              ...(serviceSchedules[s] || {}),
+                              ...schedEntry
+                            }
+                          };
+                          setServiceSchedules(nextSched);
+                          writeDbPath("yard_service_schedules", nextSched);
                           setNewServiceName("");
+                          setNewServiceArrival("");
+                          setNewServiceCutoff("");
+                          setNewServiceDeparture("");
+                          setNewServiceWeekendRuns(true);
+                        }}
+                        className="space-y-2"
+                      >
+                        <div className="flex flex-wrap gap-2">
+                          <input
+                            type="text"
+                            value={newServiceName}
+                            onChange={(e) => setNewServiceName(e.target.value)}
+                            placeholder="Service (e.g. 240, MSC)"
+                            className="flex-1 min-w-[140px] bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 uppercase"
+                          />
+                          <input
+                            type="time"
+                            value={newServiceArrival}
+                            onChange={(e) => setNewServiceArrival(e.target.value)}
+                            title="Arrival Time"
+                            className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100 text-xs"
+                          />
+                          <input
+                            type="time"
+                            value={newServiceCutoff}
+                            onChange={(e) => setNewServiceCutoff(e.target.value)}
+                            title="Cut-Off Time"
+                            className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100 text-xs"
+                          />
+                          <input
+                            type="time"
+                            value={newServiceDeparture}
+                            onChange={(e) => setNewServiceDeparture(e.target.value)}
+                            title="Departure Time"
+                            className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100 text-xs"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={newServiceWeekendRuns}
+                              onChange={(e) => setNewServiceWeekendRuns(e.target.checked)}
+                            />
+                            <span>Operates on Weekends (uncheck for Mon–Fri only)</span>
+                          </label>
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold"
+                          >
+                            Save Service
+                          </button>
+                        </div>
+                      </form>
+                      <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl overflow-hidden">
+                        {services.map((s) => {
+                          const sch = serviceSchedules[s] || {};
+                          const weekendEnabled = sch.weekendRuns !== false;
+                          return (
+                            <div
+                              key={s}
+                              className="p-2.5 bg-slate-950/60 flex flex-wrap items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono font-bold text-amber-300 px-2 py-0.5 rounded bg-slate-800">
+                                  {s}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                                    weekendEnabled
+                                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                                      : "bg-slate-800 text-slate-300 border-slate-700"
+                                  }`}
+                                >
+                                  {weekendEnabled ? "Mon–Fri + Wknd" : "Mon–Fri Only"}
+                                </span>
+                                <span className="font-mono text-slate-400">
+                                  Arr: {sch.arrival || "--:--"} • Cut:{" "}
+                                  <strong className="text-amber-200">
+                                    {sch.cutoff || "--:--"}
+                                  </strong>{" "}
+                                  • Dep: {sch.departure || "--:--"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextSched = {
+                                      ...serviceSchedules,
+                                      [s]: { ...sch, weekendRuns: !weekendEnabled }
+                                    };
+                                    setServiceSchedules(nextSched);
+                                    writeDbPath("yard_service_schedules", nextSched);
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200"
+                                >
+                                  {weekendEnabled ? "Mon–Fri Only" : "Allow Wknd"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQueryServiceName(s)}
+                                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300"
+                                >
+                                  Edit Times
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const next = services.filter((x) => x !== s);
+                                    setServices(next);
+                                    writeDbPath("yard_services", next);
+                                  }}
+                                  className="text-rose-400 hover:text-rose-200"
+                                >
+                                  x
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+                      <h3 className="text-sm font-bold text-slate-100">
+                        Available Grids List
+                      </h3>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const g = newAvailableGridInput.trim().toUpperCase();
+                          if (!g || availableGrids.includes(g)) return;
+                          const next = sortGridCodes([...availableGrids, g]);
+                          setAvailableGrids(next);
+                          writeDbPath("yard_available_grids", next);
+                          setNewAvailableGridInput("");
                         }}
                         className="flex gap-2"
                       >
                         <input
                           type="text"
-                          value={newServiceName}
-                          onChange={(e) => setNewServiceName(e.target.value)}
-                          placeholder="New service code (e.g. 240, MSC)..."
-                          className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100"
+                          value={newAvailableGridInput}
+                          onChange={(e) => setNewAvailableGridInput(e.target.value)}
+                          placeholder="New grid code (e.g. X43, T1, K1)..."
+                          className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-slate-100 uppercase"
                         />
                         <button
                           type="submit"
@@ -4238,107 +4638,25 @@
                           Add
                         </button>
                       </form>
-                      <div className="flex flex-wrap gap-1.5">
-                        {services.map((s) => (
+                      <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+                        {availableGrids.map((gCode) => (
                           <span
-                            key={s}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-mono"
+                            key={gCode}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-mono text-xs"
                           >
-                            {s}
+                            {gCode}
                             <button
                               type="button"
                               onClick={() => {
-                                const next = services.filter((x) => x !== s);
-                                setServices(next);
-                                writeDbPath("yard_services", next);
+                                const next = availableGrids.filter((x) => x !== gCode);
+                                setAvailableGrids(next);
+                                writeDbPath("yard_available_grids", next);
                               }}
                               className="text-rose-400 hover:text-rose-200"
                             >
                               x
                             </button>
                           </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-                      <h3 className="text-sm font-bold text-slate-100">
-                        X-Grid to P-Park Zone Ranges
-                      </h3>
-                      <form
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const st = parseInt(newZoneStart, 10);
-                          const en = parseInt(newZoneEnd, 10);
-                          if (!st || !en || st > en) return;
-                          const next = [
-                            ...gridZones,
-                            { id: Date.now(), start: st, end: en, pPark: newZonePPark }
-                          ];
-                          setGridZones(next);
-                          writeDbPath("yard_grid_zones", next);
-                          setNewZoneStart("");
-                          setNewZoneEnd("");
-                        }}
-                        className="flex flex-wrap gap-2"
-                      >
-                        <input
-                          type="number"
-                          min={1}
-                          max={42}
-                          value={newZoneStart}
-                          onChange={(e) => setNewZoneStart(e.target.value)}
-                          placeholder="Start X#"
-                          className="w-24 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          max={42}
-                          value={newZoneEnd}
-                          onChange={(e) => setNewZoneEnd(e.target.value)}
-                          placeholder="End X#"
-                          className="w-24 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100"
-                        />
-                        <select
-                          value={newZonePPark}
-                          onChange={(e) => setNewZonePPark(e.target.value)}
-                          className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-slate-100"
-                        >
-                          {P_PARK_OPTIONS.map((p) => (
-                            <option key={p} value={p}>
-                              {p}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="submit"
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
-                        >
-                          Add Range
-                        </button>
-                      </form>
-                      <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl">
-                        {gridZones.map((z) => (
-                          <div
-                            key={z.id}
-                            className="px-3 py-1.5 flex items-center justify-between font-mono bg-slate-950/60"
-                          >
-                            <span>
-                              X{z.start}–X{z.end} -&gt; <strong>{z.pPark}</strong>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const next = gridZones.filter((item) => item.id !== z.id);
-                                setGridZones(next);
-                                writeDbPath("yard_grid_zones", next);
-                              }}
-                              className="text-rose-400 hover:text-rose-200 font-sans"
-                            >
-                              Remove
-                            </button>
-                          </div>
                         ))}
                       </div>
                     </div>
@@ -4990,22 +5308,47 @@
                         className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs font-mono text-slate-900"
                       />
                       {vesselPastePreview && (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-slate-700">
-                            Detected <strong>{vesselPastePreview.detectedType}</strong> • Parsed{" "}
-                            <strong>{vesselPastePreview.records.length}</strong> vessel(s)
-                            {vesselPastePreview.skippedLines.length > 0
-                              ? ` • ${vesselPastePreview.skippedLines.length} skipped line(s)`
-                              : ""}
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-slate-700">
+                              Detected <strong>{vesselPastePreview.detectedType}</strong> • Parsed{" "}
+                              <strong>{vesselPastePreview.records.length}</strong> vessel(s)
+                              {vesselPastePreview.skippedLines.length > 0
+                                ? ` • ${vesselPastePreview.skippedLines.length} skipped line(s)`
+                                : ""}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={vesselPastePreview.records.length === 0}
+                              onClick={handleApplyVesselScheduleImport}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-semibold text-xs"
+                            >
+                              Merge &amp; Archive Schedule
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            disabled={vesselPastePreview.records.length === 0}
-                            onClick={handleApplyVesselScheduleImport}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-semibold text-xs"
-                          >
-                            Merge &amp; Archive Schedule
-                          </button>
+
+                          {vesselPastePreview.records.length > 0 && (
+                            <div className="max-h-36 overflow-y-auto bg-white border border-slate-200 rounded-lg p-2 font-mono text-[11px] text-slate-800 space-y-0.5">
+                              {vesselPastePreview.records.map((rec, i) => (
+                                <div key={i}>
+                                  <strong>{rec.vessel}</strong> ({rec.voyage}) • Arr:{" "}
+                                  {rec.arriveDate || "--"} • Cut:{" "}
+                                  {rec.tctCutoff || rec.metroportCutoff || "--"}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {vesselPastePreview.skippedLines.length > 0 && (
+                            <div className="bg-amber-50 border border-amber-300 rounded-lg p-2 text-[11px] text-amber-950 space-y-0.5">
+                              <div className="font-bold">Unparsed / Skipped Lines:</div>
+                              {vesselPastePreview.skippedLines.slice(0, 5).map((sl, idx) => (
+                                <div key={idx} className="font-mono truncate">
+                                  {sl}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -5977,6 +6320,156 @@
           {/* ===================================================================== */}
           {/* MODALS                                                                */}
           {/* ===================================================================== */}
+          {queryServiceName && (
+            <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+              {(() => {
+                const sch = serviceSchedules[queryServiceName] || {};
+                const weekendEnabled = sch.weekendRuns !== false;
+                return (
+                  <div className="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-sm space-y-4 text-xs shadow-2xl">
+                    <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-100">
+                          Service <span className="font-mono text-amber-300">{queryServiceName}</span> Schedule
+                        </h3>
+                        <p className="text-[11px] text-slate-400">
+                          {weekendEnabled
+                            ? "Fixed Mon–Fri • Operates Weekends"
+                            : "Fixed Mon–Fri • Does NOT operate Weekends"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setQueryServiceName("")}
+                        className="text-slate-400 hover:text-white"
+                      >
+                        Close
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                          Arrival
+                        </div>
+                        <div className="text-sm font-mono font-bold text-slate-100 mt-0.5">
+                          {sch.arrival || "--:--"}
+                        </div>
+                      </div>
+                      <div className="bg-amber-950/30 border border-amber-500/40 rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase text-amber-300 font-semibold">
+                          Cut-Off
+                        </div>
+                        <div className="text-sm font-mono font-bold text-amber-200 mt-0.5">
+                          {sch.cutoff || "--:--"}
+                        </div>
+                      </div>
+                      <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                          Departure
+                        </div>
+                        <div className="text-sm font-mono font-bold text-slate-100 mt-0.5">
+                          {sch.departure || "--:--"}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 border-t border-slate-800 pt-3">
+                      <div className="text-[11px] font-semibold text-slate-300">
+                        Quick Update Times
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="block text-[10px] text-slate-400 mb-1">
+                            Arrival
+                          </label>
+                          <input
+                            type="time"
+                            value={sch.arrival || ""}
+                            onChange={(e) => {
+                              const nextSched = {
+                                ...serviceSchedules,
+                                [queryServiceName]: { ...sch, arrival: e.target.value }
+                              };
+                              setServiceSchedules(nextSched);
+                              writeDbPath("yard_service_schedules", nextSched);
+                            }}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-amber-300 mb-1">
+                            Cut-Off
+                          </label>
+                          <input
+                            type="time"
+                            value={sch.cutoff || ""}
+                            onChange={(e) => {
+                              const nextSched = {
+                                ...serviceSchedules,
+                                [queryServiceName]: { ...sch, cutoff: e.target.value }
+                              };
+                              setServiceSchedules(nextSched);
+                              writeDbPath("yard_service_schedules", nextSched);
+                            }}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] text-slate-400 mb-1">
+                            Departure
+                          </label>
+                          <input
+                            type="time"
+                            value={sch.departure || ""}
+                            onChange={(e) => {
+                              const nextSched = {
+                                ...serviceSchedules,
+                                [queryServiceName]: { ...sch, departure: e.target.value }
+                              };
+                              setServiceSchedules(nextSched);
+                              writeDbPath("yard_service_schedules", nextSched);
+                            }}
+                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-100"
+                          />
+                        </div>
+                      </div>
+
+                      <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer pt-1">
+                        <input
+                          type="checkbox"
+                          checked={weekendEnabled}
+                          onChange={(e) => {
+                            const nextSched = {
+                              ...serviceSchedules,
+                              [queryServiceName]: {
+                                ...sch,
+                                weekendRuns: e.target.checked
+                              }
+                            };
+                            setServiceSchedules(nextSched);
+                            writeDbPath("yard_service_schedules", nextSched);
+                          }}
+                        />
+                        <span>Operates on Weekends (Mon–Fri only when unchecked)</span>
+                      </label>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setQueryServiceName("")}
+                        className="px-3.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+
           {activePopupAlert && (
             <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
               <div className="bg-slate-900 border border-amber-500/50 rounded-2xl p-5 w-full max-w-md space-y-4 text-xs shadow-2xl">
