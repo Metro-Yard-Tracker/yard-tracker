@@ -1686,13 +1686,14 @@
       const [vesselPastePreview, setVesselPastePreview] = useState(null);
       const [vesselImportBanner, setVesselImportBanner] = useState("");
       const [scheduleChangeAlerts, setScheduleChangeAlerts] = useState(null);
-
-      const [showAllTrainVessels, setShowAllTrainVessels] = useState(false);
-      const [showTrainPasteBox, setShowTrainPasteBox] = useState(false);
-      const [isTrainScheduleMinimized, setIsTrainScheduleMinimized] = useState(false);
-      const [showTrainSelectCheckboxes, setShowTrainSelectCheckboxes] = useState(false);
-      const [filterOnlySelectedVessels, setFilterOnlySelectedVessels] = useState(false);
-      const [selectedTrainVesselIds, setSelectedTrainVesselIds] = useState([]);
+  // Trains Box Controls
+  const [showAllTrainVessels, setShowAllTrainVessels] = useState(false);
+  const [trainVesselSearchQuery, setTrainVesselSearchQuery] = useState("");
+  const [showTrainPasteBox, setShowTrainPasteBox] = useState(false);
+  const [isTrainScheduleMinimized, setIsTrainScheduleMinimized] = useState(false);
+  const [showTrainSelectCheckboxes, setShowTrainSelectCheckboxes] = useState(false);
+  const [filterOnlySelectedVessels, setFilterOnlySelectedVessels] = useState(false);
+  const [selectedTrainVesselIds, setSelectedTrainVesselIds] = useState([]);
 
       const [trainHandoverByDate, setTrainHandoverByDate] = useState({});
       const [trainNoteDraft, setTrainNoteDraft] = useState("");
@@ -1724,8 +1725,11 @@
         notes: ""
       });
       const [lateStatusFilter, setLateStatusFilter] = useState("all");
-      const [lateFilterQuery, setLateFilterQuery] = useState("");
-      const [duplicateLateWarning, setDuplicateLateWarning] = useState(null);
+  const [lateFilterQuery, setLateFilterQuery] = useState("");
+  const [groupLateByVessel, setGroupLateByVessel] = useState(true);
+  const [editingLateItemId, setEditingLateItemId] = useState(null);
+  const [editingLateDraft, setEditingLateDraft] = useState(null);
+  const [duplicateLateWarning, setDuplicateLateWarning] = useState(null);
 
       const [showPrintModal, setShowPrintModal] = useState(false);
 
@@ -2669,170 +2673,238 @@
       }, [lateReceivalsByDate, handoverDate]);
 
       const filteredLateReceivals = useMemo(() => {
-        const q = lateFilterQuery.trim().toLowerCase();
-        return currentLateReceivals.filter((item) => {
-          if (lateStatusFilter !== "all" && item.status !== lateStatusFilter) return false;
-          if (!q) return true;
-          const hay = `${item.containerNo || ""} ${item.bookingNo || ""} ${item.vessel || ""} ${item.voyage || ""} ${item.potCode || ""} ${item.notes || ""}`.toLowerCase();
-          return hay.includes(q);
+    const q = lateFilterQuery.trim().toLowerCase();
+    return currentLateReceivals.filter((item) => {
+      if (lateStatusFilter !== "all" && item.status !== lateStatusFilter) return false;
+      if (!q) return true;
+      const hay = `${item.containerNo || ""} ${item.bookingNo || ""} ${item.vessel || ""} ${item.voyage || ""} ${item.potCode || ""} ${item.notes || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [currentLateReceivals, lateStatusFilter, lateFilterQuery]);
+
+  const getLateItemUrgencyScore = (item) => {
+    let score = 0;
+    if (!isLateItemResolved(item.status)) score += 100;
+    if (item.status === "Follow Up") score += 25;
+    if (item.status === "Awaiting More Info") score += 15;
+    if (item.hazardous === "Yes") score += 40;
+    if (item.reefer === "Yes" && item.offPower === "Yes") score += 50;
+    else if (item.reefer === "Yes") score += 20;
+    return score;
+  };
+
+  const groupedLateReceivals = useMemo(() => {
+    const groupsMap = new Map();
+
+    filteredLateReceivals.forEach((item) => {
+      const vName = (item.vessel || "").trim().toUpperCase() || "UNSPECIFIED VESSEL";
+      const voy = (item.voyage || "").trim().toUpperCase();
+      const key = `${vName}||${voy}`;
+      if (!groupsMap.has(key)) {
+        groupsMap.set(key, {
+          key,
+          vessel: vName,
+          voyage: voy,
+          cutoffText:
+            item.tctCutoff || item.metroportCutoff || item.sailDate || "",
+          items: [],
+          urgencyScore: 0,
+          openCount: 0,
+          hazCount: 0,
+          genReqCount: 0,
+          reeferCount: 0
         });
-      }, [currentLateReceivals, lateStatusFilter, lateFilterQuery]);
+      }
+      const grp = groupsMap.get(key);
+      grp.items.push(item);
+      grp.urgencyScore += getLateItemUrgencyScore(item);
+      if (!isLateItemResolved(item.status)) grp.openCount += 1;
+      if (item.hazardous === "Yes") grp.hazCount += 1;
+      if (item.reefer === "Yes") {
+        grp.reeferCount += 1;
+        if (item.offPower === "Yes") grp.genReqCount += 1;
+      }
+      if (!grp.cutoffText && (item.tctCutoff || item.metroportCutoff || item.sailDate)) {
+        grp.cutoffText = item.tctCutoff || item.metroportCutoff || item.sailDate;
+      }
+    });
 
-      const trainPlannerVessels = useMemo(() => {
-        const twelveHoursMs = 12 * 60 * 60 * 1000;
-        const refDt =
-          handoverDate === opWindowInfo.opDate
-            ? new Date(nowClockMs)
-            : (() => {
-                const base = parseDateISO(handoverDate) || new Date(nowClockMs);
-                base.setHours(6, 0, 0, 0);
-                return base;
-              })();
-        const refMs = refDt.getTime();
-        const results = [];
+    const groups = Array.from(groupsMap.values());
+    groups.forEach((grp) => {
+      grp.items.sort(
+        (a, b) => getLateItemUrgencyScore(b) - getLateItemUrgencyScore(a)
+      );
+    });
 
-        vesselsSchedule.forEach((v) => {
-          if (/\bTO\s+BE\s+ADVISED\b|\(TBA\)/i.test(v.vessel || "")) return;
-          if (
-            filterOnlySelectedVessels &&
-            selectedTrainVesselIds.length > 0 &&
-            !selectedTrainVesselIds.includes(v.id)
-          ) {
-            return;
-          }
+    return groups.sort((a, b) => {
+      if (b.urgencyScore !== a.urgencyScore) return b.urgencyScore - a.urgencyScore;
+      if (b.openCount !== a.openCount) return b.openCount - a.openCount;
+      return a.vessel.localeCompare(b.vessel);
+    });
+  }, [filteredLateReceivals]);
 
-          const rawCutoffDt =
-            parseScheduleTimestamp(v.tctCutoff) ||
-            parseScheduleTimestamp(v.metroportCutoff);
-          const cutoffDt =
-            rawCutoffDt && rawCutoffDt.getFullYear() >= 2020 ? rawCutoffDt : null;
-          const sailDt = parseScheduleTimestamp(v.sailDate);
-          const arriveUpper = String(v.arriveDate || "").toUpperCase();
-          const hasAlreadySailed =
-            arriveUpper === "SAILED" || (sailDt !== null && sailDt.getTime() < refMs);
-          const isCutoffPassedNotSailed =
-            Boolean(cutoffDt && cutoffDt.getTime() < refMs) && !hasAlreadySailed;
+  const trainPlannerVessels = useMemo(() => {
+    const twelveHoursMs = 12 * 60 * 60 * 1000;
+    const searchQ = trainVesselSearchQuery.trim().toLowerCase();
+    const refDt =
+      handoverDate === opWindowInfo.opDate
+        ? new Date(nowClockMs)
+        : (() => {
+            const base = parseDateISO(handoverDate) || new Date(nowClockMs);
+            base.setHours(6, 0, 0, 0);
+            return base;
+          })();
+    const refMs = refDt.getTime();
+    const results = [];
 
-          if (
-            cutoffDt &&
-            cutoffDt.getTime() < refMs &&
-            !isCutoffPassedNotSailed &&
-            !showAllTrainVessels
-          ) {
-            return;
-          }
+    vesselsSchedule.forEach((v) => {
+      if (/\bTO\s+BE\s+ADVISED\b|\(TBA\)/i.test(v.vessel || "")) return;
+      if (searchQ) {
+        const vHay = `${v.vessel || ""} ${v.voyage || ""} ${v.tctCutoff || ""} ${v.metroportCutoff || ""} ${v.arriveDate || ""} ${v.sailDate || ""}`.toLowerCase();
+        if (!vHay.includes(searchQ)) return;
+      }
+      if (
+        filterOnlySelectedVessels &&
+        selectedTrainVesselIds.length > 0 &&
+        !selectedTrainVesselIds.includes(v.id)
+      ) {
+        return;
+      }
 
-          const normDt = parseScheduleTimestamp(v.tctReceivingNormal);
-          const rfrDt = parseScheduleTimestamp(v.tctReceivingReefer);
-          const hazDt = parseScheduleTimestamp(v.tctReceivingHaz);
-          const openCandidates = [normDt, rfrDt, hazDt].filter(Boolean);
+      const rawCutoffDt =
+        parseScheduleTimestamp(v.tctCutoff) ||
+        parseScheduleTimestamp(v.metroportCutoff);
+      const cutoffDt =
+        rawCutoffDt && rawCutoffDt.getFullYear() >= 2020 ? rawCutoffDt : null;
+      const sailDt = parseScheduleTimestamp(v.sailDate);
+      const arriveUpper = String(v.arriveDate || "").toUpperCase();
+      const hasAlreadySailed =
+        arriveUpper === "SAILED" || (sailDt !== null && sailDt.getTime() < refMs);
+      const isCutoffPassedNotSailed =
+        Boolean(cutoffDt && cutoffDt.getTime() < refMs) && !hasAlreadySailed;
 
-          if (isCutoffPassedNotSailed) {
-            results.push({
-              ...v,
-              windowState: "CUTOFF_NOT_SAILED",
-              statusLabel: "CUT-OFF PASSED • NOT SAILED",
-              normOpen: false,
-              rfrOpen: false,
-              hazOpen: false,
-              cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
-              earliestOpenMs: Number.MAX_SAFE_INTEGER
-            });
-            return;
-          }
+      if (
+        !searchQ &&
+        cutoffDt &&
+        cutoffDt.getTime() < refMs &&
+        !isCutoffPassedNotSailed &&
+        !showAllTrainVessels
+      ) {
+        return;
+      }
 
-          if (openCandidates.length === 0) {
-            results.push({
-              ...v,
-              windowState: "NO_TCT_RECV",
-              statusLabel: v.tctCutoff
-                ? "CHECK TCT RECEIVING"
-                : "METROPORT / NO TCT WINDOW",
-              normOpen: false,
-              rfrOpen: false,
-              hazOpen: false,
-              cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
-              earliestOpenMs: Number.MAX_SAFE_INTEGER
-            });
-            return;
-          }
+      const normDt = parseScheduleTimestamp(v.tctReceivingNormal);
+      const rfrDt = parseScheduleTimestamp(v.tctReceivingReefer);
+      const hazDt = parseScheduleTimestamp(v.tctReceivingHaz);
+      const openCandidates = [normDt, rfrDt, hazDt].filter(Boolean);
 
-          const earliestOpenMs = Math.min(...openCandidates.map((d) => d.getTime()));
-          const openTypes = [];
-          if (normDt && normDt.getTime() <= refMs) openTypes.push("General");
-          if (rfrDt && rfrDt.getTime() <= refMs) openTypes.push("Reefer");
-          if (hazDt && hazDt.getTime() <= refMs) openTypes.push("Haz");
-
-          const isCurrentlyReceiving = openTypes.length > 0;
-          const timeUntilFirstOpenMs = earliestOpenMs - refMs;
-
-          let windowState = "OPEN";
-          let statusLabel = "";
-
-          if (cutoffDt && cutoffDt.getTime() < refMs) {
-            windowState = "CUTOFF_PASSED";
-            statusLabel = "SAILED / CUT-OFF PASSED";
-          } else if (isCurrentlyReceiving) {
-            windowState = "OPEN";
-            statusLabel =
-              openTypes.length === 3
-                ? "RECEIVING ALL (TCT)"
-                : `RECEIVING: ${openTypes.join(" / ").toUpperCase()}`;
-          } else {
-            if (!showAllTrainVessels && timeUntilFirstOpenMs > twelveHoursMs) {
-              return;
-            }
-            windowState =
-              timeUntilFirstOpenMs <= twelveHoursMs ? "OPENS_12H" : "FUTURE";
-            const hrs = Math.floor(timeUntilFirstOpenMs / (1000 * 60 * 60));
-            const mins = Math.floor(
-              (timeUntilFirstOpenMs % (1000 * 60 * 60)) / (1000 * 60)
-            );
-            statusLabel = hrs > 0 ? `Opens in ${hrs}h ${mins}m` : `Opens in ${mins}m`;
-          }
-
-          results.push({
-            ...v,
-            windowState,
-            statusLabel,
-            normOpen: Boolean(normDt && normDt.getTime() <= refMs),
-            rfrOpen: Boolean(rfrDt && rfrDt.getTime() <= refMs),
-            hazOpen: Boolean(hazDt && hazDt.getTime() <= refMs),
-            cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
-            earliestOpenMs
-          });
+      if (isCutoffPassedNotSailed) {
+        results.push({
+          ...v,
+          windowState: "CUTOFF_NOT_SAILED",
+          statusLabel: "CUT-OFF PASSED • NOT SAILED",
+          normOpen: false,
+          rfrOpen: false,
+          hazOpen: false,
+          cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
+          earliestOpenMs: Number.MAX_SAFE_INTEGER
         });
+        return;
+      }
 
-        return results.sort((a, b) => {
-          const rank = (st) =>
-            st === "CUTOFF_NOT_SAILED"
-              ? 0
-              : st === "OPEN"
-              ? 1
-              : st === "OPENS_12H"
-              ? 2
-              : st === "NO_TCT_RECV"
-              ? 3
-              : st === "FUTURE"
-              ? 4
-              : 5;
-          if (rank(a.windowState) !== rank(b.windowState)) {
-            return rank(a.windowState) - rank(b.windowState);
-          }
-          if (a.windowState === "CUTOFF_NOT_SAILED" || a.windowState === "OPEN") {
-            return a.cutoffMs - b.cutoffMs;
-          }
-          return a.earliestOpenMs - b.earliestOpenMs;
+      if (openCandidates.length === 0) {
+        results.push({
+          ...v,
+          windowState: "NO_TCT_RECV",
+          statusLabel: v.tctCutoff
+            ? "CHECK TCT RECEIVING"
+            : "METROPORT / NO TCT WINDOW",
+          normOpen: false,
+          rfrOpen: false,
+          hazOpen: false,
+          cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
+          earliestOpenMs: Number.MAX_SAFE_INTEGER
         });
-      }, [
-        vesselsSchedule,
-        nowClockMs,
-        showAllTrainVessels,
-        handoverDate,
-        opWindowInfo.opDate,
-        selectedTrainVesselIds,
-        filterOnlySelectedVessels
-      ]);
+        return;
+      }
+
+      const earliestOpenMs = Math.min(...openCandidates.map((d) => d.getTime()));
+      const openTypes = [];
+      if (normDt && normDt.getTime() <= refMs) openTypes.push("General");
+      if (rfrDt && rfrDt.getTime() <= refMs) openTypes.push("Reefer");
+      if (hazDt && hazDt.getTime() <= refMs) openTypes.push("Haz");
+
+      const isCurrentlyReceiving = openTypes.length > 0;
+      const timeUntilFirstOpenMs = earliestOpenMs - refMs;
+
+      let windowState = "OPEN";
+      let statusLabel = "";
+
+      if (cutoffDt && cutoffDt.getTime() < refMs) {
+        windowState = "CUTOFF_PASSED";
+        statusLabel = "SAILED / CUT-OFF PASSED";
+      } else if (isCurrentlyReceiving) {
+        windowState = "OPEN";
+        statusLabel =
+          openTypes.length === 3
+            ? "RECEIVING ALL (TCT)"
+            : `RECEIVING: ${openTypes.join(" / ").toUpperCase()}`;
+      } else {
+        if (!searchQ && !showAllTrainVessels && timeUntilFirstOpenMs > twelveHoursMs) {
+          return;
+        }
+        windowState =
+          timeUntilFirstOpenMs <= twelveHoursMs ? "OPENS_12H" : "FUTURE";
+        const hrs = Math.floor(timeUntilFirstOpenMs / (1000 * 60 * 60));
+        const mins = Math.floor(
+          (timeUntilFirstOpenMs % (1000 * 60 * 60)) / (1000 * 60)
+        );
+        statusLabel = hrs > 0 ? `Opens in ${hrs}h ${mins}m` : `Opens in ${mins}m`;
+      }
+
+      results.push({
+        ...v,
+        windowState,
+        statusLabel,
+        normOpen: Boolean(normDt && normDt.getTime() <= refMs),
+        rfrOpen: Boolean(rfrDt && rfrDt.getTime() <= refMs),
+        hazOpen: Boolean(hazDt && hazDt.getTime() <= refMs),
+        cutoffMs: cutoffDt ? cutoffDt.getTime() : Number.MAX_SAFE_INTEGER,
+        earliestOpenMs
+      });
+    });
+
+    return results.sort((a, b) => {
+      const rank = (st) =>
+        st === "CUTOFF_NOT_SAILED"
+          ? 0
+          : st === "OPEN"
+          ? 1
+          : st === "OPENS_12H"
+          ? 2
+          : st === "NO_TCT_RECV"
+          ? 3
+          : st === "FUTURE"
+          ? 4
+          : 5;
+      if (rank(a.windowState) !== rank(b.windowState)) {
+        return rank(a.windowState) - rank(b.windowState);
+      }
+      if (a.windowState === "CUTOFF_NOT_SAILED" || a.windowState === "OPEN") {
+        return a.cutoffMs - b.cutoffMs;
+      }
+      return a.earliestOpenMs - b.earliestOpenMs;
+    });
+  }, [
+    vesselsSchedule,
+    nowClockMs,
+    showAllTrainVessels,
+    trainVesselSearchQuery,
+    handoverDate,
+    opWindowInfo.opDate,
+    selectedTrainVesselIds,
+    filterOnlySelectedVessels
+  ]);
 
       const toggleTrainVesselSelection = (vesselId) => {
         setSelectedTrainVesselIds((prev) => {
@@ -3207,15 +3279,73 @@
       };
 
       const handleUpdateLateItemStatus = (itemId, newStatus) => {
-        const updatedDateList = currentLateReceivals.map((it) =>
-          it.id === itemId ? { ...it, status: newStatus } : it
-        );
-        setLateReceivalsByDate((prev) => ({
-          ...prev,
-          [handoverDate]: updatedDateList
-        }));
-        writeDbPath(`handover_late_receivals/${handoverDate}`, updatedDateList);
-      };
+    const updatedDateList = currentLateReceivals.map((it) =>
+      it.id === itemId ? { ...it, status: newStatus } : it
+    );
+    setLateReceivalsByDate((prev) => ({
+      ...prev,
+      [handoverDate]: updatedDateList
+    }));
+    writeDbPath(`handover_late_receivals/${handoverDate}`, updatedDateList);
+  };
+
+  const handleStartEditLateItem = (item) => {
+    setEditingLateItemId(item.id);
+    setEditingLateDraft({
+      containerNo: item.containerNo || "",
+      vessel: item.vessel || "",
+      voyage: item.voyage || "",
+      bookingNo: item.bookingNo || "",
+      potCode: item.potCode || "",
+      tctCutoff: item.tctCutoff || "",
+      metroportCutoff: item.metroportCutoff || "",
+      sailDate: item.sailDate || "",
+      hazardous: item.hazardous || "No",
+      reefer: item.reefer || "No",
+      offPower: item.reefer === "Yes" ? item.offPower || "No" : "No",
+      status: item.status || "Follow Up",
+      notes: item.notes || ""
+    });
+  };
+
+  const handleSaveEditLateItem = (itemId) => {
+    if (!editingLateDraft) return;
+    const cleanReefer = editingLateDraft.reefer === "Yes" ? "Yes" : "No";
+    const updatedDateList = currentLateReceivals.map((it) =>
+      it.id === itemId
+        ? {
+            ...it,
+            containerNo:
+              (editingLateDraft.containerNo || "").trim().toUpperCase() ||
+              "UNSPECIFIED",
+            vessel: (editingLateDraft.vessel || "").trim().toUpperCase(),
+            voyage: (editingLateDraft.voyage || "").trim().toUpperCase(),
+            bookingNo: (editingLateDraft.bookingNo || "").trim().toUpperCase(),
+            potCode: (editingLateDraft.potCode || "").trim().toUpperCase(),
+            tctCutoff: (editingLateDraft.tctCutoff || "").trim(),
+            metroportCutoff: (editingLateDraft.metroportCutoff || "").trim(),
+            sailDate: (editingLateDraft.sailDate || "").trim(),
+            hazardous: editingLateDraft.hazardous === "Yes" ? "Yes" : "No",
+            reefer: cleanReefer,
+            offPower: cleanReefer === "Yes" && editingLateDraft.offPower === "Yes" ? "Yes" : "No",
+            status: editingLateDraft.status || "Follow Up",
+            notes: (editingLateDraft.notes || "").trim()
+          }
+        : it
+    );
+    setLateReceivalsByDate((prev) => ({
+      ...prev,
+      [handoverDate]: updatedDateList
+    }));
+    writeDbPath(`handover_late_receivals/${handoverDate}`, updatedDateList);
+    setEditingLateItemId(null);
+    setEditingLateDraft(null);
+  };
+
+  const handleCancelEditLateItem = () => {
+    setEditingLateItemId(null);
+    setEditingLateDraft(null);
+  };
 
       const handleDeleteLateItem = (itemId) => {
         const updatedDateList = currentLateReceivals.filter((it) => it.id !== itemId);
@@ -5172,6 +5302,25 @@
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative">
+                        <input
+                          type="text"
+                          value={trainVesselSearchQuery}
+                          onChange={(e) => setTrainVesselSearchQuery(e.target.value)}
+                          placeholder="Search vessel or voyage..."
+                          className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 w-44 sm:w-52"
+                        />
+                        {trainVesselSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setTrainVesselSearchQuery("")}
+                            className="absolute right-2 top-1.5 text-slate-500 hover:text-slate-900 text-xs font-bold"
+                            title="Clear vessel search"
+                          >
+                            x
+                          </button>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => setShowAllTrainVessels((v) => !v)}
@@ -5711,6 +5860,17 @@
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setGroupLateByVessel((v) => !v)}
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
+                          groupLateByVessel
+                            ? "bg-indigo-50 text-indigo-900 border-indigo-300"
+                            : "bg-slate-100 text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        {groupLateByVessel ? "Grouped by Vessel (Urgent First)" : "Flat List"}
+                      </button>
                       <input
                         type="text"
                         value={lateFilterQuery}
@@ -5997,75 +6157,362 @@
                             </td>
                           </tr>
                         ) : (
-                          filteredLateReceivals.map((item) => {
-                            const stObj =
-                              LATE_STATUS_OPTIONS.find((s) => s.value === item.status) ||
-                              LATE_STATUS_OPTIONS[0];
+                          (groupLateByVessel
+                            ? groupedLateReceivals
+                            : [
+                                {
+                                  key: "flat-all",
+                                  vessel: "",
+                                  voyage: "",
+                                  cutoffText: "",
+                                  openCount: 0,
+                                  hazCount: 0,
+                                  genReqCount: 0,
+                                  items: filteredLateReceivals
+                                }
+                              ]
+                          ).map((grp) => {
+                            const renderItemRow = (item) => {
+                              const stObj =
+                                LATE_STATUS_OPTIONS.find((s) => s.value === item.status) ||
+                                LATE_STATUS_OPTIONS[0];
+                              const isEditing = editingLateItemId === item.id && editingLateDraft;
+                              const isHaz = item.hazardous === "Yes";
+                              const isReefer = item.reefer === "Yes";
+                              const needsGen = isReefer && item.offPower === "Yes";
+
+                              if (isEditing) {
+                                return (
+                                  <tr key={item.id} className="bg-amber-50/70">
+                                    <td className="py-2 px-2">
+                                      <input
+                                        type="text"
+                                        value={editingLateDraft.containerNo}
+                                        onChange={(e) =>
+                                          setEditingLateDraft((p) => ({
+                                            ...p,
+                                            containerNo: e.target.value
+                                          }))
+                                        }
+                                        className="w-28 bg-white border border-slate-300 rounded px-2 py-1 font-mono font-bold text-slate-900"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <div className="flex gap-1">
+                                        <input
+                                          type="text"
+                                          value={editingLateDraft.vessel}
+                                          onChange={(e) =>
+                                            setEditingLateDraft((p) => ({
+                                              ...p,
+                                              vessel: e.target.value
+                                            }))
+                                          }
+                                          placeholder="Vessel"
+                                          className="w-24 bg-white border border-slate-300 rounded px-1.5 py-1 text-slate-900"
+                                        />
+                                        <input
+                                          type="text"
+                                          value={editingLateDraft.voyage}
+                                          onChange={(e) =>
+                                            setEditingLateDraft((p) => ({
+                                              ...p,
+                                              voyage: e.target.value
+                                            }))
+                                          }
+                                          placeholder="Voy"
+                                          className="w-16 bg-white border border-slate-300 rounded px-1.5 py-1 font-mono text-slate-900"
+                                        />
+                                      </div>
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <div className="flex gap-1">
+                                        <input
+                                          type="text"
+                                          value={editingLateDraft.bookingNo}
+                                          onChange={(e) =>
+                                            setEditingLateDraft((p) => ({
+                                              ...p,
+                                              bookingNo: e.target.value
+                                            }))
+                                          }
+                                          placeholder="Booking"
+                                          className="w-20 bg-white border border-slate-300 rounded px-1.5 py-1 font-mono text-slate-900"
+                                        />
+                                        <input
+                                          type="text"
+                                          value={editingLateDraft.potCode}
+                                          onChange={(e) =>
+                                            setEditingLateDraft((p) => ({
+                                              ...p,
+                                              potCode: e.target.value
+                                            }))
+                                          }
+                                          placeholder="POT"
+                                          className="w-14 bg-white border border-slate-300 rounded px-1.5 py-1 font-mono text-slate-900"
+                                        />
+                                      </div>
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <input
+                                        type="text"
+                                        value={editingLateDraft.tctCutoff}
+                                        onChange={(e) =>
+                                          setEditingLateDraft((p) => ({
+                                            ...p,
+                                            tctCutoff: e.target.value
+                                          }))
+                                        }
+                                        placeholder="Cut-Off"
+                                        className="w-28 bg-white border border-slate-300 rounded px-1.5 py-1 font-mono text-slate-900"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <div className="flex flex-col gap-1 text-[11px]">
+                                        <label className="inline-flex items-center gap-1">
+                                          <span>Haz:</span>
+                                          <select
+                                            value={editingLateDraft.hazardous}
+                                            onChange={(e) =>
+                                              setEditingLateDraft((p) => ({
+                                                ...p,
+                                                hazardous: e.target.value
+                                              }))
+                                            }
+                                            className="bg-white border border-slate-300 rounded px-1 py-0.5"
+                                          >
+                                            <option value="No">No</option>
+                                            <option value="Yes">Yes</option>
+                                          </select>
+                                        </label>
+                                        <label className="inline-flex items-center gap-1">
+                                          <span>Rfr:</span>
+                                          <select
+                                            value={editingLateDraft.reefer}
+                                            onChange={(e) =>
+                                              setEditingLateDraft((p) => ({
+                                                ...p,
+                                                reefer: e.target.value,
+                                                offPower:
+                                                  e.target.value === "Yes"
+                                                    ? p.offPower
+                                                    : "No"
+                                              }))
+                                            }
+                                            className="bg-white border border-slate-300 rounded px-1 py-0.5"
+                                          >
+                                            <option value="No">No</option>
+                                            <option value="Yes">Yes</option>
+                                          </select>
+                                        </label>
+                                        {editingLateDraft.reefer === "Yes" && (
+                                          <label className="inline-flex items-center gap-1">
+                                            <span>Gen:</span>
+                                            <select
+                                              value={editingLateDraft.offPower}
+                                              onChange={(e) =>
+                                                setEditingLateDraft((p) => ({
+                                                  ...p,
+                                                  offPower: e.target.value
+                                                }))
+                                              }
+                                              className="bg-white border border-slate-300 rounded px-1 py-0.5"
+                                            >
+                                              <option value="No">No</option>
+                                              <option value="Yes">Gen Req</option>
+                                            </select>
+                                          </label>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <input
+                                        type="text"
+                                        value={editingLateDraft.notes}
+                                        onChange={(e) =>
+                                          setEditingLateDraft((p) => ({
+                                            ...p,
+                                            notes: e.target.value
+                                          }))
+                                        }
+                                        placeholder="Notes..."
+                                        className="w-36 bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
+                                      />
+                                    </td>
+                                    <td className="py-2 px-2">
+                                      <select
+                                        value={editingLateDraft.status}
+                                        onChange={(e) =>
+                                          setEditingLateDraft((p) => ({
+                                            ...p,
+                                            status: e.target.value
+                                          }))
+                                        }
+                                        className="bg-white border border-slate-300 rounded px-1.5 py-1 text-slate-900"
+                                      >
+                                        {LATE_STATUS_OPTIONS.map((st) => (
+                                          <option key={st.value} value={st.value}>
+                                            {st.value}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </td>
+                                    <td className="py-2 px-2 text-right whitespace-nowrap space-x-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSaveEditLateItem(item.id)}
+                                        className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                                      >
+                                        Save
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={handleCancelEditLateItem}
+                                        className="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              }
+
+                              const rowTint = isHaz
+                                ? "bg-red-50/50 hover:bg-red-50"
+                                : needsGen
+                                ? "bg-amber-50/50 hover:bg-amber-50"
+                                : isReefer
+                                ? "bg-blue-50/40 hover:bg-blue-50"
+                                : "hover:bg-slate-50";
+
+                              return (
+                                <tr key={item.id} className={rowTint}>
+                                  <td className="py-2 px-3 font-mono font-bold text-slate-900">
+                                    {item.containerNo}
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-800">
+                                    {item.vessel || "--"}{" "}
+                                    {item.voyage ? (
+                                      <span className="font-mono text-slate-600">
+                                        ({item.voyage})
+                                      </span>
+                                    ) : null}
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-800 font-mono">
+                                    {item.bookingNo || "--"} / {item.potCode || "--"}
+                                  </td>
+                                  <td className="py-2 px-3 font-mono text-[11px] text-slate-700">
+                                    {item.tctCutoff || item.metroportCutoff || "--"}
+                                    {item.sailDate ? ` • Sail: ${item.sailDate}` : ""}
+                                  </td>
+                                  <td className="py-2 px-3 text-[11px]">
+                                    <div className="flex flex-wrap gap-1">
+                                      {isHaz && (
+                                        <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 font-bold">
+                                          HAZ
+                                        </span>
+                                      )}
+                                      {isReefer && (
+                                        <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-300 font-bold">
+                                          REEFER
+                                        </span>
+                                      )}
+                                      {needsGen && (
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-400 font-extrabold">
+                                          GEN REQ
+                                        </span>
+                                      )}
+                                      {!isHaz && !isReefer && (
+                                        <span className="text-slate-500">Dry</span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="py-2 px-3 text-slate-700 max-w-xs">
+                                    {item.notes || "--"}
+                                  </td>
+                                  <td className="py-2 px-3">
+                                    <select
+                                      value={item.status || "Follow Up"}
+                                      onChange={(e) =>
+                                        handleUpdateLateItemStatus(item.id, e.target.value)
+                                      }
+                                      className={`border rounded-lg px-2 py-1 text-xs font-semibold ${stObj.badgeClass}`}
+                                    >
+                                      {LATE_STATUS_OPTIONS.map((st) => (
+                                        <option key={st.value} value={st.value}>
+                                          {st.value}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td className="py-2 px-3 text-right whitespace-nowrap space-x-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStartEditLateItem(item)}
+                                      className="text-xs text-indigo-700 hover:text-indigo-900 font-semibold"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteLateItem(item.id)}
+                                      className="text-xs text-red-600 hover:text-red-800 font-semibold"
+                                    >
+                                      Remove
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            };
+
                             return (
-                              <tr key={item.id} className="hover:bg-slate-50">
-                                <td className="py-2 px-3 font-mono font-bold text-slate-900">
-                                  {item.containerNo}
-                                </td>
-                                <td className="py-2 px-3 text-slate-800">
-                                  {item.vessel || "--"}{" "}
-                                  {item.voyage ? (
-                                    <span className="font-mono text-slate-600">
-                                      ({item.voyage})
-                                    </span>
-                                  ) : null}
-                                </td>
-                                <td className="py-2 px-3 text-slate-800 font-mono">
-                                  {item.bookingNo || "--"} / {item.potCode || "--"}
-                                </td>
-                                <td className="py-2 px-3 font-mono text-[11px] text-slate-700">
-                                  {item.tctCutoff || item.metroportCutoff || "--"}
-                                  {item.sailDate ? ` • Sail: ${item.sailDate}` : ""}
-                                </td>
-                                <td className="py-2 px-3 text-[11px]">
-                                  <div className="flex flex-wrap gap-1">
-                                    {item.hazardous === "Yes" && (
-                                      <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 font-bold">
-                                        HAZ
-                                      </span>
-                                    )}
-                                    {item.reefer === "Yes" && (
-                                      <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-900 border border-cyan-300 font-bold">
-                                        RFR{item.offPower === "Yes" ? " • OFF PWR" : ""}
-                                      </span>
-                                    )}
-                                    {item.hazardous !== "Yes" && item.reefer !== "Yes" && (
-                                      <span className="text-slate-500">Dry</span>
-                                    )}
-                                  </div>
-                                </td>
-                                <td className="py-2 px-3 text-slate-700 max-w-xs">
-                                  {item.notes || "--"}
-                                </td>
-                                <td className="py-2 px-3">
-                                  <select
-                                    value={item.status || "Follow Up"}
-                                    onChange={(e) =>
-                                      handleUpdateLateItemStatus(item.id, e.target.value)
-                                    }
-                                    className={`border rounded-lg px-2 py-1 text-xs font-semibold ${stObj.badgeClass}`}
-                                  >
-                                    {LATE_STATUS_OPTIONS.map((st) => (
-                                      <option key={st.value} value={st.value}>
-                                        {st.value}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="py-2 px-3 text-right">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteLateItem(item.id)}
-                                    className="text-xs text-red-600 hover:text-red-800 font-semibold"
-                                  >
-                                    Remove
-                                  </button>
-                                </td>
-                              </tr>
+                              <ReactGlobal.Fragment key={grp.key}>
+                                {groupLateByVessel && (
+                                  <tr className="bg-slate-100/90 border-t-2 border-slate-300">
+                                    <td
+                                      colSpan={8}
+                                      className="py-1.5 px-3 text-xs font-bold text-slate-900"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span>
+                                            {grp.vessel}{" "}
+                                            {grp.voyage ? (
+                                              <span className="font-mono font-semibold text-slate-600">
+                                                ({grp.voyage})
+                                              </span>
+                                            ) : null}
+                                          </span>
+                                          <span className="text-[11px] font-normal text-slate-600">
+                                            • {grp.items.length} unit(s)
+                                          </span>
+                                          {grp.openCount > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300 text-[10px] font-bold">
+                                              {grp.openCount} OPEN / URGENT
+                                            </span>
+                                          )}
+                                          {grp.hazCount > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-900 border border-red-300 text-[10px] font-bold">
+                                              {grp.hazCount} HAZ
+                                            </span>
+                                          )}
+                                          {grp.genReqCount > 0 && (
+                                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-400 text-[10px] font-extrabold">
+                                              {grp.genReqCount} GEN REQ
+                                            </span>
+                                          )}
+                                        </div>
+                                        {grp.cutoffText && (
+                                          <span className="font-mono text-[11px] text-slate-700">
+                                            Cut-Off: {grp.cutoffText}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                                {grp.items.map(renderItemRow)}
+                              </ReactGlobal.Fragment>
                             );
                           })
                         )}
