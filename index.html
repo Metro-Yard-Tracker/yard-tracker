@@ -5,53 +5,37 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Yard Grid Planner &amp; Southdown PCC Shift Handover</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/@babel/standalone@7.26.10/babel.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <style>
     @media print {
-      .no-print {
-        display: none !important;
-      }
-      body {
-        background: #ffffff !important;
-        color: #0f172a !important;
-        padding: 0 !important;
-        margin: 0 !important;
-      }
-      .print-sheet {
-        box-shadow: none !important;
-        border: none !important;
-        padding: 0 !important;
-        max-width: 100% !important;
-      }
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .print-sheet { box-shadow: none !important; border: none !important; max-height: none !important; }
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 font-sans antialiased">
-  <div id="root">
-    <div style="padding: 2rem; font-family: sans-serif; color: #94a3b8;">
-      Loading Yard Grid Planner &amp; Shift Handover...
-    </div>
-  </div>
+<body class="bg-slate-950 text-slate-100 antialiased">
+  <div id="root"></div>
+  <div id="startup-error-box" style="display:none;margin:20px;padding:16px;border-radius:12px;background:#450a0a;border:1px solid #ef4444;color:#fee2e2;font-family:monospace;font-size:13px;"></div>
 
   <script>
-    function showStartupError(msg, line) {
-      var root = document.getElementById("root");
-      if (root) {
-        root.innerHTML =
-          '<div style="margin:20px;padding:16px;background:#fef2f2;border:2px solid #ef4444;border-radius:12px;font-family:monospace;color:#7f1d1d;">' +
-          '<strong>App Startup Error:</strong> ' + String(msg) + (line ? ' (Line ' + line + ')' : '') +
-          '</div>';
-      }
+    function showStartupError(message, stack) {
+      var box = document.getElementById("startup-error-box");
+      if (!box) return;
+      box.style.display = "block";
+      box.textContent = "Startup Error: " + message + (stack ? "\n" + stack : "");
     }
 
-    window.onerror = function (msg, url, line) {
-      showStartupError(msg, line);
-    };
+    window.addEventListener("error", function (event) {
+      if (event && event.message) {
+        showStartupError(event.message, event.error && event.error.stack);
+      }
+    });
 
     window.addEventListener("unhandledrejection", function (event) {
       var reason = event && event.reason ? (event.reason.message || String(event.reason)) : "Unhandled promise rejection";
@@ -59,7 +43,7 @@
     });
   </script>
 
-  <script type="text/babel" data-presets="react">
+  <script id="app-jsx-source" type="text/plain">
     const ReactGlobal = window.React;
     const ReactDOMGlobal = window.ReactDOM;
     const { useState, useEffect, useMemo, useRef } = ReactGlobal;
@@ -160,25 +144,55 @@
       return block ? block.letters : ["A", "B", "C", "D"];
     };
 
-    const getGridSlotInfo = (gridStr) => {
+    const getEffectiveRowPaint = (gCode, mapOverrides = {}) => {
+      const g = (gCode || "").trim().toUpperCase();
+      const override = mapOverrides?.grids?.[g];
+      if (override) return override;
+      if (GRIDS_INACTIVE.has(g)) return "INACTIVE";
+      if (GRIDS_20FT.has(g)) return "20FT";
+      return "40FT";
+    };
+
+    const getEffectiveCellPaint = (gCode, letter, mapOverrides = {}) => {
+      const g = (gCode || "").trim().toUpperCase();
+      const lt = (letter || "").trim().toUpperCase();
+      const cellOverride = mapOverrides?.cells?.[`${g}:${lt}`];
+      if (cellOverride) return cellOverride;
+      if ((g === "X4" || g === "X5") && lt === "A") return "WHITE_BLOCKED";
+      return getEffectiveRowPaint(g, mapOverrides);
+    };
+
+    const getGridSlotInfo = (gridStr, mapOverrides = {}) => {
       if (!gridStr) return null;
       const g = gridStr.trim().toUpperCase();
-      if (GRIDS_INACTIVE.has(g)) {
+      const rowPaint = mapOverrides?.grids?.[g];
+      if (rowPaint === "INACTIVE" || (!rowPaint && GRIDS_INACTIVE.has(g))) {
         return { baySize: "INACTIVE", slots: "Blocked / Inactive" };
       }
       const match = g.match(/^X(\d+)$/);
       if (!match) return null;
       const num = parseInt(match[1], 10);
-      let slots = "A–D";
-      if (num === 4 || num === 5) {
-        slots = "B–D (A blocked)";
-      } else if (num >= 31 && num <= 36) {
-        slots = "A–I";
-      } else if (num >= 37 && num <= 42) {
-        slots = "A–J";
+      const letters = getBlockLettersForGrid(g);
+      const cellMap = mapOverrides?.cells || {};
+      const blockedLetters = letters.filter((lt) => {
+        const cellPaint = cellMap[`${g}:${lt}`];
+        if (cellPaint === "WHITE_BLOCKED" || cellPaint === "INACTIVE") return true;
+        if (!cellPaint && (num === 4 || num === 5) && lt === "A") return true;
+        return false;
+      });
+      const openLetters = letters.filter((lt) => !blockedLetters.includes(lt));
+      let slots =
+        openLetters.length === letters.length
+          ? `${letters[0]}–${letters[letters.length - 1]}`
+          : openLetters.length > 0
+          ? `${openLetters.join(",")} (${blockedLetters.join(",")} blocked)`
+          : "All slots blocked";
+      if (rowPaint === "20FT" || (!rowPaint && GRIDS_20FT.has(g))) {
+        return { baySize: "20ft", slots };
       }
-      if (GRIDS_20FT.has(g)) return { baySize: "20ft", slots };
-      if (GRIDS_40FT.has(g)) return { baySize: "40ft", slots };
+      if (rowPaint === "40FT" || (!rowPaint && GRIDS_40FT.has(g))) {
+        return { baySize: "40ft", slots };
+      }
       return null;
     };
 
@@ -237,7 +251,8 @@
       row,
       dedicatedGrids,
       n4BlockedGrids = [],
-      n4BlockedSlots = []
+      n4BlockedSlots = [],
+      mapOverrides = {}
     ) => {
       const isBlocked = Boolean(row.trainBlocked);
       const g = (row.grid || "").trim().toUpperCase();
@@ -250,7 +265,7 @@
       const hasN4BlockedSlots = blockedCellsForGrid.length > 0;
       if (!g && !isBlocked) return null;
 
-      const slotInfo = getGridSlotInfo(g);
+      const slotInfo = getGridSlotInfo(g, mapOverrides);
       const dedicatedRule = (dedicatedGrids || []).find(
         (d) => (d.grid || "").trim().toUpperCase() === g
       );
@@ -353,7 +368,8 @@
       n4BlockedSlots,
       onUpdateN4BlockedGrids,
       onUpdateN4BlockedSlots,
-      rows
+      rows,
+      mapOverrides = {}
     }) {
       const [selectedGrids, setSelectedGrids] = useState([]);
       const [selectedCells, setSelectedCells] = useState([]);
@@ -377,10 +393,15 @@
         }
       });
 
+      const isCellPaintedOut = (gCode, letter) => {
+        const p = getEffectiveCellPaint(gCode, letter, mapOverrides);
+        return p === "WHITE_BLOCKED" || p === "INACTIVE";
+      };
+
       const toggleSelectGrid = (gCode) => {
-        if (GRIDS_INACTIVE.has(gCode)) return;
+        if (getEffectiveRowPaint(gCode, mapOverrides) === "INACTIVE") return;
         const letters = getBlockLettersForGrid(gCode).filter(
-          (letter) => !((gCode === "X4" || gCode === "X5") && letter === "A")
+          (letter) => !isCellPaintedOut(gCode, letter)
         );
         const gridCellKeys = letters.map((letter) => `${gCode}:${letter}`);
         const allCellsSelected =
@@ -405,8 +426,8 @@
 
       const toggleSelectCell = (e, gCode, letter) => {
         e.stopPropagation();
-        if (GRIDS_INACTIVE.has(gCode)) return;
-        if ((gCode === "X4" || gCode === "X5") && letter === "A") return;
+        if (getEffectiveRowPaint(gCode, mapOverrides) === "INACTIVE") return;
+        if (isCellPaintedOut(gCode, letter)) return;
         const cellKey = `${gCode}:${letter}`;
         setSelectedCells((prev) =>
           prev.includes(cellKey)
@@ -714,8 +735,9 @@
 
                     <div className="space-y-1">
                       {block.grids.map((gCode) => {
-                        const is20 = GRIDS_20FT.has(gCode);
-                        const isInactive = GRIDS_INACTIVE.has(gCode);
+                        const rowPaint = getEffectiveRowPaint(gCode, mapOverrides);
+                        const is20 = rowPaint === "20FT";
+                        const isInactive = rowPaint === "INACTIVE";
                         const isN4Blocked = n4BlockedSet.has(gCode);
                         const isSelected = selectedSet.has(gCode);
                         const hasBlockedCellInGrid = block.letters.some((letter) =>
@@ -772,13 +794,24 @@
                             ) : (
                               <div className="flex-1 grid grid-flow-col auto-cols-fr gap-0.5 relative">
                                 {block.letters.map((letter) => {
-                                  const isBlockedSlotA =
-                                    (gCode === "X4" || gCode === "X5") && letter === "A";
-                                  if (isBlockedSlotA) {
+                                  const cellPaint = getEffectiveCellPaint(
+                                    gCode,
+                                    letter,
+                                    mapOverrides
+                                  );
+                                  if (cellPaint === "WHITE_BLOCKED") {
                                     return (
                                       <div
                                         key={letter}
                                         className="h-3.5 w-full bg-white/95 border border-slate-400 rounded-[2px] shadow-sm"
+                                      />
+                                    );
+                                  }
+                                  if (cellPaint === "INACTIVE") {
+                                    return (
+                                      <div
+                                        key={letter}
+                                        className="h-3.5 w-full bg-slate-950 border border-slate-800 rounded-[2px]"
                                       />
                                     );
                                   }
@@ -788,9 +821,10 @@
                                     isN4Blocked || n4BlockedCellSet.has(cellKey);
                                   const isCellSelected = selectedCellSet.has(cellKey);
 
-                                  let slotStyle = is20
-                                    ? "bg-gradient-to-b from-amber-300 to-amber-400 border-amber-500/80"
-                                    : "bg-gradient-to-b from-emerald-400 to-emerald-500 border-emerald-300/70";
+                                  let slotStyle =
+                                    cellPaint === "20FT"
+                                      ? "bg-gradient-to-b from-amber-300 to-amber-400 border-amber-500/80"
+                                      : "bg-gradient-to-b from-emerald-400 to-emerald-500 border-emerald-300/70";
 
                                   if (isCellBlocked) {
                                     slotStyle =
@@ -1341,10 +1375,10 @@
       const isHeaderOrNoise = (line) =>
         /^Refreshed:/i.test(line) ||
         /^(TCT|METROPORT)\s+VESSEL\s+SCHEDULE/i.test(line) ||
-        /^Vessel\s+Voyage/i.test(line) ||
+        /^Vessel\b.*\bVoyage\b/i.test(line) ||
         /^\((Hazardous|Reefer)\)/i.test(line) ||
         /^(Tauranga|Metroport)\s+(Receiving|Cut-?Off)/i.test(line) ||
-        /^(Arrives|Departs|Berth|Stevedore|Operator|Service)$/i.test(line);
+        /^(Arrives|Departs|Berth|Stevedore|Operator|Service|Cut-?Off|Receiving)$/i.test(line);
 
       const cleanVesselLabel = (rawName) =>
         rawName.replace(/\s*!\s*$/g, "").replace(/\s+/g, " ").trim().toUpperCase();
@@ -1358,7 +1392,7 @@
 
         const tsMatches = [
           ...cleanedDetail.matchAll(
-            /\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}\b/g
+            /\b\d{1,2}[-/][A-Za-z0-9]{2,3}[-/]\d{2,4}(?:\s+\d{1,2}:\d{2})?\b/g
           )
         ].map((m) => m[0]);
         const hasStatusWord = /\b(SAILED|WORKING|ARRIVED|BERTHED)\b/i.exec(
@@ -1445,11 +1479,12 @@
       };
 
       const hasTimestamp = (str) =>
-        /\b\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}\b/.test(str);
+        /\b\d{1,2}[-/][A-Za-z0-9]{2,3}[-/]\d{2,4}(?:\s+\d{1,2}:\d{2})?\b/.test(str);
 
       rawLines.forEach((line) => {
         if (isHeaderOrNoise(line)) return;
 
+        // Pattern 1: Vessel with 2-6 char code in parentheses followed by voyage + timestamps on same line
         const codeSingleMatch = line.match(
           /^([A-Z0-9 .,'/&()-]+?\([A-Z0-9]{2,6}\))\s*!?\s+([A-Z0-9/-]{1,12}\s+.*)$/i
         );
@@ -1463,9 +1498,10 @@
           }
         }
 
+        // Pattern 2: Single line with vessel name (no code) followed by voyage + status/timestamp
         if (!pendingVesselParts.length && hasTimestamp(line)) {
           const noCodeSingleMatch = line.match(
-            /^([A-Z][A-Z0-9 .,'/&()-]{1,40}?)\s+([A-Z0-9/-]{2,12}\s+(?:SAILED|WORKING|ARRIVED|BERTHED|\d{1,2}-[A-Za-z]{3}-\d{2,4}\s+\d{1,2}:\d{2}).*)$/i
+            /^([A-Z][A-Z0-9 .,'/&()-]{1,45}?)\s+([A-Z0-9/-]{2,12}\s+(?:SAILED|WORKING|ARRIVED|BERTHED|\d{1,2}[-/][A-Za-z0-9]{2,3}[-/]\d{2,4}).*)$/i
           );
           if (noCodeSingleMatch) {
             const vName = cleanVesselLabel(noCodeSingleMatch[1]);
@@ -1477,11 +1513,13 @@
           }
         }
 
+        // Pattern 3: Line has no timestamp -> treat as vessel name header line
         if (!hasTimestamp(line)) {
           pendingVesselParts.push(line);
           return;
         }
 
+        // Pattern 4: Line has timestamp and we accumulated a vessel name above
         if (pendingVesselParts.length > 0 && hasTimestamp(line)) {
           const combinedVesselName = cleanVesselLabel(pendingVesselParts.join(" "));
           const parsed = parseDetailLine(combinedVesselName, line);
@@ -1516,6 +1554,9 @@
       const [dedicatedGrids, setDedicatedGrids] = useState(DEFAULT_DEDICATED_GRIDS);
       const [n4BlockedGrids, setN4BlockedGrids] = useState([]);
       const [n4BlockedSlots, setN4BlockedSlots] = useState([]);
+      const [mapOverrides, setMapOverrides] = useState({ grids: {}, cells: {} });
+      const [editorSelectedBlockIdx, setEditorSelectedBlockIdx] = useState(0);
+      const [editorBrush, setEditorBrush] = useState("20FT");
       const [history, setHistory] = useState([]);
       const [isSynced, setIsSynced] = useState(false);
 
@@ -1533,10 +1574,11 @@
       const [showFilterDropdown, setShowFilterDropdown] = useState(false);
       const [showHeaderGridMap, setShowHeaderGridMap] = useState(false);
 
-      // Train Block & Conflict Modals
+      // Drag-and-drop row reordering state for Yard Grid Tracker
+      const [draggedRowId, setDraggedRowId] = useState(null);
+      const [dragOverRowId, setDragOverRowId] = useState(null);
       const [trainBlockRowId, setTrainBlockRowId] = useState(null);
       const [tempGridInput, setTempGridInput] = useState("N/A");
-      const [isRemoveMode, setIsRemoveMode] = useState(false);
       const [rowPendingRemoval, setRowPendingRemoval] = useState(null);
       const [sharedGridConflict, setSharedGridConflict] = useState(null);
       const [n4BlockedWarningConflict, setN4BlockedWarningConflict] = useState(null);
@@ -1758,6 +1800,18 @@
         bindYardPath("yard_n4_blocked_slots", (snap) => {
           const val = snap.val();
           setN4BlockedSlots(Array.isArray(val) ? val : []);
+        });
+
+        bindYardPath("yard_map_overrides", (snap) => {
+          const val = snap.val();
+          if (val && typeof val === "object") {
+            setMapOverrides({
+              grids: val.grids && typeof val.grids === "object" ? val.grids : {},
+              cells: val.cells && typeof val.cells === "object" ? val.cells : {}
+            });
+          } else {
+            setMapOverrides({ grids: {}, cells: {} });
+          }
         });
 
         bindYardPath("yard_history", (snap) => {
@@ -2125,13 +2179,65 @@
         });
       };
 
+      const handleDragStartRow = (e, rowId) => {
+        setDraggedRowId(rowId);
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(rowId));
+        }
+      };
+
+      const handleDragOverRow = (e, targetRowId) => {
+        e.preventDefault();
+        if (draggedRowId === null || draggedRowId === targetRowId) return;
+        setDragOverRowId(targetRowId);
+      };
+
+      const handleDropOnRow = (e, targetRowId) => {
+        e.preventDefault();
+        const sourceId =
+          draggedRowId !== null
+            ? draggedRowId
+            : Number(e.dataTransfer?.getData("text/plain") || 0);
+        setDraggedRowId(null);
+        setDragOverRowId(null);
+        if (!sourceId || sourceId === targetRowId) return;
+
+        const fromIdx = rows.findIndex((r) => r.id === sourceId);
+        const toIdx = rows.findIndex((r) => r.id === targetRowId);
+        if (fromIdx === -1 || toIdx === -1) return;
+
+        const reordered = [...rows];
+        const [movedItem] = reordered.splice(fromIdx, 1);
+        reordered.splice(toIdx, 0, movedItem);
+
+        // Re-index line IDs 1..12 while preserving all assignment fields
+        const normalizedRows = reordered.map((r, idx) => ({
+          ...r,
+          id: idx + 1
+        }));
+
+        commitRowsUpdate(normalizedRows, {
+          type: "ROW_REORDER",
+          line: `${fromIdx + 1} -> ${toIdx + 1}`,
+          grid: movedItem.grid || "--",
+          service: movedItem.service || "--",
+          note: `Reordered Line #${fromIdx + 1} to Line #${toIdx + 1}`
+        });
+      };
+
+      const handleDragEndRow = () => {
+        setDraggedRowId(null);
+        setDragOverRowId(null);
+      };
+
       const handleUpdateN4BlockedGrids = (nextGrids, actionLabel, affectedList) => {
         setN4BlockedGrids(nextGrids);
         writeDbPath("yard_n4_blocked_grids", nextGrids);
         appendHistoryEntry({
           type: "N4_GRID_BLOCK",
           grid: affectedList.join(", "),
-          note: `${actionLabel} grid(s): ${affectedList.join(", ")}`
+          note: `${actionLabel}: ${affectedList.join(", ")}`
         });
       };
 
@@ -2143,6 +2249,47 @@
           grid: affectedList.join(", "),
           note: `${actionLabel}: ${affectedList.join(", ")}`
         });
+      };
+
+      const saveMapOverrides = (nextOverrides) => {
+        setMapOverrides(nextOverrides);
+        writeDbPath("yard_map_overrides", nextOverrides);
+      };
+
+      const handleSetGridRowPaint = (gCode, paintMode) => {
+        const g = gCode.toUpperCase();
+        const nextGrids = { ...(mapOverrides.grids || {}) };
+        if (paintMode === "DEFAULT") {
+          delete nextGrids[g];
+        } else {
+          nextGrids[g] = paintMode;
+        }
+        // Clear individual cell overrides in that row so the new row paint applies cleanly
+        const nextCells = { ...(mapOverrides.cells || {}) };
+        Object.keys(nextCells).forEach((k) => {
+          if (k.startsWith(`${g}:`)) delete nextCells[k];
+        });
+        saveMapOverrides({ grids: nextGrids, cells: nextCells });
+      };
+
+      const handlePaintCellSlot = (gCode, letter) => {
+        const g = gCode.toUpperCase();
+        const lt = letter.toUpperCase();
+        const cellKey = `${g}:${lt}`;
+        const nextCells = { ...(mapOverrides.cells || {}) };
+        if (editorBrush === "DEFAULT") {
+          delete nextCells[cellKey];
+        } else {
+          nextCells[cellKey] = editorBrush;
+        }
+        saveMapOverrides({
+          grids: { ...(mapOverrides.grids || {}) },
+          cells: nextCells
+        });
+      };
+
+      const handleResetAllMapOverrides = () => {
+        saveMapOverrides({ grids: {}, cells: {} });
       };
 
       const handleSaveNotificationBanner = (e) => {
@@ -2211,7 +2358,8 @@
             r,
             dedicatedGrids,
             n4BlockedGrids,
-            n4BlockedSlots
+            n4BlockedSlots,
+            mapOverrides
           );
           return {
             Line: r.id,
@@ -2221,7 +2369,7 @@
             "P-Park": r.pPark || "",
             "Train Blocked": r.trainBlocked ? "Yes" : "No",
             "Temp Grid": r.tempGrid || "N/A",
-            Status: ev?.hasConflict ? ev.issues.join("; ") : "OK",
+            Notes: ev?.hasConflict ? ev.issues.join("; ") : "OK",
             "Last Updated": r.lastUpdated || ""
           };
         });
@@ -3715,6 +3863,7 @@
                     onUpdateN4BlockedGrids={handleUpdateN4BlockedGrids}
                     onUpdateN4BlockedSlots={handleUpdateN4BlockedSlots}
                     rows={rows}
+                    mapOverrides={mapOverrides}
                   />
                 </div>
               )}
@@ -3798,33 +3947,58 @@
                           <th className="py-3 px-3.5 font-semibold">X-Grid</th>
                           <th className="py-3 px-3.5 font-semibold">P-Park</th>
                           <th className="py-3 px-3.5 font-semibold">Train Block / Temp</th>
-                          <th className="py-3 px-3.5 font-semibold">Status</th>
                           <th className="py-3 px-3.5 font-semibold">Updated</th>
                           <th className="py-3 px-3.5 font-semibold text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/70">
                         {visibleYardRows.map((row) => {
-                          const statusInfo = evaluateRowGridStatus(
+                          const statusEval = evaluateRowGridStatus(
                             row,
                             dedicatedGrids,
                             n4BlockedGrids,
-                            n4BlockedSlots
+                            n4BlockedSlots,
+                            mapOverrides
                           );
-                          const hasConflict = Boolean(statusInfo && statusInfo.hasConflict);
+                          const hasConflict = Boolean(statusEval?.hasConflict);
+                          const isDragging = draggedRowId === row.id;
+                          const isDragTarget = dragOverRowId === row.id;
                           return (
                             <tr
                               key={row.id}
+                              draggable={selectedServiceFilters.length === 0}
+                              onDragStart={(e) => handleDragStartRow(e, row.id)}
+                              onDragOver={(e) => handleDragOverRow(e, row.id)}
+                              onDrop={(e) => handleDropOnRow(e, row.id)}
+                              onDragEnd={handleDragEndRow}
                               className={`transition ${
-                                row.trainBlocked
+                                isDragging
+                                  ? "opacity-40 bg-slate-800"
+                                  : isDragTarget
+                                  ? "border-t-2 border-t-amber-400 bg-amber-500/10"
+                                  : row.trainBlocked
                                   ? "bg-rose-950/30 hover:bg-rose-950/40"
                                   : hasConflict
                                   ? "bg-amber-950/25 hover:bg-amber-950/35"
                                   : "hover:bg-slate-800/40"
                               }`}
                             >
-                              <td className="py-2.5 px-3.5 font-mono font-bold text-slate-400 text-base">
-                                {row.id}
+                              <td
+                                title={
+                                  selectedServiceFilters.length === 0
+                                    ? "Drag to reorder line"
+                                    : "Clear service filter to reorder"
+                                }
+                                className={`py-2.5 px-3.5 font-mono font-bold text-slate-400 text-base select-none ${
+                                  selectedServiceFilters.length === 0
+                                    ? "cursor-grab active:cursor-grabbing hover:text-amber-300"
+                                    : ""
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="text-slate-500 text-sm">⋮⋮</span>
+                                  <span>{row.id}</span>
+                                </span>
                               </td>
                               <td className="py-2.5 px-3.5">
                                 <select
@@ -3912,29 +4086,6 @@
                                   >
                                     Train Block
                                   </button>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-3.5">
-                                {!statusInfo ? (
-                                  <span className="text-slate-500">--</span>
-                                ) : statusInfo.hasConflict ? (
-                                  <div className="space-y-0.5">
-                                    {statusInfo.issues.map((iss, idx) => (
-                                      <div
-                                        key={idx}
-                                        className="text-xs font-semibold text-amber-300"
-                                      >
-                                        {iss}
-                                      </div>
-                                    ))}
-                                  </div>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
-                                    OK
-                                    {statusInfo.slotInfo
-                                      ? ` (${statusInfo.slotInfo.baySize} • ${statusInfo.slotInfo.slots})`
-                                      : ""}
-                                  </span>
                                 )}
                               </td>
                               <td className="py-2.5 px-3.5 font-mono text-xs text-slate-400 whitespace-nowrap">
@@ -4921,22 +5072,47 @@
                         className="w-full bg-white border border-slate-300 rounded-lg p-2.5 text-xs font-mono text-slate-900"
                       />
                       {vesselPastePreview && (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-slate-700">
-                            Detected <strong>{vesselPastePreview.detectedType}</strong> • Parsed{" "}
-                            <strong>{vesselPastePreview.records.length}</strong> vessel(s)
-                            {vesselPastePreview.skippedLines.length > 0
-                              ? ` • ${vesselPastePreview.skippedLines.length} skipped line(s)`
-                              : ""}
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-slate-700">
+                              Detected <strong>{vesselPastePreview.detectedType}</strong> • Parsed{" "}
+                              <strong>{vesselPastePreview.records.length}</strong> vessel(s)
+                              {vesselPastePreview.skippedLines.length > 0
+                                ? ` • ${vesselPastePreview.skippedLines.length} skipped line(s)`
+                                : ""}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={vesselPastePreview.records.length === 0}
+                              onClick={handleApplyVesselScheduleImport}
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-semibold text-xs"
+                            >
+                              Merge &amp; Archive Schedule
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            disabled={vesselPastePreview.records.length === 0}
-                            onClick={handleApplyVesselScheduleImport}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white font-semibold text-xs"
-                          >
-                            Merge &amp; Archive Schedule
-                          </button>
+
+                          {vesselPastePreview.records.length > 0 && (
+                            <div className="max-h-36 overflow-y-auto bg-white border border-slate-200 rounded-lg p-2 font-mono text-[11px] text-slate-800 space-y-0.5">
+                              {vesselPastePreview.records.map((rec, i) => (
+                                <div key={i}>
+                                  <strong>{rec.vessel}</strong> ({rec.voyage}) • Arr:{" "}
+                                  {rec.arriveDate || "--"} • Cut:{" "}
+                                  {rec.tctCutoff || rec.metroportCutoff || "--"}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {vesselPastePreview.skippedLines.length > 0 && (
+                            <div className="bg-amber-50 border border-amber-300 rounded-lg p-2 text-[11px] text-amber-950 space-y-0.5">
+                              <div className="font-bold">Unparsed / Skipped Lines:</div>
+                              {vesselPastePreview.skippedLines.slice(0, 5).map((sl, idx) => (
+                                <div key={idx} className="font-mono truncate">
+                                  {sl}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -6418,22 +6594,27 @@
                     )}
 
                     <div className="flex flex-wrap gap-1.5 border-b border-slate-800 pb-2">
-                      {["categories", "roles", "presets", "yard", "backups"].map(
-                        (tabKey) => (
-                          <button
-                            key={tabKey}
-                            type="button"
-                            onClick={() => setAdminActiveTab(tabKey)}
-                            className={`px-3 py-1 rounded-lg font-semibold capitalize ${
-                              adminActiveTab === tabKey
-                                ? "bg-amber-500 text-slate-950"
-                                : "bg-slate-800 text-slate-300"
-                            }`}
-                          >
-                            {tabKey}
-                          </button>
-                        )
-                      )}
+                      {[
+                        { key: "categories", label: "Categories" },
+                        { key: "roles", label: "Roles" },
+                        { key: "presets", label: "Presets" },
+                        { key: "yard", label: "Yard" },
+                        { key: "xgrid", label: "X-Grid Map" },
+                        { key: "backups", label: "Backups" }
+                      ].map((tabItem) => (
+                        <button
+                          key={tabItem.key}
+                          type="button"
+                          onClick={() => setAdminActiveTab(tabItem.key)}
+                          className={`px-3 py-1 rounded-lg font-semibold ${
+                            adminActiveTab === tabItem.key
+                              ? "bg-amber-500 text-slate-950"
+                              : "bg-slate-800 text-slate-300"
+                          }`}
+                        >
+                          {tabItem.label}
+                        </button>
+                      ))}
                     </div>
 
                     {adminActiveTab === "categories" && (
@@ -6694,6 +6875,178 @@
                       </div>
                     )}
 
+                    {adminActiveTab === "xgrid" && (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                          <div>
+                            <h4 className="text-sm font-bold text-slate-100">
+                              X-Grid Map Paint &amp; Cell Layout Editor
+                            </h4>
+                            <p className="text-[11px] text-slate-400">
+                              Change any X-Grid row (20ft Yellow, 40ft Green, or Inactive) or click individual cells to match how the yard is painted
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleResetAllMapOverrides}
+                            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-200 border border-slate-700 hover:border-rose-500/40 text-xs font-semibold"
+                          >
+                            Reset Map to Default
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {YARD_MAP_BLOCKS.map((blk, bIdx) => (
+                            <button
+                              key={blk.title}
+                              type="button"
+                              onClick={() => setEditorSelectedBlockIdx(bIdx)}
+                              className={`px-2.5 py-1 rounded-lg font-mono text-xs font-bold border transition ${
+                                editorSelectedBlockIdx === bIdx
+                                  ? "bg-amber-500 text-slate-950 border-amber-400"
+                                  : "bg-slate-950 hover:bg-slate-800 text-slate-300 border-slate-800"
+                              }`}
+                            >
+                              {blk.title}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="font-semibold text-slate-300 mr-1">
+                            Cell Brush:
+                          </span>
+                          {[
+                            {
+                              id: "20FT",
+                              label: "20ft (Yellow)",
+                              swatch: "bg-amber-400 border-amber-500"
+                            },
+                            {
+                              id: "40FT",
+                              label: "40ft (Green)",
+                              swatch: "bg-emerald-500 border-emerald-300"
+                            },
+                            {
+                              id: "WHITE_BLOCKED",
+                              label: "Painted Out (White)",
+                              swatch: "bg-white border-slate-400"
+                            },
+                            {
+                              id: "INACTIVE",
+                              label: "Inactive (Black)",
+                              swatch: "bg-slate-950 border-slate-700"
+                            },
+                            {
+                              id: "DEFAULT",
+                              label: "Reset Cell",
+                              swatch: "bg-slate-700 border-slate-500"
+                            }
+                          ].map((tool) => (
+                            <button
+                              key={tool.id}
+                              type="button"
+                              onClick={() => setEditorBrush(tool.id)}
+                              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border font-semibold transition ${
+                                editorBrush === tool.id
+                                  ? "bg-cyan-500/20 border-cyan-400 text-cyan-200"
+                                  : "bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300"
+                              }`}
+                            >
+                              <span
+                                className={`w-2.5 h-2.5 rounded-[2px] border inline-block ${tool.swatch}`}
+                              />
+                              {tool.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {(() => {
+                          const activeBlock =
+                            YARD_MAP_BLOCKS[editorSelectedBlockIdx] || YARD_MAP_BLOCKS[0];
+                          return (
+                            <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-2 overflow-x-auto">
+                              <div className="flex items-center gap-2 text-[11px] text-slate-400 pb-1 border-b border-slate-800">
+                                <div className="w-12 shrink-0 font-bold">Grid</div>
+                                <div className="w-36 shrink-0 font-bold">Whole-Row Paint</div>
+                                <div className="flex-1 grid grid-flow-col auto-cols-fr gap-1 text-center font-bold">
+                                  {activeBlock.letters.map((lt) => (
+                                    <div key={lt}>{lt}</div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              {activeBlock.grids.map((gCode) => {
+                                const rowPaint = getEffectiveRowPaint(gCode, mapOverrides);
+                                return (
+                                  <div
+                                    key={gCode}
+                                    className="flex items-center gap-2 py-0.5 border-b border-slate-900 last:border-b-0"
+                                  >
+                                    <div className="w-12 shrink-0 font-mono font-bold text-slate-200">
+                                      {gCode}
+                                    </div>
+                                    <div className="w-36 shrink-0">
+                                      <select
+                                        value={mapOverrides?.grids?.[gCode] || rowPaint}
+                                        onChange={(e) =>
+                                          handleSetGridRowPaint(gCode, e.target.value)
+                                        }
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-slate-100 font-semibold"
+                                      >
+                                        <option value="20FT">20ft Bay (Yellow)</option>
+                                        <option value="40FT">40ft Bay (Green)</option>
+                                        <option value="INACTIVE">Inactive (Black)</option>
+                                        <option value="DEFAULT">Reset Row Default</option>
+                                      </select>
+                                    </div>
+
+                                    <div className="flex-1 grid grid-flow-col auto-cols-fr gap-1">
+                                      {activeBlock.letters.map((lt) => {
+                                        const cPaint = getEffectiveCellPaint(
+                                          gCode,
+                                          lt,
+                                          mapOverrides
+                                        );
+                                        const isOverridden = Boolean(
+                                          mapOverrides?.cells?.[`${gCode}:${lt}`]
+                                        );
+                                        let btnStyle =
+                                          "bg-emerald-500 border-emerald-300 text-slate-950";
+                                        if (cPaint === "20FT") {
+                                          btnStyle =
+                                            "bg-amber-400 border-amber-500 text-slate-950";
+                                        } else if (cPaint === "WHITE_BLOCKED") {
+                                          btnStyle =
+                                            "bg-white border-slate-400 text-slate-900";
+                                        } else if (cPaint === "INACTIVE") {
+                                          btnStyle =
+                                            "bg-slate-950 border-slate-700 text-slate-500";
+                                        }
+                                        return (
+                                          <button
+                                            key={lt}
+                                            type="button"
+                                            onClick={() => handlePaintCellSlot(gCode, lt)}
+                                            title={`${gCode}:${lt} (${cPaint}) — Click to apply ${editorBrush}`}
+                                            className={`h-6 rounded border font-mono text-[11px] font-extrabold transition flex items-center justify-center ${btnStyle} ${
+                                              isOverridden ? "ring-2 ring-cyan-400" : ""
+                                            }`}
+                                          >
+                                            {lt}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
+
                     {adminActiveTab === "backups" && (
                       <div className="space-y-3">
                         <div className="flex flex-wrap gap-2">
@@ -6807,6 +7160,34 @@
     } else {
       mountApp();
     }
+  </script>
+
+  <script>
+    window.addEventListener("load", function () {
+      try {
+        var sourceEl = document.getElementById("app-jsx-source");
+        if (!sourceEl) {
+          showStartupError("Application source block not found.");
+          return;
+        }
+        if (!window.Babel || typeof window.Babel.transform !== "function") {
+          showStartupError("Babel standalone compiler failed to load.");
+          return;
+        }
+        var compiled = window.Babel.transform(sourceEl.textContent, {
+          presets: ["react"],
+          filename: "App.jsx"
+        });
+        var runScript = document.createElement("script");
+        runScript.textContent = compiled.code;
+        document.body.appendChild(runScript);
+      } catch (err) {
+        showStartupError(
+          err && err.message ? err.message : String(err),
+          err && err.stack
+        );
+      }
+    });
   </script>
 </body>
 </html>
