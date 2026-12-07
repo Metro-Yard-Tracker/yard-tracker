@@ -3087,13 +3087,28 @@
           lateBatchForm.containerArrival ||
           "";
 
+        // Resolve TCT Cut-Off from the form input, or fall back to matching vessel in schedule
+        const typedVessel = lateBatchForm.vessel.trim().toUpperCase();
+        const typedVoyage = lateBatchForm.voyage.trim().toUpperCase();
+        let resolvedTctCutoff = lateBatchForm.tctCutoff.trim();
+        if (!resolvedTctCutoff && typedVessel) {
+          const matchedScheduleVessel = vesselsSchedule.find(
+            (v) =>
+              normKey(v.vessel) === normKey(typedVessel) &&
+              (!typedVoyage || normKey(v.voyage) === normKey(typedVoyage))
+          );
+          if (matchedScheduleVessel && matchedScheduleVessel.tctCutoff) {
+            resolvedTctCutoff = matchedScheduleVessel.tctCutoff.trim();
+          }
+        }
+
         const candidateEntries = containersList.map((cNo, idx) => ({
           id: `lr-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
           containerNo: cNo,
-          vessel: lateBatchForm.vessel.trim().toUpperCase(),
-          voyage: lateBatchForm.voyage.trim().toUpperCase(),
+          vessel: typedVessel,
+          voyage: typedVoyage,
           arriveDate: lateBatchForm.arriveDate.trim(),
-          tctCutoff: lateBatchForm.tctCutoff.trim(),
+          tctCutoff: resolvedTctCutoff,
           metroportCutoff: lateBatchForm.metroportCutoff.trim(),
           sailDate: lateBatchForm.sailDate.trim(),
           bookingNo: lateBatchForm.bookingNo.trim().toUpperCase(),
@@ -3198,7 +3213,7 @@
 
       const filteredLateReceivals = useMemo(() => {
         const q = normKey(lateFilterQuery);
-        return currentLateReceivals.filter((item) => {
+        const matching = currentLateReceivals.filter((item) => {
           if (lateStatusFilter === "unresolved" && isLateItemResolved(item.status)) {
             return false;
           }
@@ -3217,6 +3232,14 @@
           }
           return true;
         });
+
+        // Sort "Received" (and "Completed") items to the bottom while keeping active items on top
+        const statusWeight = (status) => {
+          if (status === "Received") return 1;
+          if (status === "Completed") return 2;
+          return 0;
+        };
+        return [...matching].sort((a, b) => statusWeight(a.status) - statusWeight(b.status));
       }, [currentLateReceivals, lateStatusFilter, lateFilterQuery]);
 
       const groupedLateReceivals = useMemo(() => {
@@ -3243,7 +3266,13 @@
           }
           map.get(k).items.push(item);
         });
-        return Array.from(map.values());
+        // Sort vessel groups so groups where all items are Received/Completed also move to the bottom
+        return Array.from(map.values()).sort((a, b) => {
+          const aAllDone = a.items.every((i) => isLateItemResolved(i.status));
+          const bAllDone = b.items.every((i) => isLateItemResolved(i.status));
+          if (aAllDone !== bAllDone) return aAllDone ? 1 : -1;
+          return 0;
+        });
       }, [filteredLateReceivals, groupLateByVessel]);
 
       // Category Tasks & Standing Rules (date-keyed)
