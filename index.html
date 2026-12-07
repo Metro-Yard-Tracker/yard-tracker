@@ -1658,6 +1658,18 @@
       const [showTrainSelectCheckboxes, setShowTrainSelectCheckboxes] = useState(false);
       const [filterOnlySelectedVessels, setFilterOnlySelectedVessels] = useState(false);
       const [selectedTrainVesselIds, setSelectedTrainVesselIds] = useState([]);
+      const [showManualVesselForm, setShowManualVesselForm] = useState(false);
+      const [newVesselDraft, setNewVesselDraft] = useState({
+        vessel: "",
+        voyage: "",
+        arriveDate: "",
+        tctReceivingNormal: "",
+        tctReceivingHaz: "",
+        tctReceivingReefer: "",
+        tctCutoff: "",
+        metroportCutoff: "",
+        sailDate: ""
+      });
 
       const [trainHandoverByDate, setTrainHandoverByDate] = useState({});
       const [trainNoteDraft, setTrainNoteDraft] = useState("");
@@ -3020,6 +3032,54 @@
         } else {
           setLateBatchForm((prev) => ({ ...prev, vessel: val }));
         }
+      };
+
+      const handleToggleSelectTrainVessel = (vesselId) => {
+        setSelectedTrainVesselIds((prev) => {
+          const exists = prev.includes(vesselId);
+          const next = exists ? prev.filter((id) => id !== vesselId) : [...prev, vesselId];
+          if (next.length === 0) {
+            setFilterOnlySelectedVessels(false);
+          }
+          return next;
+        });
+      };
+
+      const handleAddManualVessel = (e) => {
+        e.preventDefault();
+        const vName = newVesselDraft.vessel.trim().toUpperCase();
+        if (!vName) return;
+        const created = {
+          id: `v-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          vessel: vName,
+          voyage: newVesselDraft.voyage.trim().toUpperCase(),
+          arriveDate: newVesselDraft.arriveDate.trim(),
+          tctReceivingNormal: newVesselDraft.tctReceivingNormal.trim(),
+          tctReceivingHaz: newVesselDraft.tctReceivingHaz.trim(),
+          tctReceivingReefer: newVesselDraft.tctReceivingReefer.trim(),
+          tctCutoff: newVesselDraft.tctCutoff.trim(),
+          metroportCutoff: newVesselDraft.metroportCutoff.trim(),
+          sailDate: newVesselDraft.sailDate.trim()
+        };
+        saveVesselsScheduleList([created, ...vesselsSchedule]);
+        setNewVesselDraft({
+          vessel: "",
+          voyage: "",
+          arriveDate: "",
+          tctReceivingNormal: "",
+          tctReceivingHaz: "",
+          tctReceivingReefer: "",
+          tctCutoff: "",
+          metroportCutoff: "",
+          sailDate: ""
+        });
+        setShowManualVesselForm(false);
+      };
+
+      const handleDeleteSingleVessel = (vesselId) => {
+        const nextList = vesselsSchedule.filter((v) => v.id !== vesselId);
+        saveVesselsScheduleList(nextList);
+        setSelectedTrainVesselIds((prev) => prev.filter((id) => id !== vesselId));
       };
 
       const currentTrainHandover = useMemo(() => {
@@ -4685,7 +4745,7 @@
                         Trains &amp; Vessel Cut-Offs ({vesselsSchedule.length})
                       </h2>
                       <p className="text-slate-500 text-[11px]">
-                        Search vessel name, voyage, or cut-off time. Track Road 36 / Road 35 status below.
+                        Shows TCT General / Haz / Reefer receiving windows, TCT &amp; MetroPort cut-offs, arrival/sail times, and Road 36 / Road 35 status.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -4696,6 +4756,43 @@
                         placeholder="Search vessel or voyage..."
                         className="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900"
                       />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showTrainSelectCheckboxes;
+                          setShowTrainSelectCheckboxes(next);
+                          if (!next) setFilterOnlySelectedVessels(false);
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
+                          showTrainSelectCheckboxes
+                            ? "bg-indigo-50 border-indigo-300 text-indigo-900"
+                            : "bg-slate-100 border-slate-300 text-slate-800"
+                        }`}
+                      >
+                        {showTrainSelectCheckboxes ? "Hide Select" : "Select Vessels"}
+                      </button>
+                      {selectedTrainVesselIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setFilterOnlySelectedVessels(!filterOnlySelectedVessels)}
+                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
+                            filterOnlySelectedVessels
+                              ? "bg-indigo-600 border-indigo-600 text-white"
+                              : "bg-indigo-50 border-indigo-300 text-indigo-900"
+                          }`}
+                        >
+                          {filterOnlySelectedVessels
+                            ? `Showing Selected (${selectedTrainVesselIds.length})`
+                            : `Filter Selected (${selectedTrainVesselIds.length})`}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowManualVesselForm(!showManualVesselForm)}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-semibold"
+                      >
+                        + Add Vessel
+                      </button>
                       <button
                         type="button"
                         onClick={() => setShowTrainPasteBox(!showTrainPasteBox)}
@@ -4721,57 +4818,112 @@
                   </div>
 
                   {/* Road 36 & Road 35 Quick Status */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Road 36 Train</label>
-                      <input
-                        type="text"
-                        value={currentTrainHandover.road36Train}
-                        onChange={(e) => updateTrainHandoverFields({ road36Train: e.target.value })}
-                        placeholder="e.g. 225 / 192"
-                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 mt-0.5 text-slate-900 font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Road 36 Status</label>
-                      <select
-                        value={currentTrainHandover.road36Status}
-                        onChange={(e) => updateTrainHandoverFields({ road36Status: e.target.value })}
-                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 mt-0.5 text-slate-900"
-                      >
-                        {yardStatusOptions.map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Road 35 Train</label>
-                      <input
-                        type="text"
-                        value={currentTrainHandover.road35Train}
-                        onChange={(e) => updateTrainHandoverFields({ road35Train: e.target.value })}
-                        placeholder="e.g. 120 / 194"
-                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 mt-0.5 text-slate-900 font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Road 35 Status</label>
-                      <select
-                        value={currentTrainHandover.road35Status}
-                        onChange={(e) => updateTrainHandoverFields({ road35Status: e.target.value })}
-                        className="w-full bg-white border border-slate-300 rounded px-2 py-1 mt-0.5 text-slate-900"
-                      >
-                        {yardStatusOptions.map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                  {showManualVesselForm && (
+                    <form
+                      onSubmit={handleAddManualVessel}
+                      className="bg-slate-50 border border-slate-300 rounded-xl p-3 space-y-2"
+                    >
+                      <div className="font-bold text-slate-800">Add Vessel Manually</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={newVesselDraft.vessel}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, vessel: e.target.value })}
+                          placeholder="Vessel Name *"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={newVesselDraft.voyage}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, voyage: e.target.value })}
+                          placeholder="Voyage"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={newVesselDraft.arriveDate}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, arriveDate: e.target.value })}
+                          placeholder="Arrives (e.g. 08-Dec-26 06:00)"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={newVesselDraft.tctCutoff}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, tctCutoff: e.target.value })}
+                          placeholder="TCT Cut-Off"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={newVesselDraft.metroportCutoff}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, metroportCutoff: e.target.value })}
+                          placeholder="MetroPort Cut-Off"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <input
+                          type="text"
+                          value={newVesselDraft.tctReceivingNormal}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, tctReceivingNormal: e.target.value })}
+                          placeholder="TCT Recv General"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={newVesselDraft.tctReceivingHaz}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, tctReceivingHaz: e.target.value })}
+                          placeholder="TCT Recv Haz"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                        />
+                        <input
+                          type="text"
+                          value={newVesselDraft.tctReceivingReefer}
+                          onChange={(e) => setNewVesselDraft({ ...newVesselDraft, tctReceivingReefer: e.target.value })}
+                          placeholder="TCT Recv Reefer"
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                        />
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newVesselDraft.sailDate}
+                            onChange={(e) => setNewVesselDraft({ ...newVesselDraft, sailDate: e.target.value })}
+                            placeholder="Sails"
+                            className="flex-1 min-w-0 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
+                          />
+                          <button
+                            type="submit"
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold shrink-0"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  )}
 
                   {showTrainPasteBox && (
                     <div className="bg-slate-50 border border-slate-300 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-800">Paste TCT or MetroPort Schedule</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-800">Paste TCT or MetroPort Schedule</span>
+                          <select
+                            value={vesselPasteMode}
+                            onChange={(e) => {
+                              const nextMode = e.target.value;
+                              setVesselPasteMode(nextMode);
+                              if (vesselPasteText.trim()) {
+                                setVesselPastePreview(parseVesselSchedulePaste(vesselPasteText, nextMode));
+                              }
+                            }}
+                            className="bg-white border border-slate-300 rounded px-2 py-0.5 text-[11px] font-semibold"
+                          >
+                            <option value="AUTO">Auto-Detect</option>
+                            <option value="TCT">TCT Schedule</option>
+                            <option value="METROPORT">MetroPort Schedule</option>
+                          </select>
+                        </div>
                         {vesselsSchedule.length > 0 && (
                           <button
                             type="button"
@@ -4794,6 +4946,9 @@
                           <span>
                             Detected <strong>{vesselPastePreview.detectedType}</strong>:{" "}
                             <strong>{vesselPastePreview.records.length}</strong> vessel(s)
+                            {vesselPastePreview.skippedLines.length > 0
+                              ? ` (${vesselPastePreview.skippedLines.length} lines skipped)`
+                              : ""}
                           </span>
                           <button
                             type="button"
@@ -4813,48 +4968,89 @@
                         <table className="w-full text-left border-collapse">
                           <thead>
                             <tr className="bg-slate-100 text-slate-600 border-b border-slate-200">
+                              {showTrainSelectCheckboxes && <th className="py-2 px-2 w-8">Sel</th>}
                               <th className="py-2 px-3">Vessel</th>
                               <th className="py-2 px-3">Voyage</th>
                               <th className="py-2 px-3">Window Status</th>
+                              <th className="py-2 px-3">TCT Receiving (Gen / Haz / Rfr)</th>
                               <th className="py-2 px-3">Arrives</th>
                               <th className="py-2 px-3">TCT Cut-Off</th>
                               <th className="py-2 px-3">MetroPort Cut-Off</th>
                               <th className="py-2 px-3">Sails</th>
+                              <th className="py-2 px-3 text-right">Del</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
                             {trainPlannerVessels.length === 0 ? (
                               <tr>
-                                <td colSpan={7} className="py-4 px-3 text-center text-slate-500">
+                                <td colSpan={showTrainSelectCheckboxes ? 10 : 9} className="py-4 px-3 text-center text-slate-500">
                                   No active vessels matching filter for {handoverDate}.
                                 </td>
                               </tr>
                             ) : (
-                              trainPlannerVessels.map((v) => (
-                                <tr key={v.id} className="hover:bg-slate-50">
-                                  <td className="py-2 px-3 font-bold text-slate-900">{v.vessel}</td>
-                                  <td className="py-2 px-3 font-mono text-slate-700">{v.voyage || "--"}</td>
-                                  <td className="py-2 px-3">
-                                    <span
-                                      className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                                        v.windowState === "OPEN"
-                                          ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                                          : v.windowState === "OPENING_SOON"
-                                          ? "bg-amber-100 text-amber-900 border-amber-300"
-                                          : v.windowState === "CUTOFF_NOT_SAILED"
-                                          ? "bg-rose-100 text-rose-900 border-rose-300"
-                                          : "bg-slate-100 text-slate-700 border-slate-300"
-                                      }`}
-                                    >
-                                      {v.statusLabel}
-                                    </span>
-                                  </td>
-                                  <td className="py-2 px-3 font-mono text-slate-700">{v.arriveDate || "--"}</td>
-                                  <td className="py-2 px-3 font-mono text-amber-800 font-semibold">{v.tctCutoff || "--"}</td>
-                                  <td className="py-2 px-3 font-mono text-indigo-800 font-semibold">{v.metroportCutoff || "--"}</td>
-                                  <td className="py-2 px-3 font-mono text-slate-700">{v.sailDate || "--"}</td>
-                                </tr>
-                              ))
+                              trainPlannerVessels.map((v) => {
+                                const isChecked = selectedTrainVesselIds.includes(v.id);
+                                return (
+                                  <tr key={v.id} className={`hover:bg-slate-50 ${isChecked ? "bg-indigo-50/50" : ""}`}>
+                                    {showTrainSelectCheckboxes && (
+                                      <td className="py-2 px-2">
+                                        <input
+                                          type="checkbox"
+                                          checked={isChecked}
+                                          onChange={() => handleToggleSelectTrainVessel(v.id)}
+                                        />
+                                      </td>
+                                    )}
+                                    <td className="py-2 px-3 font-bold text-slate-900">{v.vessel}</td>
+                                    <td className="py-2 px-3 font-mono text-slate-700">{v.voyage || "--"}</td>
+                                    <td className="py-2 px-3">
+                                      <span
+                                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                                          v.windowState === "OPEN"
+                                            ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                            : v.windowState === "OPENING_SOON"
+                                            ? "bg-amber-100 text-amber-900 border-amber-300"
+                                            : v.windowState === "CUTOFF_NOT_SAILED"
+                                            ? "bg-rose-100 text-rose-900 border-rose-300"
+                                            : "bg-slate-100 text-slate-700 border-slate-300"
+                                        }`}
+                                      >
+                                        {v.statusLabel}
+                                      </span>
+                                    </td>
+                                    <td className="py-2 px-3 font-mono text-[11px] text-slate-700 space-y-0.5">
+                                      <div>
+                                        <span className={v.normOpen ? "text-emerald-700 font-bold" : "text-slate-600"}>
+                                          Gen: {v.tctReceivingNormal || "--"}
+                                        </span>
+                                      </div>
+                                      <div>
+                                        <span className={v.hazOpen ? "text-emerald-700 font-bold" : "text-slate-600"}>
+                                          Haz: {v.tctReceivingHaz || "--"}
+                                        </span>{" "}
+                                        •{" "}
+                                        <span className={v.rfrOpen ? "text-emerald-700 font-bold" : "text-slate-600"}>
+                                          Rfr: {v.tctReceivingReefer || "--"}
+                                        </span>
+                                      </div>
+                                    </td>
+                                    <td className="py-2 px-3 font-mono text-slate-700">{v.arriveDate || "--"}</td>
+                                    <td className="py-2 px-3 font-mono text-amber-800 font-semibold">{v.tctCutoff || "--"}</td>
+                                    <td className="py-2 px-3 font-mono text-indigo-800 font-semibold">{v.metroportCutoff || "--"}</td>
+                                    <td className="py-2 px-3 font-mono text-slate-700">{v.sailDate || "--"}</td>
+                                    <td className="py-2 px-3 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSingleVessel(v.id)}
+                                        className="text-rose-600 hover:underline font-bold"
+                                        title={`Remove ${v.vessel}`}
+                                      >
+                                        ×
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })
                             )}
                           </tbody>
                         </table>
