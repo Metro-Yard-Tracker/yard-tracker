@@ -138,9 +138,11 @@
 
     const getBlockLettersForGrid = (gridCode, mapOverrides = {}) => {
       const g = (gridCode || "").trim().toUpperCase();
-      const customSlots = mapOverrides?.slots?.[g];
-      if (Array.isArray(customSlots)) {
-        return customSlots;
+      const slotsMap = mapOverrides?.slots;
+      if (slotsMap && Object.prototype.hasOwnProperty.call(slotsMap, g)) {
+        const customSlots = slotsMap[g];
+        if (Array.isArray(customSlots)) return customSlots;
+        if (customSlots === "__EMPTY__" || customSlots === null) return [];
       }
       const blk = YARD_MAP_BLOCKS.find((b) => b.grids.includes(g));
       return blk ? blk.letters : ["A", "B", "C", "D"];
@@ -761,6 +763,7 @@
                 const seen = new Set();
                 const ordered = [];
                 block.grids.forEach((gCode) => {
+                  if (getEffectiveRowPaint(gCode, mapOverrides) === "INACTIVE") return;
                   getBlockLettersForGrid(gCode, mapOverrides).forEach((lt) => {
                     if (!seen.has(lt)) {
                       seen.add(lt);
@@ -768,7 +771,7 @@
                     }
                   });
                 });
-                return ordered.length > 0 ? ordered : block.letters;
+                return ordered;
               })();
               const isWideBlock = blockHeaderLetters.length > 4;
               return (
@@ -2557,7 +2560,9 @@
 
         targetGrids.forEach((gridCode) => {
           const currLetters = getBlockLettersForGrid(gridCode, mapOverrides);
-          nextSlots[gridCode] = currLetters.filter((item) => item !== lt);
+          const filtered = currLetters.filter((item) => item !== lt);
+          // Use "__EMPTY__" sentinel so Firebase RTDB does not strip empty arrays
+          nextSlots[gridCode] = filtered.length > 0 ? filtered : "__EMPTY__";
           delete nextCells[`${gridCode}:${lt}`];
         });
 
