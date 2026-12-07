@@ -1119,6 +1119,11 @@
         cardBorder: "border-l-4 border-l-sky-500"
       },
       {
+        value: "Rule",
+        badgeClass: "bg-purple-100 text-purple-950 border-purple-300",
+        cardBorder: "border-l-4 border-l-purple-600"
+      },
+      {
         value: "Completed",
         badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-300",
         cardBorder: "border-l-4 border-l-emerald-500 opacity-75"
@@ -3634,14 +3639,14 @@
         let carriedCount = 0;
 
         customCategories.forEach((cat) => {
-          const unresolved = getTasksForCategory(cat.id).filter(
+          const carryItems = getTasksForCategory(cat.id).filter(
             (t) => t.status !== "Completed"
           );
-          if (unresolved.length > 0) {
+          if (carryItems.length > 0) {
             const existingNext = Array.isArray(nextDayMap[cat.id])
               ? nextDayMap[cat.id]
               : [];
-            const clones = unresolved.map((item, idx) => ({
+            const clones = carryItems.map((item, idx) => ({
               ...item,
               id: `carry-${Date.now()}-${cat.id}-${idx}`,
               carriedFrom: handoverDate
@@ -3674,7 +3679,7 @@
 
         if (carriedCount === 0) {
           setCarryOverFeedback(
-            "No open 'Follow Up' or 'Awaiting More Info' items to carry forward."
+            "No open 'Follow Up', 'Awaiting More Info', or 'Rule' items to carry forward."
           );
           return;
         }
@@ -3682,7 +3687,7 @@
         setHandoverTasksByDate((prev) => ({ ...prev, [nextDayIso]: nextDayMap }));
         writeDbPath(`handover_category_tasks/${nextDayIso}`, nextDayMap);
         setCarryOverFeedback(
-          `Carried ${carriedCount} open item(s) into ${nextDayIso} (06:00–06:00).`
+          `Carried ${carriedCount} item(s) (including rules) into ${nextDayIso} (06:00–06:00).`
         );
       };
 
@@ -5996,6 +6001,7 @@
                                         <button
                                           type="button"
                                           onClick={() => handleDeleteCategoryTask(cat.id, t.id)}
+                                          title="Remove item / rule"
                                           className="text-rose-500 font-bold"
                                         >
                                           ×
