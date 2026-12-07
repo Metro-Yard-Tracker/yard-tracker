@@ -139,7 +139,7 @@
     const getBlockLettersForGrid = (gridCode, mapOverrides = {}) => {
       const g = (gridCode || "").trim().toUpperCase();
       const customSlots = mapOverrides?.slots?.[g];
-      if (Array.isArray(customSlots) && customSlots.length > 0) {
+      if (Array.isArray(customSlots)) {
         return customSlots;
       }
       const blk = YARD_MAP_BLOCKS.find((b) => b.grids.includes(g));
@@ -253,11 +253,12 @@
     };
 
     const sortGridCodes = (gridList) => {
-      return [...gridList].sort((a, b) => {
-        const numA = parseInt(String(a).replace(/\D/g, ""), 10) || 0;
-        const numB = parseInt(String(b).replace(/\D/g, ""), 10) || 0;
-        return numA - numB || String(a).localeCompare(String(b));
-      });
+      return [...gridList].sort((a, b) =>
+        String(a).localeCompare(String(b), undefined, {
+          numeric: true,
+          sensitivity: "base"
+        })
+      );
     };
 
     const sortCellKeys = (cellKeys) => {
@@ -756,7 +757,20 @@
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:flex xl:items-stretch xl:justify-between gap-2 pb-1 w-full">
             {YARD_MAP_BLOCKS.map((block) => {
               const pParkSegments = getBlockPParkSegments(block.grids, gridZones);
-              const isWideBlock = block.letters.length > 4;
+              const blockHeaderLetters = (() => {
+                const seen = new Set();
+                const ordered = [];
+                block.grids.forEach((gCode) => {
+                  getBlockLettersForGrid(gCode, mapOverrides).forEach((lt) => {
+                    if (!seen.has(lt)) {
+                      seen.add(lt);
+                      ordered.push(lt);
+                    }
+                  });
+                });
+                return ordered.length > 0 ? ordered : block.letters;
+              })();
+              const isWideBlock = blockHeaderLetters.length > 4;
               return (
                 <div
                   key={block.title}
@@ -770,7 +784,7 @@
                     <div className="flex items-center mb-1 px-0.5">
                       <div className="w-7 shrink-0" />
                       <div className="flex-1 grid grid-flow-col auto-cols-fr gap-0.5">
-                        {block.letters.map((letter) => (
+                        {blockHeaderLetters.map((letter) => (
                           <div
                             key={letter}
                             className="text-center text-[10px] font-bold text-slate-400"
@@ -840,6 +854,10 @@
 
                             {isInactive ? (
                               <div className="flex-1 h-3.5 bg-slate-950 border border-slate-800/90 rounded-[3px]" />
+                            ) : effectiveLetters.length === 0 ? (
+                              <div className="flex-1 h-3.5 bg-slate-950/60 border border-dashed border-slate-800 rounded-[3px] flex items-center justify-center text-[8px] text-slate-600">
+                                No cells
+                              </div>
                             ) : (
                               <div className="flex-1 grid grid-flow-col auto-cols-fr gap-0.5 relative">
                                 {effectiveLetters.map((letter) => {
@@ -1625,7 +1643,7 @@
       const [serviceSchedules, setServiceSchedules] = useState(DEFAULT_SERVICE_SCHEDULES);
       const [groupByService, setGroupByService] = useState(false);
       const [queryServiceName, setQueryServiceName] = useState("");
-      const [availableGrids, setAvailableGrids] = useState(ALL_X_GRID_CODES);
+      const [availableGrids, setAvailableGrids] = useState(() => sortGridCodes(ALL_X_GRID_CODES));
       const [gridZones, setGridZones] = useState(DEFAULT_GRID_ZONES);
       const [customGrids, setCustomGrids] = useState(DEFAULT_CUSTOM_GRIDS);
       const [dedicatedGrids, setDedicatedGrids] = useState(DEFAULT_DEDICATED_GRIDS);
@@ -1635,6 +1653,7 @@
       const [editorBrush, setEditorBrush] = useState("20FT");
       const [editorTargetGrid, setEditorTargetGrid] = useState("X1");
       const [editorNewSlotInput, setEditorNewSlotInput] = useState("");
+      const [applyCellChangeToWholeBlock, setApplyCellChangeToWholeBlock] = useState(false);
       const [history, setHistory] = useState([]);
       const [isSynced, setIsSynced] = useState(false);
 
@@ -1864,13 +1883,26 @@
 
         bindYardPath("yard_p_parks", (snap) => {
           const val = snap.val();
-          if (Array.isArray(val) && val.length > 0) setPParkOptions(val);
+          if (Array.isArray(val)) {
+            setPParkOptions(val);
+          } else {
+            setPParkOptions(DEFAULT_P_PARK_OPTIONS);
+          }
         });
 
         bindYardPath("yard_service_schedules", (snap) => {
           const val = snap.val();
           if (val && typeof val === "object") {
             setServiceSchedules((prev) => ({ ...prev, ...val }));
+          }
+        });
+
+        bindYardPath("yard_available_grids", (snap) => {
+          const val = snap.val();
+          if (Array.isArray(val)) {
+            setAvailableGrids(sortGridCodes(val));
+          } else {
+            setAvailableGrids(sortGridCodes(ALL_X_GRID_CODES));
           }
         });
 
@@ -2106,9 +2138,64 @@
           const cleanPPark = value.trim().toUpperCase();
           nextRow.pPark = cleanPPark;
           if (cleanPPark && !pParkOptions.includes(cleanPPark)) {
-            const nextPParkList = [...pParkOptions, cleanPPark];
+            const nextPParkList = sortGridCodes([...pParkOptions, cleanPPark]);
             setPParkOptions(nextPParkList);
             writeDbPath("yard_p_parks", nextPParkList);
+          }
+        }
+
+        if (field === "grid") {
+          const cleanGrid = String(value || "").trim().toUpperCase();
+          nextRow.grid = cleanGrid;
+
+          if (cleanGrid && !availableGrids.includes(cleanGrid)) {
+            const nextGridList = sortGridCodes([...availableGrids, cleanGrid]);
+            setAvailableGrids(nextGridList);
+            writeDbPath("yard_available_grids", nextGridList);
+          }
+
+          if (cleanGrid) {
+            const autoPPark = getAssignedPPark(cleanGrid, gridZones, customGrids);
+            if (autoPPark && pParkOptions.includes(autoPPark)) nextRow.pPark = autoPPark;
+
+            const otherRowUsingGrid = rows.find(
+              (r) =>
+                r.id !== rowId &&
+                (r.grid || "").trim().toUpperCase() === cleanGrid &&
+                (r.service || r.size || r.pPark)
+            );
+            if (otherRowUsingGrid && !nextRow.sharedGridOverridden) {
+              setSharedGridConflict({
+                rowId,
+                field,
+                value: cleanGrid,
+                gridCode: cleanGrid,
+                otherRow: otherRowUsingGrid,
+                candidateRow: nextRow
+              });
+              return;
+            }
+
+            const isGridBlocked = n4BlockedGrids.includes(cleanGrid);
+            const blockedSlotsInGrid = sortCellKeys(
+              n4BlockedSlots.filter((k) => k.toUpperCase().startsWith(`${cleanGrid}:`))
+            ).map((k) => k.split(":")[1]);
+
+            if (
+              (isGridBlocked || blockedSlotsInGrid.length > 0) &&
+              !nextRow.n4BlockedOverridden
+            ) {
+              setN4BlockedWarningConflict({
+                rowId,
+                field,
+                value: cleanGrid,
+                gridCode: cleanGrid,
+                isGridBlocked,
+                blockedSlotsInGrid,
+                candidateRow: nextRow
+              });
+              return;
+            }
           }
         }
 
@@ -2436,15 +2523,19 @@
         const g = editorTargetGrid.toUpperCase();
         const lt = editorNewSlotInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         if (!lt) return;
-        const currLetters = getBlockLettersForGrid(g, mapOverrides);
-        if (currLetters.includes(lt)) {
-          setEditorNewSlotInput("");
-          return;
-        }
-        const nextSlots = {
-          ...(mapOverrides.slots || {}),
-          [g]: [...currLetters, lt]
-        };
+
+        const targetBlock = YARD_MAP_BLOCKS.find((b) => b.grids.includes(g));
+        const targetGrids =
+          applyCellChangeToWholeBlock && targetBlock ? targetBlock.grids : [g];
+
+        const nextSlots = { ...(mapOverrides.slots || {}) };
+        targetGrids.forEach((gridCode) => {
+          const currLetters = getBlockLettersForGrid(gridCode, mapOverrides);
+          if (!currLetters.includes(lt)) {
+            nextSlots[gridCode] = [...currLetters, lt];
+          }
+        });
+
         saveMapOverrides({
           grids: { ...(mapOverrides.grids || {}) },
           cells: { ...(mapOverrides.cells || {}) },
@@ -2456,14 +2547,20 @@
       const handleRemoveSlotFromEditorGrid = (gCode, letter) => {
         const g = gCode.toUpperCase();
         const lt = letter.toUpperCase();
-        const currLetters = getBlockLettersForGrid(g, mapOverrides);
-        if (currLetters.length <= 1) return;
-        const nextSlots = {
-          ...(mapOverrides.slots || {}),
-          [g]: currLetters.filter((item) => item !== lt)
-        };
+
+        const targetBlock = YARD_MAP_BLOCKS.find((b) => b.grids.includes(g));
+        const targetGrids =
+          applyCellChangeToWholeBlock && targetBlock ? targetBlock.grids : [g];
+
+        const nextSlots = { ...(mapOverrides.slots || {}) };
         const nextCells = { ...(mapOverrides.cells || {}) };
-        delete nextCells[`${g}:${lt}`];
+
+        targetGrids.forEach((gridCode) => {
+          const currLetters = getBlockLettersForGrid(gridCode, mapOverrides);
+          nextSlots[gridCode] = currLetters.filter((item) => item !== lt);
+          delete nextCells[`${gridCode}:${lt}`];
+        });
+
         saveMapOverrides({
           grids: { ...(mapOverrides.grids || {}) },
           cells: nextCells,
@@ -4320,16 +4417,24 @@
                                     />
                                   </td>
                                   <td className="py-2 px-3">
-                                    <TypeOrSelectBox
-                                      value={row.grid}
-                                      options={availableGrids}
+                                    <input
+                                      type="text"
+                                      defaultValue={row.grid || ""}
+                                      key={`grid-input-${row.id}-${row.grid || ""}`}
                                       placeholder="Grid"
-                                      widthClass="w-24"
-                                      uppercase={true}
-                                      mono={true}
-                                      onCommit={(val) =>
-                                        checkAndApplyRowChange(row.id, "grid", val)
-                                      }
+                                      onBlur={(e) => {
+                                        const val = e.target.value.trim().toUpperCase();
+                                        if (val !== String(row.grid || "").trim().toUpperCase()) {
+                                          checkAndApplyRowChange(row.id, "grid", val);
+                                        }
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === "Enter") {
+                                          e.preventDefault();
+                                          e.currentTarget.blur();
+                                        }
+                                      }}
+                                      className="w-24 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-lg px-2 py-1 text-slate-100 font-mono uppercase outline-none"
                                     />
                                     {row.trainBlocked && row.tempGrid && row.tempGrid !== "N/A" && (
                                       <div className="text-[10px] font-mono text-amber-300 mt-0.5">
@@ -4566,7 +4671,7 @@
                             if (!raw) return;
                             const clean = /^\d+$/.test(raw) ? `P${raw}` : raw;
                             if (!pParkOptions.includes(clean)) {
-                              const next = [...pParkOptions, clean];
+                              const next = sortGridCodes([...pParkOptions, clean]);
                               setPParkOptions(next);
                               writeDbPath("yard_p_parks", next);
                             }
@@ -4645,7 +4750,7 @@
                           </button>
                         </form>
                         <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto">
-                          {availableGrids.map((g) => (
+                          {sortGridCodes(availableGrids).map((g) => (
                             <span
                               key={g}
                               className="inline-flex items-center gap-1.5 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 font-mono text-sm"
@@ -4654,7 +4759,9 @@
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const next = availableGrids.filter((item) => item !== g);
+                                  const next = sortGridCodes(
+                                    availableGrids.filter((item) => item !== g)
+                                  );
                                   setAvailableGrids(next);
                                   writeDbPath("yard_available_grids", next);
                                 }}
@@ -6695,6 +6802,14 @@
                                 <option key={g} value={g}>{g}</option>
                               ))}
                             </select>
+                            <label className="inline-flex items-center gap-1.5 text-slate-700 font-semibold bg-white border border-slate-300 rounded-lg px-2 py-1 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={applyCellChangeToWholeBlock}
+                                onChange={(e) => setApplyCellChangeToWholeBlock(e.target.checked)}
+                              />
+                              <span>Apply to whole block</span>
+                            </label>
                             <form onSubmit={handleAddSlotToEditorGrid} className="inline-flex items-center gap-1.5">
                               <input
                                 type="text"
@@ -6715,13 +6830,15 @@
 
                           <div className="flex flex-wrap items-center gap-1">
                             <span className="text-slate-600 mr-1">Cells in {editorTargetGrid}:</span>
-                            {getBlockLettersForGrid(editorTargetGrid, mapOverrides).map((lt) => (
-                              <span
-                                key={lt}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-300 font-mono font-bold text-slate-800"
-                              >
-                                <span>{lt}</span>
-                                {getBlockLettersForGrid(editorTargetGrid, mapOverrides).length > 1 && (
+                            {getBlockLettersForGrid(editorTargetGrid, mapOverrides).length === 0 ? (
+                              <span className="text-slate-400 italic">No cells remaining</span>
+                            ) : (
+                              getBlockLettersForGrid(editorTargetGrid, mapOverrides).map((lt) => (
+                                <span
+                                  key={lt}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-300 font-mono font-bold text-slate-800"
+                                >
+                                  <span>{lt}</span>
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveSlotFromEditorGrid(editorTargetGrid, lt)}
@@ -6730,9 +6847,9 @@
                                   >
                                     ×
                                   </button>
-                                )}
-                              </span>
-                            ))}
+                                </span>
+                              ))
+                            )}
                           </div>
                         </div>
 
