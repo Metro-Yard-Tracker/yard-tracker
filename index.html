@@ -1788,6 +1788,8 @@
         sailDate: "",
         bookingNo: "",
         potCode: "",
+        containerArrivalDate: "",
+        containerArrivalTime: "",
         containerArrival: "",
         hazardous: "No",
         reefer: "No",
@@ -3077,6 +3079,9 @@
               mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
             statusLabel = `OPENS IN ${hrsStr}`;
           } else {
+            if (!searchQ && !showAllTrainVessels) {
+              return;
+            }
             windowState = "FUTURE";
             statusLabel = "UPCOMING WINDOW";
           }
@@ -3370,6 +3375,12 @@
           lateBatchForm.vessel,
           lateBatchForm.voyage
         );
+        const formattedDropOff = [
+          lateBatchForm.containerArrivalDate.trim(),
+          lateBatchForm.containerArrivalTime.trim()
+        ]
+          .filter(Boolean)
+          .join(" ") || lateBatchForm.containerArrival.trim();
 
         const candidateEntries = containerList.map((cNo, idx) => ({
           id: `lr-${Date.now()}-${idx}`,
@@ -3382,7 +3393,9 @@
           metroportCutoff:
             lateBatchForm.metroportCutoff.trim() || attached?.metroportCutoff || "",
           sailDate: lateBatchForm.sailDate.trim() || attached?.sailDate || "",
-          containerArrival: lateBatchForm.containerArrival.trim(),
+          containerArrivalDate: lateBatchForm.containerArrivalDate.trim(),
+          containerArrivalTime: lateBatchForm.containerArrivalTime.trim(),
+          containerArrival: formattedDropOff,
           potCode: lateBatchForm.potCode.trim().toUpperCase(),
           hazardous: lateBatchForm.hazardous,
           reefer: lateBatchForm.reefer,
@@ -3449,9 +3462,19 @@
       };
 
       const startEditingLateItem = (item) => {
+        const rawParts = String(item.containerArrival || "").trim().split(/\s+/);
+        const inferredDate =
+          item.containerArrivalDate ||
+          (rawParts.length >= 2 ? rawParts[0] : /^\d{4}-\d{2}-\d{2}$/.test(rawParts[0] || "") ? rawParts[0] : "");
+        const inferredTime =
+          item.containerArrivalTime ||
+          (rawParts.length >= 2 ? rawParts.slice(1).join(" ") : /^\d{1,2}:\d{2}$/.test(rawParts[0] || "") ? rawParts[0] : "");
+
         setEditingLateItemId(item.id);
         setEditingLateDraft({
           containerNo: item.containerNo || "",
+          containerArrivalDate: inferredDate,
+          containerArrivalTime: inferredTime,
           containerArrival: item.containerArrival || "",
           potCode: item.potCode || "",
           bookingNo: item.bookingNo || "",
@@ -3471,12 +3494,21 @@
 
       const handleSaveEditedLateItem = (itemId) => {
         if (!editingLateDraft) return;
+        const combinedArrival = [
+          String(editingLateDraft.containerArrivalDate || "").trim(),
+          String(editingLateDraft.containerArrivalTime || "").trim()
+        ]
+          .filter(Boolean)
+          .join(" ") || String(editingLateDraft.containerArrival || "").trim();
+
         const updatedDateList = currentLateReceivals.map((it) =>
           it.id === itemId
             ? {
                 ...it,
                 containerNo: String(editingLateDraft.containerNo || "").trim().toUpperCase(),
-                containerArrival: String(editingLateDraft.containerArrival || "").trim(),
+                containerArrivalDate: String(editingLateDraft.containerArrivalDate || "").trim(),
+                containerArrivalTime: String(editingLateDraft.containerArrivalTime || "").trim(),
+                containerArrival: combinedArrival,
                 potCode: String(editingLateDraft.potCode || "").trim().toUpperCase(),
                 bookingNo: String(editingLateDraft.bookingNo || "").trim().toUpperCase(),
                 vessel: String(editingLateDraft.vessel || "").trim().toUpperCase(),
@@ -5401,7 +5433,9 @@
                           onClick={() => setShowAllTrainVessels(!showAllTrainVessels)}
                           className="text-indigo-700 font-semibold hover:underline"
                         >
-                          {showAllTrainVessels ? "Hide Past Cut-Off Vessels" : "Show All Vessels (Including Passed Cut-Off)"}
+                          {showAllTrainVessels
+                            ? "Show Only Active & Next 12h Opening Vessels"
+                            : `Expand to All Vessels (${vesselsSchedule.length} Total)`}
                         </button>
                       </div>
                     </>
@@ -5506,15 +5540,22 @@
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-0.5">
-                          Agreed Yard Drop-Off Time
+                          Agreed Yard Drop-Off Date &amp; Time
                         </label>
-                        <input
-                          type="text"
-                          value={lateBatchForm.containerArrival}
-                          onChange={(e) => setLateBatchForm({ ...lateBatchForm, containerArrival: e.target.value })}
-                          placeholder="e.g. 16:30 or 07-Dec 16:30"
-                          className="w-full bg-white border border-amber-400 rounded-lg px-2.5 py-1.5 font-mono text-slate-900"
-                        />
+                        <div className="flex gap-1.5">
+                          <input
+                            type="date"
+                            value={lateBatchForm.containerArrivalDate}
+                            onChange={(e) => setLateBatchForm({ ...lateBatchForm, containerArrivalDate: e.target.value })}
+                            className="flex-1 min-w-0 bg-white border border-amber-400 rounded-lg px-2 py-1.5 font-mono text-slate-900"
+                          />
+                          <input
+                            type="time"
+                            value={lateBatchForm.containerArrivalTime}
+                            onChange={(e) => setLateBatchForm({ ...lateBatchForm, containerArrivalTime: e.target.value })}
+                            className="w-28 bg-white border border-amber-400 rounded-lg px-2 py-1.5 font-mono text-slate-900"
+                          />
+                        </div>
                       </div>
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-0.5">
@@ -5655,7 +5696,7 @@
                             <thead>
                               <tr className="bg-slate-50 text-slate-600 border-b border-slate-200">
                                 <th className="py-2 px-3">Container #</th>
-                                <th className="py-2 px-3">Agreed Drop-Off</th>
+                                <th className="py-2 px-3">Agreed Drop-Off (Date &amp; Time)</th>
                                 <th className="py-2 px-3">POT Account #</th>
                                 <th className="py-2 px-3">Vessel &amp; Voyage</th>
                                 <th className="py-2 px-3">Haz / Reefer / Gen</th>
@@ -5685,11 +5726,17 @@
                                           className="w-28 bg-white border border-slate-300 rounded px-2 py-1 font-mono"
                                         />
                                       </td>
-                                      <td className="p-2">
+                                      <td className="p-2 space-y-1">
                                         <input
-                                          type="text"
-                                          value={editingLateDraft.containerArrival}
-                                          onChange={(e) => setEditingLateDraft({ ...editingLateDraft, containerArrival: e.target.value })}
+                                          type="date"
+                                          value={editingLateDraft.containerArrivalDate}
+                                          onChange={(e) => setEditingLateDraft({ ...editingLateDraft, containerArrivalDate: e.target.value })}
+                                          className="w-32 bg-white border border-slate-300 rounded px-2 py-1 font-mono"
+                                        />
+                                        <input
+                                          type="time"
+                                          value={editingLateDraft.containerArrivalTime}
+                                          onChange={(e) => setEditingLateDraft({ ...editingLateDraft, containerArrivalTime: e.target.value })}
                                           className="w-28 bg-white border border-slate-300 rounded px-2 py-1 font-mono"
                                         />
                                       </td>
