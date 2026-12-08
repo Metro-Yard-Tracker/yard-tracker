@@ -1036,63 +1036,107 @@
 
     const LATE_STATUS_OPTIONS = [
       {
-        value: "Follow Up",
-        badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
+        value: "Awaiting Delivery",
+        badgeClass: "bg-sky-100 text-sky-900 border-sky-300",
         isResolved: false
       },
       {
-        value: "Awaiting More Info",
-        badgeClass: "bg-sky-100 text-sky-900 border-sky-300",
+        value: "Follow Up",
+        badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
         isResolved: false
       },
       {
         value: "Received",
         badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-400",
         isResolved: true
-      },
-      {
-        value: "Completed",
-        badgeClass: "bg-slate-200 text-slate-800 border-slate-300",
-        isResolved: true
-      }
-    ];
-
-    const TASK_STATUS_OPTIONS = [
-      {
-        value: "Follow Up",
-        badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
-        cardBorder: "border-l-4 border-l-amber-500"
-      },
-      {
-        value: "Awaiting More Info",
-        badgeClass: "bg-sky-100 text-sky-900 border-sky-300",
-        cardBorder: "border-l-4 border-l-sky-500"
-      },
-      {
-        value: "Rule",
-        badgeClass: "bg-indigo-100 text-indigo-900 border-indigo-300",
-        cardBorder: "border-l-4 border-l-indigo-500"
-      },
-      {
-        value: "Received",
-        badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-300",
-        cardBorder: "border-l-4 border-l-emerald-500"
-      },
-      {
-        value: "Completed",
-        badgeClass: "bg-slate-200 text-slate-700 border-slate-300",
-        cardBorder: "border-l-4 border-l-slate-400 opacity-75"
       }
     ];
 
     const isLateItemResolved = (status) =>
       status === "Received" || status === "Completed";
 
+    const TASK_STATUS_OPTIONS = [
+      {
+        value: "Follow Up",
+        badgeClass: "bg-amber-100 text-amber-900 border-amber-300",
+        cardBorder: "border-l-4 border-l-amber-400"
+      },
+      {
+        value: "Awaiting More Info",
+        badgeClass: "bg-sky-100 text-sky-900 border-sky-300",
+        cardBorder: "border-l-4 border-l-sky-400"
+      },
+      {
+        value: "Rule",
+        badgeClass: "bg-purple-100 text-purple-900 border-purple-300",
+        cardBorder: "border-l-4 border-l-purple-500"
+      },
+      {
+        value: "Completed",
+        badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-300",
+        cardBorder: "border-l-4 border-l-emerald-500"
+      }
+    ];
+
+    const getLateStatusBadgeClass = (status) => {
+      if (status === "Received") return "bg-emerald-100 text-emerald-900 border-emerald-400";
+      if (status === "Follow Up") return "bg-amber-100 text-amber-900 border-amber-300";
+      if (status === "Awaiting Delivery") return "bg-sky-100 text-sky-900 border-sky-300";
+      if (status === "Completed") return "bg-slate-200 text-slate-800 border-slate-300";
+      return "bg-white text-slate-800 border-slate-300";
+    };
+
+    const SERVICE_GROUP_THEMES = [
+      {
+        headerBg: "bg-cyan-950/85 border-cyan-500/50 text-cyan-200",
+        rowTint: "bg-cyan-950/15 border-l-4 border-l-cyan-400"
+      },
+      {
+        headerBg: "bg-amber-950/85 border-amber-500/50 text-amber-200",
+        rowTint: "bg-amber-950/15 border-l-4 border-l-amber-400"
+      },
+      {
+        headerBg: "bg-emerald-950/85 border-emerald-500/50 text-emerald-200",
+        rowTint: "bg-emerald-950/15 border-l-4 border-l-emerald-400"
+      },
+      {
+        headerBg: "bg-purple-950/85 border-purple-500/50 text-purple-200",
+        rowTint: "bg-purple-950/15 border-l-4 border-l-purple-400"
+      },
+      {
+        headerBg: "bg-indigo-950/85 border-indigo-500/50 text-indigo-200",
+        rowTint: "bg-indigo-950/15 border-l-4 border-l-indigo-400"
+      },
+      {
+        headerBg: "bg-rose-950/85 border-rose-500/50 text-rose-200",
+        rowTint: "bg-rose-950/15 border-l-4 border-l-rose-400"
+      }
+    ];
+
+    const extractContainersFromPaste = (rawText) => {
+      const text = String(rawText || "").toUpperCase();
+      if (!text.trim()) return [];
+      // Match standard ISO 6346 container numbers (4 letters + 7 digits, allowing optional space/dash)
+      const isoMatches = [...text.matchAll(/\b([A-Z]{4})[\s-]?(\d{7})\b/g)].map(
+        (m) => `${m[1]}${m[2]}`
+      );
+      if (isoMatches.length > 0) {
+        return Array.from(new Set(isoMatches));
+      }
+      // Fallback: split clean tokens by newline, comma, semicolon, tab, or whitespace
+      const fallbackTokens = text
+        .split(/[\r\n,;\t\s]+/)
+        .map((t) => t.replace(/[^A-Z0-9-]/g, "").trim())
+        .filter((t) => t.length >= 4);
+      return Array.from(new Set(fallbackTokens));
+    };
+
     const formatDateISO = (dateObj) => {
-      const y = dateObj.getFullYear();
-      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
-      const d = String(dateObj.getDate()).padStart(2, "0");
-      return `${y}-${m}-${d}`;
+      const d = dateObj instanceof Date ? dateObj : new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
     };
 
     const parseDateISO = (isoStr) => {
@@ -1770,7 +1814,7 @@
         reefer: "No",
         offPower: "No",
         containersText: "",
-        status: "Follow Up",
+        status: "Awaiting Delivery",
         notes: ""
       };
 
@@ -3202,12 +3246,9 @@
 
       const handleAddLateReceivalBatch = (e) => {
         e.preventDefault();
-        const rawContainers = String(lateBatchForm.containersText || "")
-          .split(/[\s,;]+/)
-          .map((c) => c.trim().toUpperCase())
-          .filter(Boolean);
-
-        const containersList = rawContainers.length > 0 ? rawContainers : ["UNSPECIFIED"];
+        const extractedContainers = extractContainersFromPaste(lateBatchForm.containersText);
+        const containersList =
+          extractedContainers.length > 0 ? extractedContainers : ["UNSPECIFIED"];
         const formattedDropOff =
           [lateBatchForm.containerArrivalDate, lateBatchForm.containerArrivalTime]
             .filter(Boolean)
@@ -3247,7 +3288,7 @@
           hazardous: lateBatchForm.hazardous,
           reefer: lateBatchForm.reefer,
           offPower: lateBatchForm.offPower,
-          status: lateBatchForm.status || "Follow Up",
+          status: lateBatchForm.status || "Awaiting Delivery",
           notes: lateBatchForm.notes.trim(),
           addedAt: getCurrent24HourTimestamp()
         }));
@@ -4445,7 +4486,7 @@
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-800/80">
-                          {filteredRows.map((row) => {
+                          {filteredRows.map((row, idx) => {
                             const statusEval = evaluateRowGridStatus(
                               row,
                               dedicatedGrids,
@@ -4454,181 +4495,230 @@
                               mapOverrides
                             );
                             const hasConflict = Boolean(statusEval?.hasConflict);
+                            const currentServiceKey = row.service || "UNASSIGNED";
+                            const prevServiceKey =
+                              idx > 0
+                                ? filteredRows[idx - 1].service || "UNASSIGNED"
+                                : null;
+                            const showServiceBanner =
+                              groupByService && currentServiceKey !== prevServiceKey;
+                            const serviceCountInView = groupByService
+                              ? filteredRows.filter(
+                                  (r) => (r.service || "UNASSIGNED") === currentServiceKey
+                                ).length
+                              : 0;
+                            const svcThemeIndex =
+                              currentServiceKey === "UNASSIGNED"
+                                ? -1
+                                : Math.max(0, services.indexOf(currentServiceKey)) %
+                                  SERVICE_GROUP_THEMES.length;
+                            const svcTheme =
+                              svcThemeIndex >= 0
+                                ? SERVICE_GROUP_THEMES[svcThemeIndex]
+                                : {
+                                    headerBg:
+                                      "bg-slate-800/90 border-slate-600 text-slate-300",
+                                    rowTint: "bg-slate-900/40 border-l-4 border-l-slate-600"
+                                  };
+
                             return (
-                              <tr
-                                key={row.id}
-                                draggable
-                                onDragStart={(e) => handleDragStartRow(e, row.id)}
-                                onDragOver={(e) => handleDragOverRow(e, row.id)}
-                                onDrop={(e) => handleDropOnRow(e, row.id)}
-                                onDragEnd={handleDragEndRow}
-                                className={`transition ${
-                                  dragOverRowId === row.id
-                                    ? "bg-cyan-500/20"
-                                    : row.trainBlocked
-                                    ? "bg-amber-950/35"
-                                    : hasConflict
-                                    ? "bg-rose-950/30"
-                                    : "hover:bg-slate-800/40"
-                                }`}
-                              >
-                                <td className="py-2 px-3 font-mono font-extrabold text-slate-400 cursor-grab select-none">
-                                  ⋮⋮ {row.id}
-                                </td>
+                              <ReactGlobal.Fragment key={row.id}>
+                                {showServiceBanner && (
+                                  <tr className={`border-y ${svcTheme.headerBg}`}>
+                                    <td
+                                      colSpan={visibleYardColumns.length + 1}
+                                      className="py-2 px-3.5 font-extrabold tracking-wide"
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span className="uppercase text-sm">
+                                          {currentServiceKey === "UNASSIGNED"
+                                            ? "Unassigned Service"
+                                            : `Service ${currentServiceKey}`}
+                                        </span>
+                                        <span className="text-xs font-mono opacity-90">
+                                          {serviceCountInView} line
+                                          {serviceCountInView === 1 ? "" : "s"}
+                                        </span>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                                <tr
+                                  draggable
+                                  onDragStart={(e) => handleDragStartRow(e, row.id)}
+                                  onDragOver={(e) => handleDragOverRow(e, row.id)}
+                                  onDrop={(e) => handleDropOnRow(e, row.id)}
+                                  onDragEnd={handleDragEndRow}
+                                  className={`transition ${
+                                    dragOverRowId === row.id
+                                      ? "bg-cyan-500/20"
+                                      : row.trainBlocked
+                                      ? "bg-amber-950/35"
+                                      : hasConflict
+                                      ? "bg-rose-950/30"
+                                      : groupByService
+                                      ? `${svcTheme.rowTint} hover:brightness-110`
+                                      : "hover:bg-slate-800/40"
+                                  }`}
+                                >
+                                  <td className="py-2 px-3 font-mono font-extrabold text-slate-400 cursor-grab select-none">
+                                    ⋮⋮ {row.id}
+                                  </td>
 
-                                {visibleYardColumns.map((col) => {
-                                  if (col.id === "service") {
-                                    return (
-                                      <td key={col.id} className="py-2 px-3">
-                                        <select
-                                          value={row.service || ""}
-                                          onChange={(e) =>
-                                            checkAndApplyRowChange(row.id, "service", e.target.value)
-                                          }
-                                          className="w-28 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-100"
-                                        >
-                                          <option value="">--</option>
-                                          {services.map((svc) => (
-                                            <option key={svc} value={svc}>
-                                              {svc}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </td>
-                                    );
-                                  }
+                                  {visibleYardColumns.map((col) => {
+                                    if (col.id === "service") {
+                                      return (
+                                        <td key={col.id} className="py-2 px-3">
+                                          <select
+                                            value={row.service || ""}
+                                            onChange={(e) =>
+                                              checkAndApplyRowChange(row.id, "service", e.target.value)
+                                            }
+                                            className="w-28 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-100"
+                                          >
+                                            <option value="">--</option>
+                                            {services.map((svc) => (
+                                              <option key={svc} value={svc}>
+                                                {svc}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </td>
+                                      );
+                                    }
 
-                                  if (col.id === "size") {
-                                    return (
-                                      <td key={col.id} className="py-2 px-3">
-                                        <select
-                                          value={row.size || ""}
-                                          onChange={(e) =>
-                                            checkAndApplyRowChange(row.id, "size", e.target.value)
-                                          }
-                                          className="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-100"
-                                        >
-                                          <option value="">--</option>
-                                          {YARD_SIZES.map((sz) => (
-                                            <option key={sz} value={sz}>
-                                              {sz}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </td>
-                                    );
-                                  }
+                                    if (col.id === "size") {
+                                      return (
+                                        <td key={col.id} className="py-2 px-3">
+                                          <select
+                                            value={row.size || ""}
+                                            onChange={(e) =>
+                                              checkAndApplyRowChange(row.id, "size", e.target.value)
+                                            }
+                                            className="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-100"
+                                          >
+                                            <option value="">--</option>
+                                            {YARD_SIZES.map((sz) => (
+                                              <option key={sz} value={sz}>
+                                                {sz}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </td>
+                                      );
+                                    }
 
-                                  if (col.id === "grid") {
-                                    return (
-                                      <td key={col.id} className="py-2 px-3">
-                                        <div className="space-y-1">
-                                          <input
-                                            type="text"
-                                            defaultValue={row.grid || ""}
-                                            key={`${row.id}-${row.grid || ""}`}
-                                            onBlur={(e) => {
-                                              const val = e.target.value.trim().toUpperCase();
-                                              if (val !== (row.grid || "")) {
-                                                checkAndApplyRowChange(row.id, "grid", val);
-                                              }
-                                            }}
-                                            onKeyDown={(e) => {
-                                              if (e.key === "Enter") {
-                                                e.currentTarget.blur();
-                                              }
-                                            }}
-                                            placeholder="e.g. X12"
-                                            className="w-28 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-2.5 py-1.5 font-mono font-extrabold uppercase text-slate-100 focus:outline-none"
-                                          />
-                                          {statusEval && statusEval.issues.length > 0 && (
-                                            <div className="text-xs font-semibold text-rose-300">
-                                              ⚠ {statusEval.issues.join(" • ")}
-                                              {row.trainBlocked && row.tempGrid && row.tempGrid !== "N/A"
-                                                ? ` (Temp: ${row.tempGrid})`
-                                                : ""}
-                                            </div>
-                                          )}
-                                        </div>
-                                      </td>
-                                    );
-                                  }
-
-                                  if (col.id === "pPark") {
-                                    return (
-                                      <td key={col.id} className="py-2 px-3">
-                                        <select
-                                          value={row.pPark || ""}
-                                          onChange={(e) =>
-                                            checkAndApplyRowChange(row.id, "pPark", e.target.value)
-                                          }
-                                          className="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-purple-200"
-                                        >
-                                          <option value="">--</option>
-                                          {pParkOptions.map((pp) => (
-                                            <option key={pp} value={pp}>
-                                              {pp}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </td>
-                                    );
-                                  }
-
-                                  if (col.id === "updated") {
-                                    return (
-                                      <td key={col.id} className="py-2 px-3 font-mono text-xs text-slate-400">
-                                        {row.lastUpdated || "--"}
-                                      </td>
-                                    );
-                                  }
-
-                                  if (col.id === "action") {
-                                    return (
-                                      <td key={col.id} className="py-2 px-3 text-right relative">
-                                        <div className="inline-flex items-center gap-1.5">
-                                          {row.trainBlocked ? (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleUnblockTrain(row.id)}
-                                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
-                                            >
-                                              Unblock
-                                            </button>
-                                          ) : (
-                                            <button
-                                              type="button"
-                                              onClick={() => {
-                                                setTrainBlockRowId(row.id);
-                                                setTempGridInput(row.tempGrid || "N/A");
+                                    if (col.id === "grid") {
+                                      return (
+                                        <td key={col.id} className="py-2 px-3">
+                                          <div className="space-y-1">
+                                            <input
+                                              type="text"
+                                              defaultValue={row.grid || ""}
+                                              key={`${row.id}-${row.grid || ""}`}
+                                              onBlur={(e) => {
+                                                const val = e.target.value.trim().toUpperCase();
+                                                if (val !== (row.grid || "")) {
+                                                  checkAndApplyRowChange(row.id, "grid", val);
+                                                }
                                               }}
-                                              className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-200 font-bold transition"
-                                            >
-                                              Train Block
-                                            </button>
-                                          )}
-                                          <button
-                                            type="button"
-                                            onClick={() => handleClearRow(row.id)}
-                                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
-                                          >
-                                            Clear
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => setRowPendingRemoval(row)}
-                                            className="px-2 py-1 rounded-lg bg-rose-950 hover:bg-rose-800 text-rose-200 font-bold"
-                                          >
-                                            ✕
-                                          </button>
-                                        </div>
-                                      </td>
-                                    );
-                                  }
+                                              onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                  e.currentTarget.blur();
+                                                }
+                                              }}
+                                              placeholder="e.g. X12"
+                                              className="w-28 bg-slate-950 border border-slate-700 focus:border-amber-400 rounded-xl px-2.5 py-1.5 font-mono font-extrabold uppercase text-slate-100 focus:outline-none"
+                                            />
+                                            {statusEval && statusEval.issues.length > 0 && (
+                                              <div className="text-xs font-semibold text-rose-300">
+                                                ⚠ {statusEval.issues.join(" • ")}
+                                                {row.trainBlocked && row.tempGrid && row.tempGrid !== "N/A"
+                                                  ? ` (Temp: ${row.tempGrid})`
+                                                  : ""}
+                                              </div>
+                                            )}
+                                          </div>
+                                        </td>
+                                      );
+                                    }
 
-                                  return null;
-                                })}
-                              </tr>
+                                    if (col.id === "pPark") {
+                                      return (
+                                        <td key={col.id} className="py-2 px-3">
+                                          <select
+                                            value={row.pPark || ""}
+                                            onChange={(e) =>
+                                              checkAndApplyRowChange(row.id, "pPark", e.target.value)
+                                            }
+                                            className="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-purple-200"
+                                          >
+                                            <option value="">--</option>
+                                            {pParkOptions.map((pp) => (
+                                              <option key={pp} value={pp}>
+                                                {pp}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </td>
+                                      );
+                                    }
+
+                                    if (col.id === "updated") {
+                                      return (
+                                        <td key={col.id} className="py-2 px-3 font-mono text-xs text-slate-400">
+                                          {row.lastUpdated || "--"}
+                                        </td>
+                                      );
+                                    }
+
+                                    if (col.id === "action") {
+                                      return (
+                                        <td key={col.id} className="py-2 px-3 text-right relative">
+                                          <div className="inline-flex items-center gap-1.5">
+                                            {row.trainBlocked ? (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleUnblockTrain(row.id)}
+                                                className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+                                              >
+                                                Unblock
+                                              </button>
+                                            ) : (
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setTrainBlockRowId(row.id);
+                                                  setTempGridInput(row.tempGrid || "N/A");
+                                                }}
+                                                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-200 font-bold transition"
+                                              >
+                                                Train Block
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() => handleClearRow(row.id)}
+                                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold"
+                                            >
+                                              Clear
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setRowPendingRemoval(row)}
+                                              className="px-2 py-1 rounded-lg bg-rose-950 hover:bg-rose-800 text-rose-200 font-bold"
+                                            >
+                                              ✕
+                                            </button>
+                                          </div>
+                                        </td>
+                                      );
+                                    }
+
+                                    return null;
+                                  })}
+                                </tr>
+                              </ReactGlobal.Fragment>
                             );
                           })}
                         </tbody>
@@ -6360,17 +6450,29 @@
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <div>
-                              <label className="block text-xs font-bold text-slate-600 mb-0.5">
-                                Container Number(s)
-                              </label>
-                              <input
-                                type="text"
+                              <div className="flex items-center justify-between mb-0.5">
+                                <label className="block text-xs font-bold text-slate-600">
+                                  Container Number(s) — Paste from Email
+                                </label>
+                                {extractContainersFromPaste(lateBatchForm.containersText).length > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-mono font-extrabold text-[11px]">
+                                    {extractContainersFromPaste(lateBatchForm.containersText).length}{" "}
+                                    container
+                                    {extractContainersFromPaste(lateBatchForm.containersText).length === 1
+                                      ? ""
+                                      : "s"}{" "}
+                                    detected
+                                  </span>
+                                )}
+                              </div>
+                              <textarea
+                                rows={2}
                                 value={lateBatchForm.containersText}
                                 onChange={(e) =>
                                   setLateBatchForm({ ...lateBatchForm, containersText: e.target.value })
                                 }
-                                placeholder="e.g. TCNU1234567, MSKU9876543"
-                                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono uppercase"
+                                placeholder="Paste container list or email text (e.g. TCNU1234567, MSKU9876543) — creates 1 row per container"
+                                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono uppercase text-xs"
                               />
                             </div>
 
@@ -6460,11 +6562,11 @@
                                   className="border border-slate-200 rounded-xl overflow-hidden"
                                 >
                                   {groupLateByVessel && (
-                                    <div className="bg-slate-100 px-3 py-1.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 font-bold text-slate-800">
+                                    <div className="bg-slate-100 px-3 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 font-bold text-slate-800">
                                       <span>{grp.title}</span>
                                       {grp.tctCutoff && (
-                                        <span className="font-mono text-xs text-rose-700">
-                                          TCT Cut-Off: {grp.tctCutoff}
+                                        <span className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-mono text-xs font-extrabold shadow-sm">
+                                          ⏰ TCT CUT-OFF: {grp.tctCutoff}
                                         </span>
                                       )}
                                     </div>
@@ -6478,11 +6580,11 @@
                                           <th className="py-2 px-3">Agreed Drop-Off</th>
                                           <th className="py-2 px-3">POT #</th>
                                           <th className="py-2 px-3">Vessel &amp; Voyage</th>
+                                          <th className="py-2 px-3">TCT Cut-Off</th>
                                           {lateViewMode === "detailed" && (
                                             <>
                                               <th className="py-2 px-3">Booking #</th>
                                               <th className="py-2 px-3">Haz / Reefer / Off</th>
-                                              <th className="py-2 px-3">TCT Cut-Off</th>
                                               <th className="py-2 px-3">Metroport Cut-Off</th>
                                               <th className="py-2 px-3">Arrive / Sail</th>
                                             </>
@@ -6582,13 +6684,15 @@
                                                     />
                                                   </div>
                                                 </td>
+                                                <td className="py-2 px-3 font-mono font-bold text-rose-700">
+                                                  {editingLateDraft.tctCutoff || "--"}
+                                                </td>
                                                 {lateViewMode === "detailed" && (
                                                   <>
                                                     <td className="py-2 px-3">{editingLateDraft.bookingNo || "--"}</td>
                                                     <td className="py-2 px-3">
                                                       {editingLateDraft.hazardous}/{editingLateDraft.reefer}/{editingLateDraft.offPower}
                                                     </td>
-                                                    <td className="py-2 px-3 font-mono">{editingLateDraft.tctCutoff || "--"}</td>
                                                     <td className="py-2 px-3 font-mono">{editingLateDraft.metroportCutoff || "--"}</td>
                                                     <td className="py-2 px-3 font-mono">{editingLateDraft.arriveDate || "--"} / {editingLateDraft.sailDate || "--"}</td>
                                                   </>
@@ -6630,18 +6734,15 @@
                                             );
                                           }
 
-                                          const stBadge =
-                                            LATE_STATUS_OPTIONS.find((opt) => opt.value === item.status)
-                                              ?.badgeClass || "bg-white text-slate-800 border-slate-300";
+                                          const stBadge = getLateStatusBadgeClass(item.status);
+                                          const isLegacyCompleted = item.status === "Completed";
 
                                           return (
                                             <tr
                                               key={item.id}
                                               className={
-                                                item.status === "Received"
-                                                  ? "bg-emerald-100/80 hover:bg-emerald-100 text-emerald-950"
-                                                  : item.status === "Completed"
-                                                  ? "bg-slate-100/70 hover:bg-slate-100 opacity-75"
+                                                item.status === "Received" || isLegacyCompleted
+                                                  ? "bg-emerald-100/85 hover:bg-emerald-100 text-emerald-950"
                                                   : "hover:bg-slate-50"
                                               }
                                             >
@@ -6657,6 +6758,15 @@
                                               <td className="py-2 px-3 font-semibold text-slate-800">
                                                 {item.vessel || "--"} {item.voyage || ""}
                                               </td>
+                                              <td className="py-2 px-3">
+                                                {item.tctCutoff ? (
+                                                  <span className="inline-block px-2 py-0.5 rounded-md bg-rose-100 border border-rose-300 text-rose-900 font-mono font-extrabold text-xs">
+                                                    {item.tctCutoff}
+                                                  </span>
+                                                ) : (
+                                                  <span className="text-slate-400 font-mono">--</span>
+                                                )}
+                                              </td>
                                               {lateViewMode === "detailed" && (
                                                 <>
                                                   <td className="py-2 px-3 font-mono text-slate-700">
@@ -6664,9 +6774,6 @@
                                                   </td>
                                                   <td className="py-2 px-3 text-slate-700">
                                                     Haz: {item.hazardous} • Rfr: {item.reefer} • Off: {item.offPower}
-                                                  </td>
-                                                  <td className="py-2 px-3 font-mono text-rose-700 font-semibold">
-                                                    {item.tctCutoff || "--"}
                                                   </td>
                                                   <td className="py-2 px-3 font-mono text-amber-800 font-semibold">
                                                     {item.metroportCutoff || "--"}
@@ -6687,6 +6794,14 @@
                                                   }
                                                   className={`border rounded-lg px-2 py-1 font-bold ${stBadge}`}
                                                 >
+                                                  {isLegacyCompleted && (
+                                                    <option
+                                                      value="Completed"
+                                                      className="bg-white text-slate-900"
+                                                    >
+                                                      Completed
+                                                    </option>
+                                                  )}
                                                   {LATE_STATUS_OPTIONS.map((opt) => (
                                                     <option
                                                       key={opt.value}
