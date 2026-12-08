@@ -403,13 +403,6 @@
       ]
     };
 
-    const isWeekendDateISO = (isoStr) => {
-      const d = parseDateISO(isoStr);
-      if (!d) return false;
-      const day = d.getDay();
-      return day === 0 || day === 6;
-    };
-
     const LATE_STATUS_OPTIONS = [
       {
         value: "Awaiting Delivery",
@@ -1552,6 +1545,13 @@
       if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return null;
       const [y, m, d] = isoStr.split("-").map(Number);
       return new Date(y, m - 1, d, 0, 0, 0, 0);
+    };
+
+    const isWeekendDateISO = (isoStr) => {
+      const d = parseDateISO(isoStr);
+      if (!d) return false;
+      const day = d.getDay();
+      return day === 0 || day === 6;
     };
 
     const addDaysISO = (isoStr, deltaDays) => {
@@ -4020,7 +4020,6 @@
           trainRakes: { ...(generatorFleetState.trainRakes || {}) }
         };
 
-        // Remove from origin
         if (fromZone === "genGrid") {
           nextFleet.genGrid = nextFleet.genGrid.filter((g) => g.id !== genObj.id);
         } else if (fromZone === "repairBay") {
@@ -4036,7 +4035,6 @@
           updatedAt: getCurrent24HourTimestamp()
         };
 
-        // Add to target
         if (targetDestination === "genGrid") {
           movedItem.note = "";
           nextFleet.genGrid.push(movedItem);
@@ -4264,6 +4262,67 @@
         writeDbPath(`handover_train_yard_v1/${handoverDate}`, nextObj);
       };
 
+      const findScheduleVesselByQuery = (rawVessel, rawVoyage) => {
+        const vNorm = normKey(rawVessel);
+        const voyNorm = normKey(rawVoyage);
+        if (!vNorm && !voyNorm) return null;
+
+        if (vNorm && voyNorm) {
+          const exactBoth = vesselsSchedule.find(
+            (v) => normKey(v.vessel) === vNorm && normKey(v.voyage) === voyNorm
+          );
+          if (exactBoth) return exactBoth;
+        }
+
+        if (voyNorm) {
+          const exactVoy = vesselsSchedule.find((v) => normKey(v.voyage) === voyNorm);
+          if (exactVoy) return exactVoy;
+        }
+
+        if (vNorm) {
+          const exactVessel = vesselsSchedule.find((v) => normKey(v.vessel) === vNorm);
+          if (exactVessel) return exactVessel;
+        }
+
+        return null;
+      };
+
+      const handleVoyageInputChange = (nextVoyage) => {
+        const cleanVoy = nextVoyage.toUpperCase();
+        const matched = findScheduleVesselByQuery(lateBatchForm.vessel, cleanVoy);
+        if (matched) {
+          setLateBatchForm((prev) => ({
+            ...prev,
+            voyage: matched.voyage || cleanVoy,
+            vessel: matched.vessel || prev.vessel,
+            arriveDate: matched.arriveDate || prev.arriveDate,
+            tctCutoff: matched.tctCutoff || prev.tctCutoff,
+            metroportCutoff: matched.metroportCutoff || prev.metroportCutoff,
+            sailDate: matched.sailDate || prev.sailDate
+          }));
+        } else {
+          setLateBatchForm((prev) => ({ ...prev, voyage: cleanVoy }));
+        }
+      };
+
+      const handleVesselInputChange = (nextVessel) => {
+        const cleanVessel = nextVessel.toUpperCase();
+        const matched = findScheduleVesselByQuery(cleanVessel, lateBatchForm.voyage);
+        if (matched) {
+          setLateBatchForm((prev) => ({
+            ...prev,
+            vessel: matched.vessel || cleanVessel,
+            voyage: matched.voyage || prev.voyage,
+            arriveDate: matched.arriveDate || prev.arriveDate,
+            tctCutoff: matched.tctCutoff || prev.tctCutoff,
+            metroportCutoff: matched.metroportCutoff || prev.metroportCutoff,
+            sailDate: matched.sailDate || prev.sailDate
+          }));
+        } else {
+          setLateBatchForm((prev) => ({ ...prev, vessel: cleanVessel }));
+        }
+      };
+
       const handleSelectVesselForLateForm = (vesselId) => {
         const v = vesselsSchedule.find((item) => item.id === vesselId);
         if (!v) return;
@@ -4276,6 +4335,81 @@
           metroportCutoff: v.metroportCutoff || "",
           sailDate: v.sailDate || ""
         }));
+      };
+
+      // Build combined pool of scheduled vessels (current handover date first, then other dates)
+      const allScheduledVesselsPool = useMemo(() => {
+        const pool = [];
+        const seen = new Set();
+        const pushList = (list) => {
+          if (!Array.isArray(list)) return;
+          list.forEach((v) => {
+            if (!v || (!v.vessel && !v.voyage)) return;
+            const key = `${normKey(v.vessel)}|${normKey(v.voyage)}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              pool.push(v);
+            }
+          });
+        };
+        pushList(vesselsSchedule);
+        Object.entries(vesselsByDate || {}).forEach(([dKey, list]) => {
+          if (dKey !== handoverDate) pushList(list);
+        });
+        return pool;
+      }, [vesselsSchedule, vesselsByDate, handoverDate]);
+
+      // Auto-fill vessel & schedule cut-off/arrival/sail fields when typing Voyage #
+      const handleLateVoyageChange = (rawVoyage) => {
+        const nextVoyage = String(rawVoyage || "");
+        const cleanVoy = normKey(nextVoyage);
+        const matched = cleanVoy
+          ? allScheduledVesselsPool.find((v) => normKey(v.voyage) === cleanVoy) ||
+            (cleanVoy.length >= 3
+              ? allScheduledVesselsPool.find((v) => normKey(v.voyage).startsWith(cleanVoy))
+              : null)
+          : null;
+
+        setLateBatchForm((prev) => {
+          if (!matched) {
+            return { ...prev, voyage: nextVoyage };
+          }
+          return {
+            ...prev,
+            voyage: matched.voyage || nextVoyage,
+            vessel: matched.vessel || prev.vessel,
+            arriveDate: matched.arriveDate || prev.arriveDate,
+            tctCutoff: matched.tctCutoff || prev.tctCutoff,
+            metroportCutoff: matched.metroportCutoff || prev.metroportCutoff,
+            sailDate: matched.sailDate || prev.sailDate
+          };
+        });
+      };
+
+      // Auto-fill voyage & schedule cut-off/arrival/sail fields when typing Vessel Name
+      const handleLateVesselChange = (rawVessel) => {
+        const nextVessel = String(rawVessel || "");
+        const cleanVsl = normKey(nextVessel);
+        const matched = cleanVsl
+          ? allScheduledVesselsPool.find(
+              (v) => normKey(v.vessel) === cleanVsl || normKey(v.vessel).startsWith(cleanVsl)
+            )
+          : null;
+
+        setLateBatchForm((prev) => {
+          if (!matched) {
+            return { ...prev, vessel: nextVessel };
+          }
+          return {
+            ...prev,
+            vessel: matched.vessel || nextVessel,
+            voyage: matched.voyage || prev.voyage,
+            arriveDate: matched.arriveDate || prev.arriveDate,
+            tctCutoff: matched.tctCutoff || prev.tctCutoff,
+            metroportCutoff: matched.metroportCutoff || prev.metroportCutoff,
+            sailDate: matched.sailDate || prev.sailDate
+          };
+        });
       };
 
       const commitLateReceivalEntries = (entriesToAdd) => {
@@ -4763,36 +4897,6 @@
         setHasUnsavedLayoutDraft(false);
         writeDbPath("app_layout_config_v1", DEFAULT_LAYOUT_CONFIG);
         setAdminFeedbackMsg("Reset layout & font size to default.");
-      };
-
-      const handleSaveLayoutPreset = (e) => {
-        e.preventDefault();
-        const name = newPresetNameInput.trim();
-        if (!name) return;
-        const presetObj = {
-          id: `lp-${Date.now()}`,
-          name,
-          config: normalizeLayoutConfig(layoutDraft)
-        };
-        const nextPresets = [...layoutPresets, presetObj];
-        setLayoutPresets(nextPresets);
-        writeDbPath("app_layout_presets_v1", nextPresets);
-        setNewPresetNameInput("");
-        setAdminFeedbackMsg(`Saved layout preset "${name}".`);
-      };
-
-      const handleLoadLayoutPreset = (preset) => {
-        if (!preset || !preset.config) return;
-        const normalized = normalizeLayoutConfig(preset.config);
-        setLayoutDraft(normalized);
-        setHasUnsavedLayoutDraft(true);
-        setAdminFeedbackMsg(`Loaded preset "${preset.name}" into draft. Click Confirm & Save Layout to apply.`);
-      };
-
-      const handleDeleteLayoutPreset = (presetId) => {
-        const nextPresets = layoutPresets.filter((p) => p.id !== presetId);
-        setLayoutPresets(nextPresets);
-        writeDbPath("app_layout_presets_v1", nextPresets);
       };
 
       const handleSaveCustomTitles = (e) => {
@@ -5682,7 +5786,6 @@
                   {/* SUB-TAB: GRID TRACKER */}
                   {yardSubTab === "tracker" && (
                     <div className="space-y-3">
-                      {/* Main Yard Grid Tracker Table */}
                       <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm">
                         <div className="overflow-x-auto">
                           <table className="w-full text-left border-collapse">
@@ -6003,35 +6106,6 @@
                                           );
                                         }
 
-                                        if (col.id === "pPark") {
-                                          const pOptionsList = sortGridCodes(
-                                            Array.from(
-                                              new Set([
-                                                ...pParkOptions,
-                                                ...(row.pPark ? [row.pPark.toUpperCase()] : [])
-                                              ])
-                                            )
-                                          );
-                                          return (
-                                            <td key={col.id} className="py-2.5 px-3.5">
-                                              <select
-                                                value={(row.pPark || "").toUpperCase()}
-                                                onChange={(e) =>
-                                                  checkAndApplyRowChange(row.id, "pPark", e.target.value)
-                                                }
-                                                className="w-24 bg-slate-50 border border-slate-300 hover:border-slate-400 focus:bg-white focus:border-slate-600 focus:outline-none rounded-lg px-2.5 py-1.5 font-mono tabular-nums text-xs font-bold text-slate-800 transition"
-                                              >
-                                                <option value="">--</option>
-                                                {pOptionsList.map((pp) => (
-                                                  <option key={pp} value={pp}>
-                                                    {pp}
-                                                  </option>
-                                                ))}
-                                              </select>
-                                            </td>
-                                          );
-                                        }
-
                                         if (col.id === "updated") {
                                           return (
                                             <td
@@ -6252,781 +6326,781 @@
                       )}
 
                       {/* Remove Line Confirmation Modal */}
-                    {rowPendingRemoval && (
-                      <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-                        <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 space-y-3 text-sm text-slate-100 shadow-2xl">
-                          <h3 className="text-base font-extrabold text-rose-300">
-                            Remove Line #{rowPendingRemoval.id}?
-                          </h3>
-                          <p className="text-slate-300">
-                            This will remove Line #{rowPendingRemoval.id} from the Yard Grid Tracker.
-                          </p>
-                          <div className="flex justify-end gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => setRowPendingRemoval(null)}
-                              className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleConfirmRemoveRow}
-                              className="px-4 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold"
-                            >
-                              Remove Line
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* SUB-TAB: CONTROLS */}
-                {yardSubTab === "controls" && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-sm">
-                    {visibleYardControlCards.map((cardDef) => {
-                      if (cardDef.id === "banner") {
-                        return (
-                          <div
-                            key={cardDef.id}
-                            className="bg-white border border-slate-200/90 border-l-4 border-l-amber-500 rounded-xl p-4 shadow-sm space-y-3"
-                          >
-                            <h3 className="text-base font-bold text-slate-900">
-                              Yard Banner, Reminders &amp; Export
+                      {rowPendingRemoval && (
+                        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+                          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 space-y-3 text-sm text-slate-100 shadow-2xl">
+                            <h3 className="text-base font-extrabold text-rose-300">
+                              Remove Line #{rowPendingRemoval.id}?
                             </h3>
-                            <form onSubmit={handleSaveNotification} className="flex gap-2">
-                              <input
-                                type="text"
-                                value={notificationInput}
-                                onChange={(e) => setNotificationInput(e.target.value)}
-                                placeholder="Top yard banner announcement..."
-                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900"
-                              />
-                              <button
-                                type="submit"
-                                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
-                              >
-                                Save Banner
-                              </button>
-                            </form>
-
-                            <div className="pt-2 border-t border-slate-200 space-y-2">
-                              <div className="font-bold text-slate-800">
-                                Scheduled Popup Reminders
-                              </div>
-                              <form onSubmit={handleAddTimedNotification} className="space-y-2">
-                                <input
-                                  type="text"
-                                  value={newTimedMessage}
-                                  onChange={(e) => setNewTimedMessage(e.target.value)}
-                                  placeholder="Reminder message..."
-                                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900"
-                                />
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <input
-                                    type="time"
-                                    value={timeToAdd}
-                                    onChange={(e) => setTimeToAdd(e.target.value)}
-                                    className="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 font-mono text-slate-900"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (timeToAdd && !newTimedTimes.includes(timeToAdd)) {
-                                        setNewTimedTimes([...newTimedTimes, timeToAdd].sort());
-                                      }
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-xs"
-                                  >
-                                    + Add Time
-                                  </button>
-                                  {newTimedTimes.map((tm) => (
-                                    <span
-                                      key={tm}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-bold"
-                                    >
-                                      {tm}
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setNewTimedTimes(
-                                            newTimedTimes.filter((t) => t !== tm)
-                                          )
-                                        }
-                                        className="text-rose-600"
-                                      >
-                                        ×
-                                      </button>
-                                    </span>
-                                  ))}
-                                  <button
-                                    type="submit"
-                                    className="ml-auto px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold text-xs"
-                                  >
-                                    Add Reminder
-                                  </button>
-                                </div>
-                              </form>
-
-                              <div className="space-y-1 max-h-32 overflow-y-auto">
-                                {timedNotifications.map((n) => (
-                                  <div
-                                    key={n.id}
-                                    className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
-                                  >
-                                    <div>
-                                      <span className="font-bold text-slate-900">
-                                        {n.message}
-                                      </span>{" "}
-                                      <span className="font-mono text-indigo-700 font-semibold">
-                                        ({(n.times || []).join(", ")})
-                                      </span>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleToggleTimedNotif(n.id)}
-                                        className={`font-bold ${
-                                          n.enabled !== false
-                                            ? "text-emerald-700"
-                                            : "text-slate-400"
-                                        }`}
-                                      >
-                                        {n.enabled !== false ? "On" : "Off"}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleDeleteTimedNotif(n.id)}
-                                        className="text-rose-600 font-bold"
-                                      >
-                                        ×
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-
-                            <div className="pt-2 border-t border-slate-200 flex justify-end">
+                            <p className="text-slate-300">
+                              This will remove Line #{rowPendingRemoval.id} from the Yard Grid Tracker.
+                            </p>
+                            <div className="flex justify-end gap-2 pt-1">
                               <button
                                 type="button"
-                                onClick={handleExportYardExcel}
-                                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+                                onClick={() => setRowPendingRemoval(null)}
+                                className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold"
                               >
-                                Export Yard Excel (.xlsx)
+                                Cancel
                               </button>
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      if (cardDef.id === "pparks") {
-                        return (
-                          <div
-                            key={cardDef.id}
-                            className="bg-white border border-slate-200/90 border-l-4 border-l-slate-700 rounded-xl p-4 shadow-sm space-y-3"
-                          >
-                            <h3 className="text-base font-bold text-slate-900">
-                              Manage P-Parks ({pParkOptions.length})
-                            </h3>
-                            <form onSubmit={handleAddPPark} className="flex gap-2">
-                              <input
-                                type="text"
-                                value={newPParkInput}
-                                onChange={(e) => setNewPParkInput(e.target.value)}
-                                placeholder="e.g. P12"
-                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
-                              />
                               <button
-                                type="submit"
-                                className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold"
+                                type="button"
+                                onClick={handleConfirmRemoveRow}
+                                className="px-4 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold"
                               >
-                                Add P-Park
+                                Remove Line
                               </button>
-                            </form>
-                            <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
-                              {pParkOptions.map((pp) => (
-                                <span
-                                  key={pp}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-300 font-mono font-bold text-slate-800"
-                                >
-                                  {pp}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemovePPark(pp)}
-                                    className="text-slate-400 hover:text-rose-600"
-                                  >
-                                    ×
-                                  </button>
-                                </span>
-                              ))}
                             </div>
                           </div>
-                        );
-                      }
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                      if (cardDef.id === "grids") {
-                        return (
-                          <div
-                            key={cardDef.id}
-                            className="bg-white border border-slate-200/90 border-l-4 border-l-sky-600 rounded-xl p-4 shadow-sm space-y-3"
-                          >
-                            <h3 className="text-base font-bold text-slate-900">
-                              Manage Grids ({availableGrids.length})
-                            </h3>
-                            <form onSubmit={handleAddAvailableGrid} className="flex gap-2">
-                              <input
-                                type="text"
-                                value={newAvailableGridInput}
-                                onChange={(e) => setNewAvailableGridInput(e.target.value)}
-                                placeholder="e.g. X43"
-                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
-                              />
-                              <button
-                                type="submit"
-                                className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold"
-                              >
-                                Add Grid
-                              </button>
-                            </form>
-                            <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
-                              {availableGrids.map((gCode) => (
-                                <span
-                                  key={gCode}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-300 font-mono font-bold text-slate-800"
-                                >
-                                  {gCode}
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveAvailableGrid(gCode)}
-                                    className="text-slate-400 hover:text-rose-600"
-                                  >
-                                    ×
-                                  </button>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      if (cardDef.id === "customGrids") {
-                        return (
-                          <div
-                            key={cardDef.id}
-                            className="bg-white border border-slate-200/90 border-l-4 border-l-indigo-600 rounded-xl p-4 shadow-sm space-y-3"
-                          >
-                            <h3 className="text-base font-bold text-slate-900">
-                              Assign P-Park to Grid
-                            </h3>
-                            <form onSubmit={handleAddCustomGrid} className="flex flex-wrap gap-2">
-                              <input
-                                type="text"
-                                value={newCustomGrid}
-                                onChange={(e) => setNewCustomGrid(e.target.value)}
-                                placeholder="Grid (e.g. X15)"
-                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
-                              />
-                              <select
-                                value={newCustomPPark}
-                                onChange={(e) => setNewCustomPPark(e.target.value)}
-                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-slate-900"
-                              >
-                                {pParkOptions.map((pp) => (
-                                  <option key={pp} value={pp}>
-                                    {pp}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                type="submit"
-                                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-                              >
-                                Assign
-                              </button>
-                            </form>
-
-                            <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                              {customGrids.length === 0 ? (
-                                <div className="text-slate-400 italic">
-                                  No custom P-Park overrides set.
-                                </div>
-                              ) : (
-                                customGrids.map((item) => (
-                                  <div
-                                    key={item.id}
-                                    className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5"
-                                  >
-                                    {editingCustomGridId === item.id ? (
-                                      <>
-                                        <div className="flex items-center gap-1.5">
-                                          <input
-                                            type="text"
-                                            value={editingCustomGridDraft.grid}
-                                            onChange={(e) =>
-                                              setEditingCustomGridDraft({
-                                                ...editingCustomGridDraft,
-                                                grid: e.target.value
-                                              })
-                                            }
-                                            className="w-20 bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-slate-900"
-                                          />
-                                          <select
-                                            value={editingCustomGridDraft.pPark}
-                                            onChange={(e) =>
-                                              setEditingCustomGridDraft({
-                                                ...editingCustomGridDraft,
-                                                pPark: e.target.value
-                                              })
-                                            }
-                                            className="w-24 bg-white border border-slate-300 rounded px-2 py-1 font-mono text-slate-900"
-                                          >
-                                            {pParkOptions.map((pp) => (
-                                              <option key={pp} value={pp}>
-                                                {pp}
-                                              </option>
-                                            ))}
-                                          </select>
-                                        </div>
-                                        <div className="flex gap-2">
-                                          <button
-                                            type="button"
-                                            onClick={() => handleSaveEditCustomGrid(item.id)}
-                                            className="text-emerald-700 font-bold"
-                                          >
-                                            Save
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => setEditingCustomGridId(null)}
-                                            className="text-slate-500"
-                                          >
-                                            Cancel
-                                          </button>
-                                        </div>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <span className="font-mono font-bold text-slate-800">
-                                          {item.grid} →{" "}
-                                          <span className="text-indigo-700">{item.pPark}</span>
-                                        </span>
-                                        <div className="flex gap-2">
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setEditingCustomGridId(item.id);
-                                              setEditingCustomGridDraft({
-                                                grid: item.grid,
-                                                pPark: item.pPark
-                                              });
-                                            }}
-                                            className="text-indigo-700 hover:underline font-semibold"
-                                          >
-                                            Edit
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveCustomGrid(item.id)}
-                                            className="text-rose-600 hover:underline font-semibold"
-                                          >
-                                            Remove
-                                          </button>
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      if (cardDef.id === "dedicatedGrids") {
-                        return (
-                          <div
-                            key={cardDef.id}
-                            className="bg-white border border-slate-200/90 border-l-4 border-l-amber-500 rounded-xl p-4 shadow-sm space-y-3"
-                          >
-                            <h3 className="text-base font-bold text-slate-900">
-                              Assign Dedicated Grids to a Service
-                            </h3>
-                            <form onSubmit={handleAddDedicatedGrid} className="flex flex-wrap gap-2">
-                              <input
-                                type="text"
-                                value={newDedicatedGrid}
-                                onChange={(e) => setNewDedicatedGrid(e.target.value)}
-                                placeholder="Grid (e.g. X10)"
-                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
-                              />
-                              <select
-                                value={newDedicatedService}
-                                onChange={(e) => setNewDedicatedService(e.target.value)}
-                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-900"
-                              >
-                                <option value="">Any Service</option>
-                                {services.map((svc) => (
-                                  <option key={svc} value={svc}>
-                                    {svc}
-                                  </option>
-                                ))}
-                              </select>
-                              <select
-                                value={newDedicatedSize}
-                                onChange={(e) => setNewDedicatedSize(e.target.value)}
-                                className="w-24 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-900"
-                              >
-                                <option value="">Any Size</option>
-                                {YARD_SIZES.map((sz) => (
-                                  <option key={sz} value={sz}>
-                                    {sz}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                type="submit"
-                                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
-                              >
-                                Assign Rule
-                              </button>
-                            </form>
-
-                            <div className="space-y-1.5 max-h-44 overflow-y-auto">
-                              {dedicatedGrids.length === 0 ? (
-                                <div className="text-slate-400 italic">No dedicated grid rules set.</div>
-                              ) : (
-                                dedicatedGrids.map((item) => (
-                                  <div
-                                    key={item.id}
-                                    className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5"
-                                  >
-                                    {editingDedicatedId === item.id ? (
-                                      <>
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                          <input
-                                            type="text"
-                                            value={editingDedicatedDraft.grid}
-                                            onChange={(e) =>
-                                              setEditingDedicatedDraft({
-                                                ...editingDedicatedDraft,
-                                                grid: e.target.value
-                                              })
-                                            }
-                                            className="w-20 bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-slate-900"
-                                          />
-                                          <select
-                                            value={editingDedicatedDraft.service}
-                                            onChange={(e) =>
-                                              setEditingDedicatedDraft({
-                                                ...editingDedicatedDraft,
-                                                service: e.target.value
-                                              })
-                                            }
-                                            className="w-24 bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
-                                          >
-                                            <option value="">Any Service</option>
-                                            {services.map((svc) => (
-                                              <option key={svc} value={svc}>
-                                                {svc}
-                                              </option>
-                                            ))}
-                                          </select>
-                                          <select
-                                            value={editingDedicatedDraft.size}
-                                            onChange={(e) =>
-                                              setEditingDedicatedDraft({
-                                                ...editingDedicatedDraft,
-                                                size: e.target.value
-                                              })
-                                            }
-                                            className="w-20 bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
-                                          >
-                                            <option value="">Any Size</option>
-                                            {YARD_SIZES.map((sz) => (
-                                              <option key={sz} value={sz}>
-                                                {sz}
-                                              </option>
-                                            ))}
-                                          </select>
-                                        </div>
-                                        <div className="flex gap-2">
-                                          <button
-                                            type="button"
-                                            onClick={() => handleSaveEditDedicatedGrid(item.id)}
-                                            className="text-emerald-700 font-bold"
-                                          >
-                                            Save
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => setEditingDedicatedId(null)}
-                                            className="text-slate-500"
-                                          >
-                                            Cancel
-                                          </button>
-                                        </div>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <span className="font-mono font-bold text-slate-800">
-                                          {item.grid} →{" "}
-                                          <span className="text-amber-800">
-                                            {[item.service, item.size].filter(Boolean).join(" ") || "Any"}
-                                          </span>
-                                        </span>
-                                        <div className="flex gap-2">
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              setEditingDedicatedId(item.id);
-                                              setEditingDedicatedDraft({
-                                                grid: item.grid,
-                                                service: item.service || "",
-                                                size: item.size || ""
-                                              });
-                                            }}
-                                            className="text-indigo-700 hover:underline font-semibold"
-                                          >
-                                            Edit
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveDedicatedGrid(item.id)}
-                                            className="text-rose-600 hover:underline font-semibold"
-                                          >
-                                            Remove
-                                          </button>
-                                        </div>
-                                      </>
-                                    )}
-                                  </div>
-                                ))
-                              )}
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      if (cardDef.id === "services") {
-                        return (
-                          <div
-                            key={cardDef.id}
-                            className="bg-white border border-slate-200/90 border-l-4 border-l-emerald-600 rounded-xl p-4 shadow-sm space-y-3"
-                          >
-                            <h3 className="text-base font-bold text-slate-900">
-                              Services &amp; Times
-                            </h3>
-                            <form onSubmit={handleAddService} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                              <input
-                                type="text"
-                                value={newServiceName}
-                                onChange={(e) => setNewServiceName(e.target.value)}
-                                placeholder="Service (e.g. 225)"
-                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold uppercase text-slate-900"
-                              />
-                              <input
-                                type="text"
-                                value={newServiceArrival}
-                                onChange={(e) => setNewServiceArrival(e.target.value)}
-                                placeholder="Arrival"
-                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
-                              />
-                              <input
-                                type="text"
-                                value={newServiceCutoff}
-                                onChange={(e) => setNewServiceCutoff(e.target.value)}
-                                placeholder="Cut-Off"
-                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
-                              />
-                              <input
-                                type="text"
-                                value={newServiceDeparture}
-                                onChange={(e) => setNewServiceDeparture(e.target.value)}
-                                placeholder="Departure"
-                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
-                              />
-                              <div className="col-span-2 sm:col-span-4 flex items-center justify-between">
-                                <label className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
-                                  <input
-                                    type="checkbox"
-                                    checked={newServiceWeekendRuns}
-                                    onChange={(e) => setNewServiceWeekendRuns(e.target.checked)}
-                                  />
-                                  Runs on Weekends
-                                </label>
+                  {/* SUB-TAB: CONTROLS */}
+                  {yardSubTab === "controls" && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-sm">
+                      {visibleYardControlCards.map((cardDef) => {
+                        if (cardDef.id === "banner") {
+                          return (
+                            <div
+                              key={cardDef.id}
+                              className="bg-white border border-slate-200/90 border-l-4 border-l-amber-500 rounded-xl p-4 shadow-sm space-y-3"
+                            >
+                              <h3 className="text-base font-bold text-slate-900">
+                                Yard Banner, Reminders &amp; Export
+                              </h3>
+                              <form onSubmit={handleSaveNotification} className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={notificationInput}
+                                  onChange={(e) => setNotificationInput(e.target.value)}
+                                  placeholder="Top yard banner announcement..."
+                                  className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900"
+                                />
                                 <button
                                   type="submit"
-                                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                                  className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
                                 >
-                                  Add Service
+                                  Save Banner
+                                </button>
+                              </form>
+
+                              <div className="pt-2 border-t border-slate-200 space-y-2">
+                                <div className="font-bold text-slate-800">
+                                  Scheduled Popup Reminders
+                                </div>
+                                <form onSubmit={handleAddTimedNotification} className="space-y-2">
+                                  <input
+                                    type="text"
+                                    value={newTimedMessage}
+                                    onChange={(e) => setNewTimedMessage(e.target.value)}
+                                    placeholder="Reminder message..."
+                                    className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900"
+                                  />
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <input
+                                      type="time"
+                                      value={timeToAdd}
+                                      onChange={(e) => setTimeToAdd(e.target.value)}
+                                      className="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 font-mono text-slate-900"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (timeToAdd && !newTimedTimes.includes(timeToAdd)) {
+                                          setNewTimedTimes([...newTimedTimes, timeToAdd].sort());
+                                        }
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-xs"
+                                    >
+                                      + Add Time
+                                    </button>
+                                    {newTimedTimes.map((tm) => (
+                                      <span
+                                        key={tm}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-bold"
+                                      >
+                                        {tm}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setNewTimedTimes(
+                                              newTimedTimes.filter((t) => t !== tm)
+                                            )
+                                          }
+                                          className="text-rose-600"
+                                        >
+                                          ×
+                                        </button>
+                                      </span>
+                                    ))}
+                                    <button
+                                      type="submit"
+                                      className="ml-auto px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold text-xs"
+                                    >
+                                      Add Reminder
+                                    </button>
+                                  </div>
+                                </form>
+
+                                <div className="space-y-1 max-h-32 overflow-y-auto">
+                                  {timedNotifications.map((n) => (
+                                    <div
+                                      key={n.id}
+                                      className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
+                                    >
+                                      <div>
+                                        <span className="font-bold text-slate-900">
+                                          {n.message}
+                                        </span>{" "}
+                                        <span className="font-mono text-indigo-700 font-semibold">
+                                          ({(n.times || []).join(", ")})
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleTimedNotif(n.id)}
+                                          className={`font-bold ${
+                                            n.enabled !== false
+                                              ? "text-emerald-700"
+                                              : "text-slate-400"
+                                          }`}
+                                        >
+                                          {n.enabled !== false ? "On" : "Off"}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteTimedNotif(n.id)}
+                                          className="text-rose-600 font-bold"
+                                        >
+                                          ×
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="pt-2 border-t border-slate-200 flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={handleExportYardExcel}
+                                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+                                >
+                                  Export Yard Excel (.xlsx)
                                 </button>
                               </div>
-                            </form>
+                            </div>
+                          );
+                        }
 
-                            <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                              {services.map((svc) => {
-                                const sched = serviceSchedules[svc] || {};
-                                return (
-                                  <div
-                                    key={svc}
-                                    className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                        if (cardDef.id === "pparks") {
+                          return (
+                            <div
+                              key={cardDef.id}
+                              className="bg-white border border-slate-200/90 border-l-4 border-l-slate-700 rounded-xl p-4 shadow-sm space-y-3"
+                            >
+                              <h3 className="text-base font-bold text-slate-900">
+                                Manage P-Parks ({pParkOptions.length})
+                              </h3>
+                              <form onSubmit={handleAddPPark} className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={newPParkInput}
+                                  onChange={(e) => setNewPParkInput(e.target.value)}
+                                  placeholder="e.g. P12"
+                                  className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
+                                />
+                                <button
+                                  type="submit"
+                                  className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold"
+                                >
+                                  Add P-Park
+                                </button>
+                              </form>
+                              <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
+                                {pParkOptions.map((pp) => (
+                                  <span
+                                    key={pp}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-300 font-mono font-bold text-slate-800"
                                   >
-                                    {editingServiceName === svc ? (
-                                      <div className="space-y-2">
-                                        <div className="font-bold text-slate-900">Editing {svc}</div>
-                                        <div className="grid grid-cols-3 gap-1.5">
-                                          <input
-                                            type="text"
-                                            value={editingServiceDraft.arrival || ""}
-                                            onChange={(e) =>
-                                              setEditingServiceDraft({
-                                                ...editingServiceDraft,
-                                                arrival: e.target.value
-                                              })
-                                            }
-                                            placeholder="Arrival"
-                                            className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
-                                          />
-                                          <input
-                                            type="text"
-                                            value={editingServiceDraft.cutoff || ""}
-                                            onChange={(e) =>
-                                              setEditingServiceDraft({
-                                                ...editingServiceDraft,
-                                                cutoff: e.target.value
-                                              })
-                                            }
-                                            placeholder="Cut-Off"
-                                            className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
-                                          />
-                                          <input
-                                            type="text"
-                                            value={editingServiceDraft.departure || ""}
-                                            onChange={(e) =>
-                                              setEditingServiceDraft({
-                                                ...editingServiceDraft,
-                                                departure: e.target.value
-                                              })
-                                            }
-                                            placeholder="Departure"
-                                            className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
-                                          />
-                                        </div>
-                                        <div className="flex items-center justify-between">
-                                          <label className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                                    {pp}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemovePPark(pp)}
+                                      className="text-slate-400 hover:text-rose-600"
+                                    >
+                                      ×
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (cardDef.id === "grids") {
+                          return (
+                            <div
+                              key={cardDef.id}
+                              className="bg-white border border-slate-200/90 border-l-4 border-l-sky-600 rounded-xl p-4 shadow-sm space-y-3"
+                            >
+                              <h3 className="text-base font-bold text-slate-900">
+                                Manage Grids ({availableGrids.length})
+                              </h3>
+                              <form onSubmit={handleAddAvailableGrid} className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={newAvailableGridInput}
+                                  onChange={(e) => setNewAvailableGridInput(e.target.value)}
+                                  placeholder="e.g. X43"
+                                  className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
+                                />
+                                <button
+                                  type="submit"
+                                  className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold"
+                                >
+                                  Add Grid
+                                </button>
+                              </form>
+                              <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto">
+                                {availableGrids.map((gCode) => (
+                                  <span
+                                    key={gCode}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-300 font-mono font-bold text-slate-800"
+                                  >
+                                    {gCode}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveAvailableGrid(gCode)}
+                                      className="text-slate-400 hover:text-rose-600"
+                                    >
+                                      ×
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (cardDef.id === "customGrids") {
+                          return (
+                            <div
+                              key={cardDef.id}
+                              className="bg-white border border-slate-200/90 border-l-4 border-l-indigo-600 rounded-xl p-4 shadow-sm space-y-3"
+                            >
+                              <h3 className="text-base font-bold text-slate-900">
+                                Assign P-Park to Grid
+                              </h3>
+                              <form onSubmit={handleAddCustomGrid} className="flex flex-wrap gap-2">
+                                <input
+                                  type="text"
+                                  value={newCustomGrid}
+                                  onChange={(e) => setNewCustomGrid(e.target.value)}
+                                  placeholder="Grid (e.g. X15)"
+                                  className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
+                                />
+                                <select
+                                  value={newCustomPPark}
+                                  onChange={(e) => setNewCustomPPark(e.target.value)}
+                                  className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-slate-900"
+                                >
+                                  {pParkOptions.map((pp) => (
+                                    <option key={pp} value={pp}>
+                                      {pp}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="submit"
+                                  className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
+                                >
+                                  Assign
+                                </button>
+                              </form>
+
+                              <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                                {customGrids.length === 0 ? (
+                                  <div className="text-slate-400 italic">
+                                    No custom P-Park overrides set.
+                                  </div>
+                                ) : (
+                                  customGrids.map((item) => (
+                                    <div
+                                      key={item.id}
+                                      className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5"
+                                    >
+                                      {editingCustomGridId === item.id ? (
+                                        <>
+                                          <div className="flex items-center gap-1.5">
                                             <input
-                                              type="checkbox"
-                                              checked={Boolean(editingServiceDraft.weekendRuns)}
+                                              type="text"
+                                              value={editingCustomGridDraft.grid}
                                               onChange={(e) =>
-                                                setEditingServiceDraft({
-                                                  ...editingServiceDraft,
-                                                  weekendRuns: e.target.checked
+                                                setEditingCustomGridDraft({
+                                                  ...editingCustomGridDraft,
+                                                  grid: e.target.value
                                                 })
                                               }
+                                              className="w-20 bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-slate-900"
                                             />
-                                            Weekend Runs
-                                          </label>
+                                            <select
+                                              value={editingCustomGridDraft.pPark}
+                                              onChange={(e) =>
+                                                setEditingCustomGridDraft({
+                                                  ...editingCustomGridDraft,
+                                                  pPark: e.target.value
+                                                })
+                                              }
+                                              className="w-24 bg-white border border-slate-300 rounded px-2 py-1 font-mono text-slate-900"
+                                            >
+                                              {pParkOptions.map((pp) => (
+                                                <option key={pp} value={pp}>
+                                                  {pp}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </div>
                                           <div className="flex gap-2">
                                             <button
                                               type="button"
-                                              onClick={() => handleSaveEditService(svc)}
+                                              onClick={() => handleSaveEditCustomGrid(item.id)}
                                               className="text-emerald-700 font-bold"
                                             >
                                               Save
                                             </button>
                                             <button
                                               type="button"
-                                              onClick={() => setEditingServiceName(null)}
+                                              onClick={() => setEditingCustomGridId(null)}
                                               className="text-slate-500"
                                             >
                                               Cancel
                                             </button>
                                           </div>
-                                        </div>
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center justify-between gap-2">
-                                        <div>
-                                          <span className="font-bold text-slate-900 mr-2">{svc}</span>
-                                          <span className="text-slate-600 font-mono text-xs">
-                                            Arr: {sched.arrival || "--"} • Cut: {sched.cutoff || "--"} • Dep:{" "}
-                                            {sched.departure || "--"}
+                                        </>
+                                      ) : (
+                                        <>
+                                          <span className="font-mono font-bold text-slate-800">
+                                            {item.grid} →{" "}
+                                            <span className="text-indigo-700">{item.pPark}</span>
                                           </span>
-                                        </div>
-                                        <div className="flex gap-2 shrink-0">
-                                          <button
-                                            type="button"
-                                            onClick={() => handleStartEditService(svc)}
-                                            className="text-indigo-700 hover:underline font-semibold"
-                                          >
-                                            Edit
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveService(svc)}
-                                            className="text-rose-600 hover:underline font-semibold"
-                                          >
-                                            Remove
-                                          </button>
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
+                                          <div className="flex gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingCustomGridId(item.id);
+                                                setEditingCustomGridDraft({
+                                                  grid: item.grid,
+                                                  pPark: item.pPark
+                                                });
+                                              }}
+                                              className="text-indigo-700 hover:underline font-semibold"
+                                            >
+                                              Edit
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemoveCustomGrid(item.id)}
+                                              className="text-rose-600 hover:underline font-semibold"
+                                            >
+                                              Remove
+                                            </button>
+                                          </div>
+                                        </>
+                                      )}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      }
+                          );
+                        }
 
-                      return null;
-                    })}
-                  </div>
-                )}
+                        if (cardDef.id === "dedicatedGrids") {
+                          return (
+                            <div
+                              key={cardDef.id}
+                              className="bg-white border border-slate-200/90 border-l-4 border-l-amber-500 rounded-xl p-4 shadow-sm space-y-3"
+                            >
+                              <h3 className="text-base font-bold text-slate-900">
+                                Assign Dedicated Grids to a Service
+                              </h3>
+                              <form onSubmit={handleAddDedicatedGrid} className="flex flex-wrap gap-2">
+                                <input
+                                  type="text"
+                                  value={newDedicatedGrid}
+                                  onChange={(e) => setNewDedicatedGrid(e.target.value)}
+                                  placeholder="Grid (e.g. X10)"
+                                  className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
+                                />
+                                <select
+                                  value={newDedicatedService}
+                                  onChange={(e) => setNewDedicatedService(e.target.value)}
+                                  className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-900"
+                                >
+                                  <option value="">Any Service</option>
+                                  {services.map((svc) => (
+                                    <option key={svc} value={svc}>
+                                      {svc}
+                                    </option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={newDedicatedSize}
+                                  onChange={(e) => setNewDedicatedSize(e.target.value)}
+                                  className="w-24 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-900"
+                                >
+                                  <option value="">Any Size</option>
+                                  {YARD_SIZES.map((sz) => (
+                                    <option key={sz} value={sz}>
+                                      {sz}
+                                    </option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="submit"
+                                  className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
+                                >
+                                  Assign Rule
+                                </button>
+                              </form>
 
-                {/* SUB-TAB: HISTORY */}
-                {yardSubTab === "history" && (
-                  <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-sm space-y-3 text-sm">
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-                      <h3 className="text-base font-bold text-slate-900">
-                        Recent Yard Activity ({history.length})
-                      </h3>
+                              <div className="space-y-1.5 max-h-44 overflow-y-auto">
+                                {dedicatedGrids.length === 0 ? (
+                                  <div className="text-slate-400 italic">No dedicated grid rules set.</div>
+                                ) : (
+                                  dedicatedGrids.map((item) => (
+                                    <div
+                                      key={item.id}
+                                      className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5"
+                                    >
+                                      {editingDedicatedId === item.id ? (
+                                        <>
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <input
+                                              type="text"
+                                              value={editingDedicatedDraft.grid}
+                                              onChange={(e) =>
+                                                setEditingDedicatedDraft({
+                                                  ...editingDedicatedDraft,
+                                                  grid: e.target.value
+                                                })
+                                              }
+                                              className="w-20 bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-slate-900"
+                                            />
+                                            <select
+                                              value={editingDedicatedDraft.service}
+                                              onChange={(e) =>
+                                                setEditingDedicatedDraft({
+                                                  ...editingDedicatedDraft,
+                                                  service: e.target.value
+                                                })
+                                              }
+                                              className="w-24 bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
+                                            >
+                                              <option value="">Any Service</option>
+                                              {services.map((svc) => (
+                                                <option key={svc} value={svc}>
+                                                  {svc}
+                                                </option>
+                                              ))}
+                                            </select>
+                                            <select
+                                              value={editingDedicatedDraft.size}
+                                              onChange={(e) =>
+                                                setEditingDedicatedDraft({
+                                                  ...editingDedicatedDraft,
+                                                  size: e.target.value
+                                                })
+                                              }
+                                              className="w-20 bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
+                                            >
+                                              <option value="">Any Size</option>
+                                              {YARD_SIZES.map((sz) => (
+                                                <option key={sz} value={sz}>
+                                                  {sz}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          </div>
+                                          <div className="flex gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleSaveEditDedicatedGrid(item.id)}
+                                              className="text-emerald-700 font-bold"
+                                            >
+                                              Save
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingDedicatedId(null)}
+                                              className="text-slate-500"
+                                            >
+                                              Cancel
+                                            </button>
+                                          </div>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <span className="font-mono font-bold text-slate-800">
+                                            {item.grid} →{" "}
+                                            <span className="text-amber-800">
+                                              {[item.service, item.size].filter(Boolean).join(" ") || "Any"}
+                                            </span>
+                                          </span>
+                                          <div className="flex gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingDedicatedId(item.id);
+                                                setEditingDedicatedDraft({
+                                                  grid: item.grid,
+                                                  service: item.service || "",
+                                                  size: item.size || ""
+                                                });
+                                              }}
+                                              className="text-indigo-700 hover:underline font-semibold"
+                                            >
+                                              Edit
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemoveDedicatedGrid(item.id)}
+                                              className="text-rose-600 hover:underline font-semibold"
+                                            >
+                                              Remove
+                                            </button>
+                                          </div>
+                                        </>
+                                      )}
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (cardDef.id === "services") {
+                          return (
+                            <div
+                              key={cardDef.id}
+                              className="bg-white border border-slate-200/90 border-l-4 border-l-emerald-600 rounded-xl p-4 shadow-sm space-y-3"
+                            >
+                              <h3 className="text-base font-bold text-slate-900">
+                                Services &amp; Times
+                              </h3>
+                              <form onSubmit={handleAddService} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <input
+                                  type="text"
+                                  value={newServiceName}
+                                  onChange={(e) => setNewServiceName(e.target.value)}
+                                  placeholder="Service (e.g. 225)"
+                                  className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold uppercase text-slate-900"
+                                />
+                                <input
+                                  type="text"
+                                  value={newServiceArrival}
+                                  onChange={(e) => setNewServiceArrival(e.target.value)}
+                                  placeholder="Arrival"
+                                  className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
+                                />
+                                <input
+                                  type="text"
+                                  value={newServiceCutoff}
+                                  onChange={(e) => setNewServiceCutoff(e.target.value)}
+                                  placeholder="Cut-Off"
+                                  className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
+                                />
+                                <input
+                                  type="text"
+                                  value={newServiceDeparture}
+                                  onChange={(e) => setNewServiceDeparture(e.target.value)}
+                                  placeholder="Departure"
+                                  className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
+                                />
+                                <div className="col-span-2 sm:col-span-4 flex items-center justify-between">
+                                  <label className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                                    <input
+                                      type="checkbox"
+                                      checked={newServiceWeekendRuns}
+                                      onChange={(e) => setNewServiceWeekendRuns(e.target.checked)}
+                                    />
+                                    Runs on Weekends
+                                  </label>
+                                  <button
+                                    type="submit"
+                                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                                  >
+                                    Add Service
+                                  </button>
+                                </div>
+                              </form>
+
+                              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                                {services.map((svc) => {
+                                  const sched = serviceSchedules[svc] || {};
+                                  return (
+                                    <div
+                                      key={svc}
+                                      className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                                    >
+                                      {editingServiceName === svc ? (
+                                        <div className="space-y-2">
+                                          <div className="font-bold text-slate-900">Editing {svc}</div>
+                                          <div className="grid grid-cols-3 gap-1.5">
+                                            <input
+                                              type="text"
+                                              value={editingServiceDraft.arrival || ""}
+                                              onChange={(e) =>
+                                                setEditingServiceDraft({
+                                                  ...editingServiceDraft,
+                                                  arrival: e.target.value
+                                                })
+                                              }
+                                              placeholder="Arrival"
+                                              className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
+                                            />
+                                            <input
+                                              type="text"
+                                              value={editingServiceDraft.cutoff || ""}
+                                              onChange={(e) =>
+                                                setEditingServiceDraft({
+                                                  ...editingServiceDraft,
+                                                  cutoff: e.target.value
+                                                })
+                                              }
+                                              placeholder="Cut-Off"
+                                              className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
+                                            />
+                                            <input
+                                              type="text"
+                                              value={editingServiceDraft.departure || ""}
+                                              onChange={(e) =>
+                                                setEditingServiceDraft({
+                                                  ...editingServiceDraft,
+                                                  departure: e.target.value
+                                                })
+                                              }
+                                              placeholder="Departure"
+                                              className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
+                                            />
+                                          </div>
+                                          <div className="flex items-center justify-between">
+                                            <label className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                                              <input
+                                                type="checkbox"
+                                                checked={Boolean(editingServiceDraft.weekendRuns)}
+                                                onChange={(e) =>
+                                                  setEditingServiceDraft({
+                                                    ...editingServiceDraft,
+                                                    weekendRuns: e.target.checked
+                                                  })
+                                                }
+                                              />
+                                              Weekend Runs
+                                            </label>
+                                            <div className="flex gap-2">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleSaveEditService(svc)}
+                                                className="text-emerald-700 font-bold"
+                                              >
+                                                Save
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingServiceName(null)}
+                                                className="text-slate-500"
+                                              >
+                                                Cancel
+                                              </button>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="flex items-center justify-between gap-2">
+                                          <div>
+                                            <span className="font-bold text-slate-900 mr-2">{svc}</span>
+                                            <span className="text-slate-600 font-mono text-xs">
+                                              Arr: {sched.arrival || "--"} • Cut: {sched.cutoff || "--"} • Dep:{" "}
+                                              {sched.departure || "--"}
+                                            </span>
+                                          </div>
+                                          <div className="flex gap-2 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleStartEditService(svc)}
+                                              className="text-indigo-700 hover:underline font-semibold"
+                                            >
+                                              Edit
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemoveService(svc)}
+                                              className="text-rose-600 hover:underline font-semibold"
+                                            >
+                                              Remove
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        return null;
+                      })}
                     </div>
-                    <div className="divide-y divide-slate-200 max-h-[65vh] overflow-y-auto">
-                      {history.length === 0 ? (
-                        <div className="py-6 text-center text-slate-400">No activity logged yet.</div>
-                      ) : (
-                        history.map((h) => (
-                          <div
-                            key={h.id}
-                            className="py-2 flex flex-wrap items-center justify-between gap-2"
-                          >
-                            <div>
-                              <span className="font-mono font-bold text-indigo-700 mr-2">
-                                [{h.type}]
-                              </span>
-                              <span className="text-slate-900 font-semibold">
-                                Line #{h.line} • Grid: {h.grid || "--"} • Service: {h.service || "--"}
-                              </span>
-                              {h.to && (
-                                <span className="text-slate-600 ml-2">
-                                  ({h.from ? `${h.from} → ` : ""}
-                                  {h.to})
+                  )}
+
+                  {/* SUB-TAB: HISTORY */}
+                  {yardSubTab === "history" && (
+                    <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-sm space-y-3 text-sm">
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                        <h3 className="text-base font-bold text-slate-900">
+                          Recent Yard Activity ({history.length})
+                        </h3>
+                      </div>
+                      <div className="divide-y divide-slate-200 max-h-[65vh] overflow-y-auto">
+                        {history.length === 0 ? (
+                          <div className="py-6 text-center text-slate-400">No activity logged yet.</div>
+                        ) : (
+                          history.map((h) => (
+                            <div
+                              key={h.id}
+                              className="py-2 flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <div>
+                                <span className="font-mono font-bold text-indigo-700 mr-2">
+                                  [{h.type}]
                                 </span>
-                              )}
+                                <span className="text-slate-900 font-semibold">
+                                  Line #{h.line} • Grid: {h.grid || "--"} • Service: {h.service || "--"}
+                                </span>
+                                {h.to && (
+                                  <span className="text-slate-600 ml-2">
+                                    ({h.from ? `${h.from} → ` : ""}
+                                    {h.to})
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono text-xs text-slate-500">
+                                {h.timestamp}
+                              </span>
                             </div>
-                            <span className="font-mono text-xs text-slate-500">
-                              {h.timestamp}
-                            </span>
-                          </div>
-                        ))
-                      )}
+                          ))
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
                 </main>
               </div>
             )}
@@ -8081,7 +8155,7 @@
                                                   </span>
                                                 </div>
 
-                                                <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                                                <div className="space-y-1.5">
                                                   {genGridList.length === 0 ? (
                                                     <div className="text-xs text-slate-400 italic py-2">
                                                       No generators in Gen Grid.
@@ -8178,7 +8252,7 @@
                                                   </span>
                                                 </div>
 
-                                                <div className="space-y-2 max-h-64 overflow-y-auto">
+                                                <div className="space-y-2">
                                                   {repairBayList.length === 0 ? (
                                                     <div className="text-xs text-slate-400 italic py-2">
                                                       No generators in Repair Bay.
@@ -8679,9 +8753,7 @@
                                       <input
                                         type="text"
                                         value={lateBatchForm.vessel}
-                                        onChange={(e) =>
-                                          setLateBatchForm({ ...lateBatchForm, vessel: e.target.value })
-                                        }
+                                        onChange={(e) => handleLateVesselChange(e.target.value)}
                                         placeholder="VESSEL"
                                         className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 uppercase font-bold"
                                       />
@@ -8694,9 +8766,7 @@
                                       <input
                                         type="text"
                                         value={lateBatchForm.voyage}
-                                        onChange={(e) =>
-                                          setLateBatchForm({ ...lateBatchForm, voyage: e.target.value })
-                                        }
+                                        onChange={(e) => handleLateVoyageChange(e.target.value)}
                                         placeholder="VOY"
                                         className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono uppercase"
                                       />
@@ -10322,6 +10392,7 @@
                                 </label>
                               </div>
                             </div>
+
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                               {[
                                 { key: "handoverSections", title: "Handover Sections" },
