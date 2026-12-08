@@ -3981,6 +3981,8 @@
           id: `gen-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           unit,
           note: zoneType === "repairBay" ? newRepairFaultInput.trim() : "",
+          fuelLevel: "",
+          fuelUpdatedAt: "",
           updatedAt: getCurrent24HourTimestamp()
         };
 
@@ -4078,6 +4080,32 @@
             g.id === genId ? { ...g, note: nextNote } : g
           )
         };
+        saveGeneratorFleet(nextFleet);
+      };
+
+      const handleUpdateGeneratorFuel = (genId, fromZone, fromPairId, nextFuelLevel) => {
+        const cleanFuel = String(nextFuelLevel || "");
+        const ts = cleanFuel.trim() ? getCurrent24HourTimestamp() : "";
+        const nextFleet = {
+          genGrid: [...(generatorFleetState.genGrid || [])],
+          repairBay: [...(generatorFleetState.repairBay || [])],
+          trainRakes: { ...(generatorFleetState.trainRakes || {}) }
+        };
+
+        if (fromZone === "genGrid") {
+          nextFleet.genGrid = nextFleet.genGrid.map((g) =>
+            g.id === genId ? { ...g, fuelLevel: cleanFuel, fuelUpdatedAt: ts } : g
+          );
+        } else if (fromZone === "repairBay") {
+          nextFleet.repairBay = nextFleet.repairBay.map((g) =>
+            g.id === genId ? { ...g, fuelLevel: cleanFuel, fuelUpdatedAt: ts } : g
+          );
+        } else if (fromZone === "train" && fromPairId) {
+          nextFleet.trainRakes[fromPairId] = (nextFleet.trainRakes[fromPairId] || []).map((g) =>
+            g.id === genId ? { ...g, fuelLevel: cleanFuel, fuelUpdatedAt: ts } : g
+          );
+        }
+
         saveGeneratorFleet(nextFleet);
       };
 
@@ -8062,23 +8090,49 @@
                                                     genGridList.map((g) => (
                                                       <div
                                                         key={g.id}
-                                                        className="bg-slate-50/80 border border-slate-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1.5"
+                                                        className="bg-slate-50/80 border border-slate-200 rounded-lg px-2.5 py-1.5 space-y-1.5"
                                                       >
-                                                        <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-mono tabular-nums font-bold text-emerald-900 text-xs">
-                                                          {g.unit}
-                                                        </span>
-                                                        <div className="flex items-center gap-1">
-                                                          {renderMoveSelect(g, "genGrid")}
-                                                          <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                              handleRemoveGenerator(g.id, "genGrid")
+                                                        <div className="flex items-center justify-between gap-1.5">
+                                                          <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 font-mono tabular-nums font-bold text-emerald-900 text-xs">
+                                                            {g.unit}
+                                                          </span>
+                                                          <div className="flex items-center gap-1">
+                                                            {renderMoveSelect(g, "genGrid")}
+                                                            <button
+                                                              type="button"
+                                                              onClick={() =>
+                                                                handleRemoveGenerator(g.id, "genGrid")
+                                                              }
+                                                              className="text-slate-400 hover:text-rose-600 font-bold px-1 rounded transition"
+                                                              title="Remove generator"
+                                                            >
+                                                              ×
+                                                            </button>
+                                                          </div>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-1.5">
+                                                          <input
+                                                            type="text"
+                                                            value={g.fuelLevel || ""}
+                                                            onChange={(e) =>
+                                                              handleUpdateGeneratorFuel(
+                                                                g.id,
+                                                                "genGrid",
+                                                                null,
+                                                                e.target.value
+                                                              )
                                                             }
-                                                            className="text-slate-400 hover:text-rose-600 font-bold px-1 rounded transition"
-                                                            title="Remove generator"
-                                                          >
-                                                            ×
-                                                          </button>
+                                                            placeholder="Fuel (Full, 75%, 3/4, Needs Fuel)..."
+                                                            className="flex-1 min-w-0 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px] font-medium text-slate-800 focus:outline-none focus:border-emerald-500"
+                                                          />
+                                                          {g.fuelUpdatedAt && (
+                                                            <span
+                                                              className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0"
+                                                              title="Fuel level last updated"
+                                                            >
+                                                              {g.fuelUpdatedAt}
+                                                            </span>
+                                                          )}
                                                         </div>
                                                       </div>
                                                     ))
@@ -8151,6 +8205,30 @@
                                                               ×
                                                             </button>
                                                           </div>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-1.5">
+                                                          <input
+                                                            type="text"
+                                                            value={g.fuelLevel || ""}
+                                                            onChange={(e) =>
+                                                              handleUpdateGeneratorFuel(
+                                                                g.id,
+                                                                "repairBay",
+                                                                null,
+                                                                e.target.value
+                                                              )
+                                                            }
+                                                            placeholder="Fuel (Full, 75%, 3/4, Needs Fuel)..."
+                                                            className="flex-1 min-w-0 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px] font-medium text-slate-800 focus:outline-none focus:border-rose-500"
+                                                          />
+                                                          {g.fuelUpdatedAt && (
+                                                            <span
+                                                              className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0"
+                                                              title="Fuel level last updated"
+                                                            >
+                                                              {g.fuelUpdatedAt}
+                                                            </span>
+                                                          )}
                                                         </div>
                                                         <input
                                                           type="text"
@@ -8358,26 +8436,52 @@
                                                           rakeGens.map((g) => (
                                                             <div
                                                               key={g.id}
-                                                              className="flex items-center justify-between gap-1 bg-white border border-slate-200 rounded-lg px-2 py-1 shadow-2xs"
+                                                              className="bg-white border border-slate-200 rounded-lg px-2 py-1.5 space-y-1 shadow-2xs"
                                                             >
-                                                              <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 font-mono tabular-nums font-bold text-indigo-900 text-xs">
-                                                                {g.unit}
-                                                              </span>
-                                                              <div className="flex items-center gap-1">
-                                                                {renderMoveSelect(g, "train", pair.id)}
-                                                                <button
-                                                                  type="button"
-                                                                  onClick={() =>
-                                                                    handleRemoveGenerator(
+                                                              <div className="flex items-center justify-between gap-1">
+                                                                <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 font-mono tabular-nums font-bold text-indigo-900 text-xs">
+                                                                  {g.unit}
+                                                                </span>
+                                                                <div className="flex items-center gap-1">
+                                                                  {renderMoveSelect(g, "train", pair.id)}
+                                                                  <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                      handleRemoveGenerator(
+                                                                        g.id,
+                                                                        "train",
+                                                                        pair.id
+                                                                      )
+                                                                    }
+                                                                    className="text-slate-400 hover:text-rose-600 font-bold px-1 rounded transition"
+                                                                  >
+                                                                    ×
+                                                                  </button>
+                                                                </div>
+                                                              </div>
+                                                              <div className="flex items-center justify-between gap-1.5">
+                                                                <input
+                                                                  type="text"
+                                                                  value={g.fuelLevel || ""}
+                                                                  onChange={(e) =>
+                                                                    handleUpdateGeneratorFuel(
                                                                       g.id,
                                                                       "train",
-                                                                      pair.id
+                                                                      pair.id,
+                                                                      e.target.value
                                                                     )
                                                                   }
-                                                                  className="text-slate-400 hover:text-rose-600 font-bold px-1 rounded transition"
-                                                                >
-                                                                  ×
-                                                                </button>
+                                                                  placeholder="Fuel (Full, 75%, 3/4, Needs Fuel)..."
+                                                                  className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded px-2 py-0.5 text-[11px] font-medium text-slate-800 focus:bg-white focus:outline-none focus:border-indigo-500"
+                                                                />
+                                                                {g.fuelUpdatedAt && (
+                                                                  <span
+                                                                    className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0"
+                                                                    title="Fuel level last updated"
+                                                                  >
+                                                                    {g.fuelUpdatedAt}
+                                                                  </span>
+                                                                )}
                                                               </div>
                                                             </div>
                                                           ))
@@ -9941,12 +10045,19 @@
                       <div className="font-extrabold uppercase">Generators Summary</div>
                       <div>
                         <strong>Gen Grid:</strong>{" "}
-                        {(generatorFleetState.genGrid || []).map((g) => g.unit).join(", ") || "None"}
+                        {(generatorFleetState.genGrid || [])
+                          .map((g) => `${g.unit}${g.fuelLevel ? ` [Fuel: ${g.fuelLevel}]` : ""}`)
+                          .join(", ") || "None"}
                       </div>
                       <div>
                         <strong>Repair Bay:</strong>{" "}
                         {(generatorFleetState.repairBay || [])
-                          .map((g) => `${g.unit}${g.note ? ` (${g.note})` : ""}`)
+                          .map(
+                            (g) =>
+                              `${g.unit}${g.fuelLevel ? ` [Fuel: ${g.fuelLevel}]` : ""}${
+                                g.note ? ` (${g.note})` : ""
+                              }`
+                          )
                           .join(", ") || "None"}
                       </div>
                       <div>
@@ -9955,7 +10066,14 @@
                           .map((p) => {
                             const gens = generatorFleetState.trainRakes?.[p.id] || [];
                             return `${p.effectiveInbound}⇄${p.effectiveOutbound}: ${
-                              gens.length > 0 ? gens.map((g) => g.unit).join(", ") : "None"
+                              gens.length > 0
+                                ? gens
+                                    .map(
+                                      (g) =>
+                                        `${g.unit}${g.fuelLevel ? ` [Fuel: ${g.fuelLevel}]` : ""}`
+                                    )
+                                    .join(", ")
+                                : "None"
                             }`;
                           })
                           .join(" | ")}
