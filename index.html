@@ -2008,7 +2008,7 @@
       const [rows, setRows] = useState(INITIAL_YARD_ROWS);
       const [services, setServices] = useState(DEFAULT_YARD_SERVICES);
       const [serviceSchedules, setServiceSchedules] = useState(DEFAULT_SERVICE_SCHEDULES);
-      const [groupByService, setGroupByService] = useState(false);
+      const [groupByService, setGroupByService] = useState(true);
       const [queryServiceName, setQueryServiceName] = useState("");
       const [availableGrids, setAvailableGrids] = useState(() => sortGridCodes(ALL_X_GRID_CODES));
       const [pParkOptions, setPParkOptions] = useState(() => sortGridCodes(INITIAL_P_PARK_OPTIONS));
