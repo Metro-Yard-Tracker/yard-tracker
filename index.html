@@ -2107,7 +2107,6 @@
       const [services, setServices] = useState(DEFAULT_YARD_SERVICES);
       const [serviceSchedules, setServiceSchedules] = useState(DEFAULT_SERVICE_SCHEDULES);
       const [groupByService, setGroupByService] = useState(true);
-      const [queryServiceName, setQueryServiceName] = useState("");
       const [availableGrids, setAvailableGrids] = useState(() => sortGridCodes(ALL_X_GRID_CODES));
       const [pParkOptions, setPParkOptions] = useState(() => sortGridCodes(INITIAL_P_PARK_OPTIONS));
       const [gridZones, setGridZones] = useState(DEFAULT_GRID_ZONES);
@@ -3549,11 +3548,6 @@
         }
         return base;
       }, [rows, selectedServiceFilters, groupByService]);
-
-      const queryScheduleObj = useMemo(() => {
-        if (!queryServiceName) return null;
-        return serviceSchedules[queryServiceName] || null;
-      }, [queryServiceName, serviceSchedules]);
 
       // =========================================================================
       // HANDOVER COMPUTED DATA & HANDLERS
@@ -5660,35 +5654,6 @@
                   {/* SUB-TAB: GRID TRACKER */}
                   {yardSubTab === "tracker" && (
                     <div className="space-y-3">
-                      {/* Service Quick Schedule Lookup Bar */}
-                      <div className="bg-white border border-slate-200/90 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                            Service Schedule Lookup
-                          </span>
-                          <select
-                            value={queryServiceName}
-                            onChange={(e) => setQueryServiceName(e.target.value)}
-                            className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-slate-500"
-                          >
-                            <option value="">Select service...</option>
-                            {services.map((svc) => (
-                              <option key={svc} value={svc}>
-                                Service {svc}
-                              </option>
-                            ))}
-                          </select>
-                          {queryServiceName && (
-                            <span className="text-slate-700 font-mono tabular-nums text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1">
-                              Arr: <strong className="text-slate-900">{queryScheduleObj?.arrival || "--"}</strong> • Cut:{" "}
-                              <strong className="text-rose-700">{queryScheduleObj?.cutoff || "--"}</strong> • Dep:{" "}
-                              <strong className="text-indigo-700">{queryScheduleObj?.departure || "--"}</strong>
-                              {queryScheduleObj?.weekendRuns === false ? " • Weekday Only" : ""}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
                       {/* Main Yard Grid Tracker Table */}
                       <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm">
                         <div className="overflow-x-auto">
@@ -5733,22 +5698,73 @@
                                       (r) => (r.service || "__UNASSIGNED__") === svcKey
                                     ).length
                                   : 0;
+                                const groupSchedule =
+                                  row.service && serviceSchedules[row.service]
+                                    ? serviceSchedules[row.service]
+                                    : null;
+                                const scheduleBadges = [];
+                                if (groupSchedule) {
+                                  if (groupSchedule.arrival && groupSchedule.arrival.trim()) {
+                                    scheduleBadges.push({
+                                      label: `Arr: ${groupSchedule.arrival.trim()}`,
+                                      cls: "bg-teal-50 text-teal-900 border-teal-300"
+                                    });
+                                  }
+                                  if (groupSchedule.cutoff && groupSchedule.cutoff.trim()) {
+                                    scheduleBadges.push({
+                                      label: `Cut-Off: ${groupSchedule.cutoff.trim()}`,
+                                      cls: "bg-rose-50 text-rose-900 border-rose-300"
+                                    });
+                                  }
+                                  if (groupSchedule.departure && groupSchedule.departure.trim()) {
+                                    scheduleBadges.push({
+                                      label: `Dep: ${groupSchedule.departure.trim()}`,
+                                      cls: "bg-indigo-50 text-indigo-900 border-indigo-300"
+                                    });
+                                  }
+                                  if (groupSchedule.weekendRuns === false) {
+                                    scheduleBadges.push({
+                                      label: "Weekday Only",
+                                      cls: "bg-amber-50 text-amber-900 border-amber-300"
+                                    });
+                                  }
+                                  if (groupSchedule.notes && groupSchedule.notes.trim()) {
+                                    scheduleBadges.push({
+                                      label: groupSchedule.notes.trim(),
+                                      cls: "bg-white text-slate-700 border-slate-300"
+                                    });
+                                  }
+                                }
 
                                 return (
                                   <ReactGlobal.Fragment key={row.id}>
                                     {showServiceBanner && (
                                       <tr className={`border-y ${svcTheme.headerBg}`}>
                                         <td colSpan={visibleYardColumns.length + 1} className="py-2 px-4">
-                                          <div className="flex items-center justify-between text-xs">
-                                            <div className="flex items-center gap-2">
-                                              <span className={`w-2.5 h-2.5 rounded-full ${svcTheme.dotClass}`} />
-                                              <span className="font-bold tracking-wide uppercase text-slate-800">
-                                                {row.service ? `Service ${row.service}` : "Unassigned Service"}
-                                              </span>
-                                              {row.service && (
-                                                <span className={`px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${svcTheme.badgeClass}`}>
-                                                  {row.service}
+                                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <div className="space-y-1">
+                                              <div className="flex flex-wrap items-center gap-2">
+                                                <span className={`w-2.5 h-2.5 rounded-full ${svcTheme.dotClass}`} />
+                                                <span className="font-bold tracking-wide uppercase text-slate-800">
+                                                  {row.service ? `Service ${row.service}` : "Unassigned Service"}
                                                 </span>
+                                                {row.service && (
+                                                  <span className={`px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${svcTheme.badgeClass}`}>
+                                                    {row.service}
+                                                  </span>
+                                                )}
+                                              </div>
+                                              {scheduleBadges.length > 0 && (
+                                                <div className="flex flex-wrap items-center gap-1.5 pl-4">
+                                                  {scheduleBadges.map((b, bIdx) => (
+                                                    <span
+                                                      key={bIdx}
+                                                      className={`px-2 py-0.5 rounded-md border font-mono tabular-nums text-[11px] font-bold ${b.cls}`}
+                                                    >
+                                                      {b.label}
+                                                    </span>
+                                                  ))}
+                                                </div>
                                               )}
                                             </div>
                                             <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-300 text-slate-700 font-mono tabular-nums text-[11px] font-semibold">
