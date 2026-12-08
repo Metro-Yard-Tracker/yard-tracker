@@ -2226,6 +2226,8 @@
       const [selectedArchiveDate, setSelectedArchiveDate] = useState("");
       const [handoverSearchQuery, setHandoverSearchQuery] = useState("");
       const [taskDrafts, setTaskDrafts] = useState({});
+      const [editingTaskId, setEditingTaskId] = useState(null);
+      const [editingTaskDraft, setEditingTaskDraft] = useState({ containerRef: "", text: "", status: "Rule" });
       const [carryOverFeedback, setCarryOverFeedback] = useState("");
 
       const [vesselsByDate, setVesselsByDate] = useState({});
@@ -4498,6 +4500,41 @@
           [handoverDate]: { ...(prev[handoverDate] || {}), [catId]: updatedList }
         }));
         writeDbPath(`handover_category_tasks/${handoverDate}/${catId}`, updatedList);
+        if (editingTaskId === taskId) {
+          setEditingTaskId(null);
+        }
+      };
+
+      const handleStartEditCategoryTask = (task) => {
+        setEditingTaskId(task.id);
+        setEditingTaskDraft({
+          containerRef: task.containerRef || "",
+          text: task.text || "",
+          status: task.status || "Follow Up"
+        });
+      };
+
+      const handleSaveEditCategoryTask = (catId, taskId) => {
+        const cleanText = (editingTaskDraft.text || "").trim();
+        const cleanRef = (editingTaskDraft.containerRef || "").trim().toUpperCase();
+        if (!cleanText && !cleanRef) return;
+        const existing = getTasksForCategory(catId);
+        const updatedList = existing.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                containerRef: cleanRef,
+                text: cleanText,
+                status: editingTaskDraft.status || t.status
+              }
+            : t
+        );
+        setHandoverTasksByDate((prev) => ({
+          ...prev,
+          [handoverDate]: { ...(prev[handoverDate] || {}), [catId]: updatedList }
+        }));
+        writeDbPath(`handover_category_tasks/${handoverDate}/${catId}`, updatedList);
+        setEditingTaskId(null);
       };
 
       const handleCarryUnresolvedToNextDay = () => {
@@ -7723,10 +7760,16 @@
                                                   return (
                                                     <td
                                                       key={vCol.id}
-                                                      className="py-3 px-4 font-mono tabular-nums text-sm font-medium text-slate-700"
+                                                      className="py-3 px-4 font-mono tabular-nums text-xs sm:text-sm"
                                                     >
-                                                      {formatTimeDateHHMMDDMM(v.arriveDate, false) || "--"} /{" "}
-                                                      {formatTimeDateHHMMDDMM(v.sailDate, false) || "--"}
+                                                      <div className="flex flex-col items-start gap-1">
+                                                        <span className="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-300 text-teal-900 font-bold">
+                                                          ARR: {formatTimeDateHHMMDDMM(v.arriveDate, true) || "--"}
+                                                        </span>
+                                                        <span className="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-300 text-indigo-900 font-bold">
+                                                          SAIL: {formatTimeDateHHMMDDMM(v.sailDate, true) || "--"}
+                                                        </span>
+                                                      </div>
                                                     </td>
                                                   );
                                                 }
@@ -9006,6 +9049,8 @@
                           <div key={secDef.id} className={categoryGridClass}>
                             {normalCategories.map((cat) => {
                               const tasks = getTasksForCategory(cat.id);
+                              const standingRules = tasks.filter((t) => t.status === "Rule");
+                              const regularTasks = tasks.filter((t) => t.status !== "Rule");
                               const draft = taskDrafts[cat.id] || {
                                 containerRef: "",
                                 text: "",
@@ -9026,62 +9071,262 @@
                                       </span>
                                     </div>
 
+                                    {standingRules.length > 0 && (
+                                      <div className="bg-purple-50/90 border-b-2 border-purple-300 border-l-4 border-l-purple-600 px-3.5 py-2.5 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                          <span className="text-[10px] font-black uppercase tracking-wider text-purple-900">
+                                            Standing Rules ({standingRules.length})
+                                          </span>
+                                        </div>
+                                        {standingRules.map((ruleItem) => {
+                                          const isEditingThis = editingTaskId === ruleItem.id;
+                                          return (
+                                            <div
+                                              key={ruleItem.id}
+                                              className="bg-white border border-purple-300 rounded-lg p-2 shadow-2xs space-y-1.5 text-xs"
+                                            >
+                                              {isEditingThis ? (
+                                                <div className="space-y-1.5">
+                                                  <div className="flex gap-1.5">
+                                                    <input
+                                                      type="text"
+                                                      value={editingTaskDraft.containerRef}
+                                                      onChange={(e) =>
+                                                        setEditingTaskDraft({
+                                                          ...editingTaskDraft,
+                                                          containerRef: e.target.value
+                                                        })
+                                                      }
+                                                      placeholder="Ref / Unit #"
+                                                      className="w-24 bg-slate-50 border border-slate-300 rounded px-2 py-1 font-mono uppercase text-xs font-bold"
+                                                    />
+                                                    <select
+                                                      value={editingTaskDraft.status}
+                                                      onChange={(e) =>
+                                                        setEditingTaskDraft({
+                                                          ...editingTaskDraft,
+                                                          status: e.target.value
+                                                        })
+                                                      }
+                                                      className="flex-1 bg-slate-50 border border-slate-300 rounded px-2 py-1 text-xs font-bold"
+                                                    >
+                                                      {TASK_STATUS_OPTIONS.map((opt) => (
+                                                        <option key={opt.value} value={opt.value}>
+                                                          {opt.value}
+                                                        </option>
+                                                      ))}
+                                                    </select>
+                                                  </div>
+                                                  <input
+                                                    type="text"
+                                                    value={editingTaskDraft.text}
+                                                    onChange={(e) =>
+                                                      setEditingTaskDraft({
+                                                        ...editingTaskDraft,
+                                                        text: e.target.value
+                                                      })
+                                                    }
+                                                    className="w-full bg-slate-50 border border-slate-300 rounded px-2 py-1 text-xs font-bold text-slate-950"
+                                                  />
+                                                  <div className="flex justify-end gap-1.5">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => setEditingTaskId(null)}
+                                                      className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold text-[11px]"
+                                                    >
+                                                      Cancel
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        handleSaveEditCategoryTask(cat.id, ruleItem.id)
+                                                      }
+                                                      className="px-2.5 py-0.5 rounded bg-purple-700 text-white font-bold text-[11px]"
+                                                    >
+                                                      Save Rule
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              ) : (
+                                                <div className="flex items-start justify-between gap-2">
+                                                  <div className="font-extrabold text-slate-950 leading-snug">
+                                                    <span className="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-purple-700 text-white font-mono text-[10px] font-black uppercase tracking-wider">
+                                                      RULE
+                                                    </span>
+                                                    {ruleItem.containerRef && (
+                                                      <span className="font-mono font-extrabold text-purple-900 mr-1.5">
+                                                        [{ruleItem.containerRef}]
+                                                      </span>
+                                                    )}
+                                                    <span>{ruleItem.text}</span>
+                                                  </div>
+                                                  <div className="flex items-center gap-1.5 shrink-0">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        handleStartEditCategoryTask(ruleItem)
+                                                      }
+                                                      className="px-2 py-0.5 rounded bg-purple-100 hover:bg-purple-200 text-purple-900 font-bold text-[11px] transition"
+                                                    >
+                                                      Edit
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        handleDeleteCategoryTask(cat.id, ruleItem.id)
+                                                      }
+                                                      className="text-slate-400 hover:text-rose-600 font-bold px-1 transition"
+                                                      title="Remove rule"
+                                                    >
+                                                      ×
+                                                    </button>
+                                                  </div>
+                                                </div>
+                                              )}
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+
                                     <div className="p-3.5 space-y-2 max-h-64 overflow-y-auto">
-                                      {tasks.length === 0 ? (
+                                      {regularTasks.length === 0 && standingRules.length === 0 ? (
                                         <div className="text-xs text-slate-400 italic py-2">
                                           No notes or items for {cat.label}.
                                         </div>
+                                      ) : regularTasks.length === 0 ? (
+                                        <div className="text-[11px] text-slate-400 italic">
+                                          No active shift notes below standing rules.
+                                        </div>
                                       ) : (
-                                        tasks.map((t) => {
+                                        regularTasks.map((t) => {
                                           const stObj =
                                             TASK_STATUS_OPTIONS.find((s) => s.value === t.status) ||
                                             TASK_STATUS_OPTIONS[0];
+                                          const isEditingThis = editingTaskId === t.id;
                                           return (
                                             <div
                                               key={t.id}
                                               className={`bg-slate-50/70 border border-slate-200 rounded-lg p-2.5 space-y-1.5 text-xs ${stObj.cardBorder}`}
                                             >
-                                              <div className="flex items-start justify-between gap-2">
-                                                <div className="text-slate-900 font-medium leading-snug">
-                                                  {t.containerRef && (
-                                                    <span className="font-mono font-bold text-indigo-800 mr-1.5">
-                                                      [{t.containerRef}]
-                                                    </span>
-                                                  )}
-                                                  {t.text}
+                                              {isEditingThis ? (
+                                                <div className="space-y-1.5">
+                                                  <div className="flex gap-1.5">
+                                                    <input
+                                                      type="text"
+                                                      value={editingTaskDraft.containerRef}
+                                                      onChange={(e) =>
+                                                        setEditingTaskDraft({
+                                                          ...editingTaskDraft,
+                                                          containerRef: e.target.value
+                                                        })
+                                                      }
+                                                      placeholder="Ref / Unit #"
+                                                      className="w-24 bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-xs"
+                                                    />
+                                                    <select
+                                                      value={editingTaskDraft.status}
+                                                      onChange={(e) =>
+                                                        setEditingTaskDraft({
+                                                          ...editingTaskDraft,
+                                                          status: e.target.value
+                                                        })
+                                                      }
+                                                      className="flex-1 bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold"
+                                                    >
+                                                      {TASK_STATUS_OPTIONS.map((opt) => (
+                                                        <option key={opt.value} value={opt.value}>
+                                                          {opt.value}
+                                                        </option>
+                                                      ))}
+                                                    </select>
+                                                  </div>
+                                                  <input
+                                                    type="text"
+                                                    value={editingTaskDraft.text}
+                                                    onChange={(e) =>
+                                                      setEditingTaskDraft({
+                                                        ...editingTaskDraft,
+                                                        text: e.target.value
+                                                      })
+                                                    }
+                                                    className="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs"
+                                                  />
+                                                  <div className="flex justify-end gap-1.5">
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => setEditingTaskId(null)}
+                                                      className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold text-[11px]"
+                                                    >
+                                                      Cancel
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={() =>
+                                                        handleSaveEditCategoryTask(cat.id, t.id)
+                                                      }
+                                                      className="px-2.5 py-0.5 rounded bg-slate-800 text-white font-bold text-[11px]"
+                                                    >
+                                                      Save
+                                                    </button>
+                                                  </div>
                                                 </div>
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    handleDeleteCategoryTask(cat.id, t.id)
-                                                  }
-                                                  className="text-slate-400 hover:text-rose-600 font-bold shrink-0 transition"
-                                                >
-                                                  ×
-                                                </button>
-                                              </div>
-                                              <div className="flex items-center justify-between">
-                                                <select
-                                                  value={t.status}
-                                                  onChange={(e) =>
-                                                    handleUpdateTaskStatus(
-                                                      cat.id,
-                                                      t.id,
-                                                      e.target.value
-                                                    )
-                                                  }
-                                                  className={`rounded border px-2 py-0.5 font-semibold text-[11px] ${stObj.badgeClass}`}
-                                                >
-                                                  {TASK_STATUS_OPTIONS.map((opt) => (
-                                                    <option key={opt.value} value={opt.value}>
-                                                      {opt.value}
-                                                    </option>
-                                                  ))}
-                                                </select>
-                                                <span className="font-mono tabular-nums text-[10px] text-slate-400">
-                                                  {t.createdAt}
-                                                </span>
-                                              </div>
+                                              ) : (
+                                                <>
+                                                  <div className="flex items-start justify-between gap-2">
+                                                    <div className="text-slate-900 font-medium leading-snug">
+                                                      {t.containerRef && (
+                                                        <span className="font-mono font-bold text-indigo-800 mr-1.5">
+                                                          [{t.containerRef}]
+                                                        </span>
+                                                      )}
+                                                      {t.text}
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                      <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                          handleStartEditCategoryTask(t)
+                                                        }
+                                                        className="text-indigo-700 hover:underline font-semibold text-[11px]"
+                                                      >
+                                                        Edit
+                                                      </button>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                          handleDeleteCategoryTask(cat.id, t.id)
+                                                        }
+                                                        className="text-slate-400 hover:text-rose-600 font-bold transition"
+                                                      >
+                                                        ×
+                                                      </button>
+                                                    </div>
+                                                  </div>
+                                                  <div className="flex items-center justify-between">
+                                                    <select
+                                                      value={t.status}
+                                                      onChange={(e) =>
+                                                        handleUpdateTaskStatus(
+                                                          cat.id,
+                                                          t.id,
+                                                          e.target.value
+                                                        )
+                                                      }
+                                                      className={`rounded border px-2 py-0.5 font-semibold text-[11px] ${stObj.badgeClass}`}
+                                                    >
+                                                      {TASK_STATUS_OPTIONS.map((opt) => (
+                                                        <option key={opt.value} value={opt.value}>
+                                                          {opt.value}
+                                                        </option>
+                                                      ))}
+                                                    </select>
+                                                    <span className="font-mono tabular-nums text-[10px] text-slate-400">
+                                                      {t.createdAt}
+                                                    </span>
+                                                  </div>
+                                                </>
+                                              )}
                                             </div>
                                           );
                                         })
