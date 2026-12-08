@@ -8747,22 +8747,45 @@
                                   </div>
 
                                   <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+                                    <div>
+                                      <label className="block font-semibold text-slate-600 mb-0.5">
+                                        Voyage # (Auto-Fill)
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={lateBatchForm.voyage}
+                                        onChange={(e) => handleLateVoyageChange(e.target.value)}
+                                        placeholder="Type Voyage #"
+                                        className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono uppercase font-bold"
+                                      />
+                                    </div>
+
                                     <div className="col-span-2">
                                       <label className="block font-semibold text-slate-600 mb-0.5">
-                                        Pick Vessel from Schedule
+                                        Vessel Name (Auto-Filled)
                                       </label>
-                                      <select
-                                        value=""
-                                        onChange={(e) => handleSelectVesselForLateForm(e.target.value)}
-                                        className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-semibold"
-                                      >
-                                        <option value="">-- Autofill from Schedule --</option>
-                                        {vesselsSchedule.map((v) => (
-                                          <option key={v.id} value={v.id}>
-                                            {v.vessel} ({v.voyage}) — TCT Cut: {formatDateDDMM(v.tctCutoff) || "--"}
-                                          </option>
-                                        ))}
-                                      </select>
+                                      <input
+                                        type="text"
+                                        value={lateBatchForm.vessel}
+                                        onChange={(e) => handleLateVesselChange(e.target.value)}
+                                        placeholder="Auto-fills from schedule or type vessel"
+                                        className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-bold uppercase"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="block font-semibold text-slate-600 mb-0.5">
+                                        TCT Cut-Off
+                                      </label>
+                                      <input
+                                        type="text"
+                                        value={lateBatchForm.tctCutoff}
+                                        onChange={(e) =>
+                                          setLateBatchForm({ ...lateBatchForm, tctCutoff: e.target.value })
+                                        }
+                                        placeholder="Auto-filled"
+                                        className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono"
+                                      />
                                     </div>
 
                                     <div>
@@ -8792,6 +8815,40 @@
                                         }
                                         placeholder="Booking #"
                                         className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 font-mono uppercase"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="block font-semibold text-slate-600 mb-0.5">
+                                        Drop-Off Date
+                                      </label>
+                                      <input
+                                        type="date"
+                                        value={lateBatchForm.containerArrivalDate}
+                                        onChange={(e) =>
+                                          setLateBatchForm({
+                                            ...lateBatchForm,
+                                            containerArrivalDate: e.target.value
+                                          })
+                                        }
+                                        className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono"
+                                      />
+                                    </div>
+
+                                    <div>
+                                      <label className="block font-semibold text-slate-600 mb-0.5">
+                                        Drop-Off Time
+                                      </label>
+                                      <input
+                                        type="time"
+                                        value={lateBatchForm.containerArrivalTime}
+                                        onChange={(e) =>
+                                          setLateBatchForm({
+                                            ...lateBatchForm,
+                                            containerArrivalTime: e.target.value
+                                          })
+                                        }
+                                        className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 font-mono"
                                       />
                                     </div>
                                   </div>
