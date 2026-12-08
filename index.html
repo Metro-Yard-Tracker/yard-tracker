@@ -13,8 +13,8 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <style>
     body {
-      background-color: #020617;
-      color: #f1f5f9;
+      background-color: #f8fafc;
+      color: #0f172a;
       font-family: Inter, system-ui, -apple-system, sans-serif;
     }
     @media print {
@@ -24,11 +24,11 @@
     }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 antialiased">
+<body class="bg-slate-50 text-slate-900 antialiased">
   <div id="root">
-    <div style="padding:24px;color:#94a3b8;font-size:14px;">Loading Yard Grid Planner &amp; Shift Handover...</div>
+    <div style="padding:24px;color:#475569;font-size:14px;">Loading Yard Grid Planner &amp; Shift Handover...</div>
   </div>
-  <div id="startup-error-box" style="display:none;margin:20px;padding:16px;border-radius:12px;background:#450a0a;border:1px solid #ef4444;color:#fee2e2;font-family:monospace;font-size:13px;white-space:pre-wrap;"></div>
+  <div id="startup-error-box" style="display:none;margin:20px;padding:16px;border-radius:12px;background:#fef2f2;border:1px solid #ef4444;color:#991b1b;font-family:monospace;font-size:13px;white-space:pre-wrap;"></div>
 
   <script>
     function showStartupError(message, stack) {
@@ -287,40 +287,40 @@
 
     const SERVICE_GROUP_THEMES = [
       {
-        headerBg: "bg-slate-800/95 border-slate-700/90 text-slate-100",
-        badgeClass: "bg-amber-500/15 text-amber-300 border-amber-400/40",
-        dotClass: "bg-amber-400",
-        rowTint: "bg-slate-900/40 border-l-2 border-l-amber-400/80"
+        headerBg: "bg-slate-100 border-slate-300 text-slate-900",
+        badgeClass: "bg-amber-50 text-amber-900 border-amber-300",
+        dotClass: "bg-amber-500",
+        rowTint: "bg-white border-l-4 border-l-amber-500"
       },
       {
-        headerBg: "bg-slate-800/95 border-slate-700/90 text-slate-100",
-        badgeClass: "bg-cyan-500/15 text-cyan-300 border-cyan-400/40",
-        dotClass: "bg-cyan-400",
-        rowTint: "bg-slate-900/40 border-l-2 border-l-cyan-400/80"
+        headerBg: "bg-slate-100 border-slate-300 text-slate-900",
+        badgeClass: "bg-sky-50 text-sky-900 border-sky-300",
+        dotClass: "bg-sky-500",
+        rowTint: "bg-white border-l-4 border-l-sky-500"
       },
       {
-        headerBg: "bg-slate-800/95 border-slate-700/90 text-slate-100",
-        badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-400/40",
-        dotClass: "bg-emerald-400",
-        rowTint: "bg-slate-900/40 border-l-2 border-l-emerald-400/80"
+        headerBg: "bg-slate-100 border-slate-300 text-slate-900",
+        badgeClass: "bg-emerald-50 text-emerald-900 border-emerald-300",
+        dotClass: "bg-emerald-500",
+        rowTint: "bg-white border-l-4 border-l-emerald-500"
       },
       {
-        headerBg: "bg-slate-800/95 border-slate-700/90 text-slate-100",
-        badgeClass: "bg-indigo-500/15 text-indigo-300 border-indigo-400/40",
-        dotClass: "bg-indigo-400",
-        rowTint: "bg-slate-900/40 border-l-2 border-l-indigo-400/80"
+        headerBg: "bg-slate-100 border-slate-300 text-slate-900",
+        badgeClass: "bg-indigo-50 text-indigo-900 border-indigo-300",
+        dotClass: "bg-indigo-500",
+        rowTint: "bg-white border-l-4 border-l-indigo-500"
       },
       {
-        headerBg: "bg-slate-800/95 border-slate-700/90 text-slate-100",
-        badgeClass: "bg-rose-500/15 text-rose-300 border-rose-400/40",
-        dotClass: "bg-rose-400",
-        rowTint: "bg-slate-900/40 border-l-2 border-l-rose-400/80"
+        headerBg: "bg-slate-100 border-slate-300 text-slate-900",
+        badgeClass: "bg-rose-50 text-rose-900 border-rose-300",
+        dotClass: "bg-rose-500",
+        rowTint: "bg-white border-l-4 border-l-rose-500"
       },
       {
-        headerBg: "bg-slate-800/95 border-slate-700/90 text-slate-100",
-        badgeClass: "bg-sky-500/15 text-sky-300 border-sky-400/40",
-        dotClass: "bg-sky-400",
-        rowTint: "bg-slate-900/40 border-l-2 border-l-sky-400/80"
+        headerBg: "bg-slate-100 border-slate-300 text-slate-900",
+        badgeClass: "bg-slate-200 text-slate-800 border-slate-300",
+        dotClass: "bg-slate-500",
+        rowTint: "bg-white border-l-4 border-l-slate-400"
       }
     ];
 
@@ -880,43 +880,43 @@
         selectedCells.length - selectedBlockedCellCount;
 
       return (
-        <div className="bg-slate-950/95 backdrop-blur-md border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-2xl">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800/90 text-xs">
+        <div className="bg-white border border-slate-200/90 rounded-xl p-3 sm:p-4 shadow-sm text-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-200 text-xs">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="font-bold text-slate-200 tracking-wide uppercase">
+              <span className="font-bold text-slate-900 tracking-wide uppercase">
                 {title}
               </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                <span className="w-3.5 h-3.5 rounded-[3px] bg-gradient-to-b from-amber-300 to-amber-400 border border-amber-500/80 inline-block" />
+              <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-amber-400 border border-amber-500 inline-block" />
                 20ft Bay
               </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                <span className="w-3.5 h-3.5 rounded-[3px] bg-gradient-to-b from-emerald-400 to-emerald-500 border border-emerald-300/70 inline-block" />
+              <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-emerald-500 border border-emerald-600 inline-block" />
                 40ft Bay
               </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                <span className="w-3.5 h-3.5 rounded-[3px] bg-white/95 border border-slate-400 inline-block" />
+              <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-white border border-slate-400 inline-block" />
                 Slot Blocked
               </span>
-              <span className="inline-flex items-center gap-1.5 text-slate-300">
-                <span className="w-3.5 h-3.5 rounded-[3px] bg-slate-950 border border-slate-700 inline-block" />
+              <span className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-slate-200 border border-slate-300 inline-block" />
                 Inactive (X6)
               </span>
-              <span className="inline-flex items-center gap-1.5 text-rose-300 font-medium">
-                <span className="w-3.5 h-3.5 rounded-[3px] bg-gradient-to-b from-rose-500 to-rose-600 border border-rose-300/80 inline-block" />
+              <span className="inline-flex items-center gap-1.5 text-rose-800 font-semibold">
+                <span className="w-3.5 h-3.5 rounded-[3px] bg-rose-600 border border-rose-700 inline-block" />
                 Blocked (CTMS -&gt; N4)
               </span>
             </div>
-            <div className="text-[11px] text-slate-400">
+            <div className="text-[11px] text-slate-500">
               Click grid label for whole row or click individual slots • Blocks in P-Park zones
             </div>
           </div>
 
-          <div className="mb-3 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="mb-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               {selectedCells.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 bg-cyan-950/50 border border-cyan-500/40 rounded-lg px-2.5 py-1">
-                  <span className="font-mono font-bold text-cyan-200">
+                <div className="flex flex-wrap items-center gap-1.5 bg-sky-50 border border-sky-300 rounded-lg px-2.5 py-1">
+                  <span className="font-mono font-bold text-sky-900">
                     {selectedCells.length} Cell{selectedCells.length > 1 ? "s" : ""} (
                     {sortCellKeys(selectedCells).join(", ")})
                   </span>
@@ -924,7 +924,7 @@
                     <button
                       type="button"
                       onClick={handleBlockSelectedCells}
-                      className="px-2.5 py-1 rounded-md bg-rose-700 hover:bg-rose-600 text-white font-semibold shadow transition"
+                      className="px-2.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold transition"
                     >
                       Block Cell{selectedUnblockedCellCount > 1 ? "s" : ""}
                     </button>
@@ -933,7 +933,7 @@
                     <button
                       type="button"
                       onClick={handleUnblockSelectedCells}
-                      className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold shadow transition"
+                      className="px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition"
                     >
                       Unblock Cell{selectedBlockedCellCount > 1 ? "s" : ""}
                     </button>
@@ -942,8 +942,8 @@
               )}
 
               {selectedGrids.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 bg-slate-800/80 border border-slate-700 rounded-lg px-2.5 py-1">
-                  <span className="font-mono font-bold text-slate-200">
+                <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1">
+                  <span className="font-mono font-bold text-slate-900">
                     {selectedGrids.length} Grid{selectedGrids.length > 1 ? "s" : ""} (
                     {sortGridCodes(selectedGrids).join(", ")})
                   </span>
@@ -951,7 +951,7 @@
                     <button
                       type="button"
                       onClick={handleBlockSelectedGrids}
-                      className="px-2.5 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-semibold shadow transition"
+                      className="px-2.5 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold transition"
                     >
                       Block Whole Grid
                     </button>
@@ -960,7 +960,7 @@
                     <button
                       type="button"
                       onClick={handleUnblockSelectedGrids}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-semibold shadow transition"
+                      className="px-2.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition"
                     >
                       Unblock Whole Grid
                     </button>
@@ -975,7 +975,7 @@
                     setSelectedGrids([]);
                     setSelectedCells([]);
                   }}
-                  className="text-slate-400 hover:text-white underline px-1"
+                  className="text-slate-600 hover:text-slate-900 underline px-1 font-medium"
                 >
                   Clear Selection
                 </button>
@@ -990,8 +990,8 @@
                 onClick={() => setShowOnlyBlocked(!showOnlyBlocked)}
                 className={`px-3 py-1 rounded-lg font-semibold border transition flex items-center gap-1.5 ${
                   showOnlyBlocked
-                    ? "bg-rose-600/30 border-rose-500 text-rose-200"
-                    : "bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-300"
+                    ? "bg-rose-50 border-rose-400 text-rose-800"
+                    : "bg-white hover:bg-slate-100 border-slate-300 text-slate-700"
                 }`}
               >
                 <span>
@@ -1011,7 +1011,7 @@
               return (
                 <div
                   key={block.title}
-                  className={`bg-slate-900/80 border border-slate-800 rounded-xl p-1.5 shadow-inner flex flex-col justify-between min-w-0 ${
+                  className={`bg-slate-50 border border-slate-200 rounded-xl p-1.5 flex flex-col justify-between min-w-0 ${
                     isWideBlock
                       ? "col-span-2 sm:col-span-3 md:col-span-2 xl:flex-[1.8]"
                       : "xl:flex-1"
@@ -1022,14 +1022,14 @@
                       <div className="w-7 shrink-0" />
                       <div className="flex-1 grid grid-flow-col auto-cols-fr gap-0.5">
                         {activeHeaderLetters.length === 0 ? (
-                          <div className="text-center text-[10px] font-bold text-slate-500">
+                          <div className="text-center text-[10px] font-bold text-slate-400">
                             --
                           </div>
                         ) : (
                           activeHeaderLetters.map((letter) => (
                             <div
                               key={letter}
-                              className="text-center text-[10px] font-bold text-slate-400"
+                              className="text-center text-[10px] font-bold text-slate-500"
                             >
                               {letter}
                             </div>
@@ -1077,26 +1077,26 @@
                                 : "cursor-pointer"
                             } ${
                               isSelected || hasSelectedCellInGrid
-                                ? "bg-cyan-500/20 ring-1 ring-cyan-400/70"
+                                ? "bg-sky-100 ring-1 ring-sky-500"
                                 : isN4Blocked || hasBlockedCellInGrid
-                                ? "bg-rose-500/15 ring-1 ring-rose-500/60"
-                                : "hover:bg-slate-800/70"
-                            } ${isDimmed ? "opacity-20" : ""}`}
+                                ? "bg-rose-50 ring-1 ring-rose-400"
+                                : "hover:bg-slate-200/70"
+                            } ${isDimmed ? "opacity-25" : ""}`}
                           >
                             <span
                               className={`w-7 shrink-0 text-left text-[10px] font-bold font-mono ${
                                 isSelected || hasSelectedCellInGrid
-                                  ? "text-cyan-300"
+                                  ? "text-sky-800"
                                   : isN4Blocked || hasBlockedCellInGrid
-                                  ? "text-rose-300"
-                                  : "text-slate-300"
+                                  ? "text-rose-700"
+                                  : "text-slate-700"
                               }`}
                             >
                               {gCode}
                             </span>
 
                             {isInactive || rowLetters.length === 0 ? (
-                              <div className="flex-1 h-3.5 bg-slate-950 border border-slate-800/90 rounded-[3px]" />
+                              <div className="flex-1 h-3.5 bg-slate-200 border border-slate-300 rounded-[3px]" />
                             ) : (
                               <div className="flex-1 grid grid-flow-col auto-cols-fr gap-0.5 relative">
                                 {rowLetters.map((letter) => {
@@ -1109,7 +1109,7 @@
                                     return (
                                       <div
                                         key={letter}
-                                        className="h-3.5 w-full bg-white/95 border border-slate-400 rounded-[2px] shadow-sm"
+                                        className="h-3.5 w-full bg-white border border-slate-400 rounded-[2px]"
                                       />
                                     );
                                   }
@@ -1117,7 +1117,7 @@
                                     return (
                                       <div
                                         key={letter}
-                                        className="h-3.5 w-full bg-slate-950 border border-slate-800 rounded-[2px]"
+                                        className="h-3.5 w-full bg-slate-200 border border-slate-300 rounded-[2px]"
                                       />
                                     );
                                   }
@@ -1129,15 +1129,14 @@
 
                                   let slotStyle =
                                     cellPaint === "20FT"
-                                      ? "bg-gradient-to-b from-amber-300 to-amber-400 border-amber-500/80"
-                                      : "bg-gradient-to-b from-emerald-400 to-emerald-500 border-emerald-300/70";
+                                      ? "bg-amber-400 border-amber-500"
+                                      : "bg-emerald-500 border-emerald-600";
 
                                   if (isCellBlocked) {
-                                    slotStyle =
-                                      "bg-gradient-to-b from-rose-500 to-rose-600 border-rose-300/80";
+                                    slotStyle = "bg-rose-600 border-rose-700";
                                   }
                                   if (isCellSelected) {
-                                    slotStyle += " ring-2 ring-cyan-300 z-10";
+                                    slotStyle += " ring-2 ring-sky-500 z-10";
                                   }
 
                                   return (
@@ -1148,10 +1147,10 @@
                                       title={`${cellKey}${
                                         isCellSelected ? " [Selected]" : ""
                                       } — Click to toggle cell`}
-                                      className={`h-3.5 w-full rounded-[2px] border shadow-sm transition relative flex items-center justify-center focus:outline-none ${slotStyle}`}
+                                      className={`h-3.5 w-full rounded-[2px] border transition relative flex items-center justify-center focus:outline-none ${slotStyle}`}
                                     >
                                       {n4BlockedCellSet.has(cellKey) && !isN4Blocked && (
-                                        <span className="text-[8px] font-extrabold text-white leading-none drop-shadow pointer-events-none">
+                                        <span className="text-[8px] font-extrabold text-white leading-none pointer-events-none">
                                           x
                                         </span>
                                       )}
@@ -1160,7 +1159,7 @@
                                 })}
 
                                 {isN4Blocked && (
-                                  <span className="absolute inset-0 flex items-center justify-center text-[9px] font-extrabold text-white tracking-wider drop-shadow pointer-events-none">
+                                  <span className="absolute inset-0 flex items-center justify-center text-[9px] font-extrabold text-white tracking-wider pointer-events-none">
                                     N4{hasMetro ? " !" : ""}
                                   </span>
                                 )}
@@ -1172,12 +1171,12 @@
                     </div>
                   </div>
 
-                  <div className="mt-2 pt-1.5 border-t border-slate-800/90 flex items-center gap-1">
+                  <div className="mt-2 pt-1.5 border-t border-slate-200 flex items-center gap-1">
                     {pParkSegments.map((seg, idx) => (
                       <div
                         key={`${idx}`}
                         style={{ flexGrow: seg.endNum - seg.startNum + 1 }}
-                        className="text-center text-[10px] font-bold tracking-wide px-1 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/30 truncate"
+                        className="text-center text-[10px] font-bold tracking-wide px-1 py-0.5 rounded bg-slate-200/80 text-slate-700 border border-slate-300 truncate"
                       >
                         {seg.pPark}
                       </div>
@@ -2152,6 +2151,8 @@
       const [sharedGridConflict, setSharedGridConflict] = useState(null);
       const [n4BlockedWarningConflict, setN4BlockedWarningConflict] = useState(null);
       const [openYardActionMenuRowId, setOpenYardActionMenuRowId] = useState(null);
+      const [gridDraftByRow, setGridDraftByRow] = useState({});
+      const [pParkDraftByRow, setPParkDraftByRow] = useState({});
       const committedRowsSnapshotRef = useRef(INITIAL_YARD_ROWS);
 
       const [notificationText, setNotificationText] = useState("");
@@ -2990,6 +2991,7 @@
 
       const handleCancelSharedGridOverride = () => {
         setSharedGridConflict(null);
+        setGridDraftByRow({});
         setRows([...committedRowsSnapshotRef.current]);
       };
 
@@ -3013,88 +3015,35 @@
 
       const handleCancelN4BlockedOverride = () => {
         setN4BlockedWarningConflict(null);
+        setGridDraftByRow({});
         setRows([...committedRowsSnapshotRef.current]);
       };
 
-      const handleAddRow = () => {
-        const nextId = rows.reduce((max, r) => Math.max(max, r.id), 0) + 1;
-        const newRow = {
-          id: nextId,
-          service: "",
-          size: "",
-          grid: "",
-          pPark: "",
-          trainBlocked: false,
-          tempGrid: "N/A",
-          sharedGridOverridden: false,
-          n4BlockedOverridden: false,
-          lastUpdated: getCurrent24HourTimestamp()
-        };
-        commitRowsUpdate([...rows, newRow], {
-          type: "ADD_LINE",
-          line: nextId,
-          grid: "--",
-          service: "--",
-          size: "--",
-          pPark: "--"
+      const commitGridDraftForRow = (rowId, rawVal) => {
+        const cleanVal = String(rawVal || "").trim().toUpperCase();
+        setGridDraftByRow((prev) => {
+          const next = { ...prev };
+          delete next[rowId];
+          return next;
         });
+        const currentRow = rows.find((r) => r.id === rowId);
+        const currentClean = (currentRow?.grid || "").trim().toUpperCase();
+        if (cleanVal !== currentClean) {
+          checkAndApplyRowChange(rowId, "grid", cleanVal);
+        }
       };
 
-      const handleClearRow = (rowId) => {
-        const target = rows.find((r) => r.id === rowId);
-        if (!target) return;
-        const clearedRows = rows.map((r) =>
-          r.id === rowId
-            ? {
-                ...r,
-                service: "",
-                size: "",
-                grid: "",
-                pPark: "",
-                trainBlocked: false,
-                tempGrid: "N/A",
-                sharedGridOverridden: false,
-                n4BlockedOverridden: false,
-                lastUpdated: getCurrent24HourTimestamp()
-              }
-            : r
-        );
-        commitRowsUpdate(clearedRows, {
-          type: "CLEAR_LINE",
-          line: rowId,
-          grid: target.grid || "--",
-          service: target.service || "--",
-          size: target.size || "--",
-          pPark: target.pPark || "--"
+      const commitPParkDraftForRow = (rowId, rawVal) => {
+        const cleanVal = String(rawVal || "").trim().toUpperCase();
+        setPParkDraftByRow((prev) => {
+          const next = { ...prev };
+          delete next[rowId];
+          return next;
         });
-      };
-
-      const handleConfirmRemoveRow = () => {
-        if (!rowPendingRemoval) return;
-        const remaining = rows.filter((r) => r.id !== rowPendingRemoval.id);
-        commitRowsUpdate(remaining, {
-          type: "REMOVE_LINE",
-          line: rowPendingRemoval.id,
-          grid: rowPendingRemoval.grid || "--",
-          service: rowPendingRemoval.service || "--",
-          size: rowPendingRemoval.size || "--",
-          pPark: rowPendingRemoval.pPark || "--"
-        });
-        setRowPendingRemoval(null);
-      };
-
-      const handleDragStartRow = (e, rowId) => {
-        setDraggedRowId(rowId);
-        try {
-          e.dataTransfer.effectAllowed = "move";
-          e.dataTransfer.setData("text/plain", String(rowId));
-        } catch (_) {}
-      };
-
-      const handleDragOverRow = (e, rowId) => {
-        e.preventDefault();
-        if (draggedRowId !== null && draggedRowId !== rowId) {
-          setDragOverRowId(rowId);
+        const currentRow = rows.find((r) => r.id === rowId);
+        const currentClean = (currentRow?.pPark || "").trim().toUpperCase();
+        if (cleanVal !== currentClean) {
+          checkAndApplyRowChange(rowId, "pPark", cleanVal);
         }
       };
 
@@ -3128,6 +3077,83 @@
       const handleDragEndRow = () => {
         setDraggedRowId(null);
         setDragOverRowId(null);
+      };
+
+      const handleDragStartRow = (e, rowId) => {
+        setDraggedRowId(rowId);
+        if (e && e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+        }
+      };
+
+      const handleDragOverRow = (e, rowId) => {
+        e.preventDefault();
+        if (dragOverRowId !== rowId) {
+          setDragOverRowId(rowId);
+        }
+      };
+
+      const handleAddRow = () => {
+        const nextId =
+          rows.reduce((maxId, r) => Math.max(maxId, Number(r.id) || 0), 0) + 1;
+        const newRow = {
+          id: nextId,
+          service: "",
+          size: "",
+          grid: "",
+          pPark: "",
+          trainBlocked: false,
+          tempGrid: "N/A",
+          sharedGridOverridden: false,
+          n4BlockedOverridden: false,
+          lastUpdated: getCurrent24HourTimestamp()
+        };
+        commitRowsUpdate([...rows, newRow], {
+          type: "ADD_LINE",
+          line: nextId,
+          to: `Added Line #${nextId}`
+        });
+      };
+
+      const handleClearRow = (rowId) => {
+        const target = rows.find((r) => r.id === rowId);
+        const updatedRows = rows.map((r) =>
+          r.id === rowId
+            ? {
+                ...r,
+                service: "",
+                size: "",
+                grid: "",
+                pPark: "",
+                trainBlocked: false,
+                tempGrid: "N/A",
+                sharedGridOverridden: false,
+                n4BlockedOverridden: false,
+                lastUpdated: getCurrent24HourTimestamp()
+              }
+            : r
+        );
+        commitRowsUpdate(updatedRows, {
+          type: "CLEAR_LINE",
+          line: rowId,
+          grid: target?.grid || "--",
+          service: target?.service || "--",
+          to: "Cleared line"
+        });
+      };
+
+      const handleConfirmRemoveRow = () => {
+        if (!rowPendingRemoval) return;
+        const removed = rowPendingRemoval;
+        const updatedRows = rows.filter((r) => r.id !== removed.id);
+        commitRowsUpdate(updatedRows, {
+          type: "REMOVE_LINE",
+          line: removed.id,
+          grid: removed.grid || "--",
+          service: removed.service || "--",
+          to: `Removed Line #${removed.id}`
+        });
+        setRowPendingRemoval(null);
       };
 
       const handleConfirmTrainBlock = () => {
@@ -5380,22 +5406,22 @@
 
           <div
             style={{ fontSize: `${activeFontPx}px` }}
-            className="min-h-screen flex flex-col bg-slate-950 text-slate-100"
+            className="min-h-screen flex flex-col bg-slate-100 text-slate-900"
           >
             {/* Global Top Header Bar */}
-            <header className="no-print sticky top-0 z-40 bg-slate-950/95 backdrop-blur-md border-b border-slate-800 px-3 sm:px-6 py-2.5">
+            <header className="no-print sticky top-0 z-40 bg-slate-900 text-white border-b border-slate-800 px-3 sm:px-6 py-2">
               <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className="text-base sm:text-lg font-black tracking-tight text-amber-400">
+                  <span className="text-sm sm:text-base font-bold tracking-tight text-white">
                     {customTitles.appTitle}
                   </span>
-                  <div className="inline-flex rounded-xl bg-slate-900 p-1 border border-slate-800">
+                  <div className="inline-flex rounded-md bg-slate-800 p-0.5 border border-slate-700">
                     <button
                       type="button"
                       onClick={() => setAppTab("yard")}
-                      className={`px-3 py-1 rounded-lg text-xs sm:text-sm font-extrabold transition ${
+                      className={`px-3 py-1 rounded text-xs font-semibold transition ${
                         appTab === "yard"
-                          ? "bg-amber-500 text-slate-950 shadow"
+                          ? "bg-white text-slate-900 shadow-xs"
                           : "text-slate-300 hover:text-white"
                       }`}
                     >
@@ -5404,9 +5430,9 @@
                     <button
                       type="button"
                       onClick={() => setAppTab("handover")}
-                      className={`px-3 py-1 rounded-lg text-xs sm:text-sm font-extrabold transition ${
+                      className={`px-3 py-1 rounded text-xs font-semibold transition ${
                         appTab === "handover"
-                          ? "bg-amber-500 text-slate-950 shadow"
+                          ? "bg-white text-slate-900 shadow-xs"
                           : "text-slate-300 hover:text-white"
                       }`}
                     >
@@ -5417,25 +5443,25 @@
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   {appTab === "handover" && (
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-mono font-bold">
+                    <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 text-slate-200 font-mono tabular-nums font-semibold">
                       {opWindowInfo.shiftLabel} • {opWindowInfo.clockStr}
                     </span>
                   )}
                   <button
                     type="button"
                     onClick={() => setShowHeaderGridMap(!showHeaderGridMap)}
-                    className={`px-3 py-1 rounded-lg font-bold border transition ${
+                    className={`px-2.5 py-1 rounded font-semibold border transition ${
                       showHeaderGridMap
-                        ? "bg-cyan-500/20 border-cyan-400 text-cyan-200"
-                        : "bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800"
+                        ? "bg-sky-600 border-sky-500 text-white"
+                        : "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"
                     }`}
                   >
                     {showHeaderGridMap ? "Hide X-Grid Map" : "X-Grid Map"}
                   </button>
                   <span
-                    className={`px-2 py-1 rounded-full font-mono font-bold ${
+                    className={`px-2 py-0.5 rounded font-mono text-[11px] font-semibold ${
                       isSynced
-                        ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/40"
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                         : "bg-slate-800 text-slate-400 border border-slate-700"
                     }`}
                   >
@@ -5447,8 +5473,15 @@
 
             {/* Yard Notification Banner */}
             {appTab === "yard" && notificationText && (
-              <div className="no-print bg-amber-500 text-slate-950 px-4 py-2 text-xs sm:text-sm font-extrabold text-center shadow">
-                📢 {notificationText}
+              <div className="no-print bg-amber-300/95 border-b-2 border-amber-500 text-slate-950 px-4 py-3 shadow-sm">
+                <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-center gap-2.5 text-center">
+                  <span className="px-2.5 py-0.5 rounded-md bg-slate-900 text-amber-400 text-xs font-black uppercase tracking-wider shrink-0">
+                    Notice
+                  </span>
+                  <span className="text-sm sm:text-base font-extrabold tracking-tight text-slate-950">
+                    {notificationText}
+                  </span>
+                </div>
               </div>
             )}
 
@@ -5471,587 +5504,673 @@
               </div>
             )}
 
-            {/* TAB 1: YARD GRID PLANNER */}
+            {/* TAB 1: YARD GRID PLANNER — OPTION A: CRISP LIGHT ENTERPRISE MODE */}
             {appTab === "yard" && (
-              <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-5 space-y-4 text-sm">
-                <div className="bg-slate-900 border border-slate-800/90 rounded-xl px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
-                  <div className="inline-flex flex-wrap items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800">
-                    {[
-                      { id: "tracker", label: customTitles.gridTrackerTitle },
-                      { id: "controls", label: customTitles.controlsTabTitle },
-                      { id: "history", label: customTitles.historyTabTitle }
-                    ].map((sub) => (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        onClick={() => setYardSubTab(sub.id)}
-                        className={`px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold tracking-wide transition ${
-                          yardSubTab === sub.id
-                            ? "bg-slate-800 text-amber-400 border border-slate-700 shadow-sm"
-                            : "text-slate-400 hover:text-slate-100"
-                        }`}
-                      >
-                        {sub.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setShowFilterDropdown(!showFilterDropdown)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                          selectedServiceFilters.length > 0
-                            ? "bg-amber-500/15 border-amber-400/50 text-amber-200"
-                            : "bg-slate-950 border-slate-700/80 text-slate-300 hover:bg-slate-800 hover:text-white"
-                        }`}
-                      >
-                        Filter Service
-                        {selectedServiceFilters.length > 0
-                          ? ` (${selectedServiceFilters.length})`
-                          : ""}
-                      </button>
-                      {showFilterDropdown && (
-                        <div className="absolute right-0 mt-1.5 w-52 bg-slate-900 border border-slate-700 rounded-xl p-2 shadow-2xl z-30 space-y-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedServiceFilters([]);
-                              setShowFilterDropdown(false);
-                            }}
-                            className="w-full text-left px-2.5 py-1 rounded-lg text-xs font-bold text-amber-300 hover:bg-slate-800"
-                          >
-                            Clear Filter
-                          </button>
-                          {services.map((svc) => {
-                            const checked = selectedServiceFilters.includes(svc);
-                            return (
-                              <label
-                                key={svc}
-                                className="flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-slate-800 cursor-pointer text-xs font-bold text-slate-200"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() =>
-                                    setSelectedServiceFilters((prev) =>
-                                      checked
-                                        ? prev.filter((x) => x !== svc)
-                                        : [...prev, svc]
-                                    )
-                                  }
-                                />
-                                Service {svc}
-                              </label>
-                            );
-                          })}
-                          <label className="flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-slate-800 cursor-pointer text-xs font-bold text-slate-400">
-                            <input
-                              type="checkbox"
-                              checked={selectedServiceFilters.includes("__UNASSIGNED__")}
-                              onChange={() =>
-                                setSelectedServiceFilters((prev) =>
-                                  prev.includes("__UNASSIGNED__")
-                                    ? prev.filter((x) => x !== "__UNASSIGNED__")
-                                    : [...prev, "__UNASSIGNED__"]
-                                )
-                              }
-                            />
-                            Unassigned
-                          </label>
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setGroupByService(!groupByService)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                        groupByService
-                          ? "bg-slate-800 border-indigo-400/50 text-indigo-300"
-                          : "bg-slate-950 border-slate-700/80 text-slate-300 hover:bg-slate-800 hover:text-white"
-                      }`}
-                    >
-                      {groupByService ? "Grouped by Service ✓" : "Group by Service"}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleAddRow}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition"
-                    >
-                      + Add Line
-                    </button>
-                  </div>
-                </div>
-
-                {/* SUB-TAB: GRID TRACKER */}
-                {yardSubTab === "tracker" && (
-                  <div className="space-y-3">
-                    {/* Service Quick Schedule Lookup Bar */}
-                    <div className="bg-slate-900/90 border border-slate-800/90 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                          Service Schedule Lookup
-                        </span>
-                        <select
-                          value={queryServiceName}
-                          onChange={(e) => setQueryServiceName(e.target.value)}
-                          className="bg-slate-950 border border-slate-700/80 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-100 focus:outline-none focus:border-amber-400"
+              <div className="flex-1 bg-slate-100/95 text-slate-900">
+                <main className="max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-5 space-y-4 text-sm">
+                  <div className="bg-white border border-slate-200/90 rounded-xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                    <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+                      {[
+                        { id: "tracker", label: customTitles.gridTrackerTitle },
+                        { id: "controls", label: customTitles.controlsTabTitle },
+                        { id: "history", label: customTitles.historyTabTitle }
+                      ].map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => setYardSubTab(sub.id)}
+                          className={`px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold tracking-wide transition ${
+                            yardSubTab === sub.id
+                              ? "bg-slate-800 text-white shadow-xs"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
                         >
-                          <option value="">Select service...</option>
-                          {services.map((svc) => (
-                            <option key={svc} value={svc}>
-                              Service {svc}
-                            </option>
-                          ))}
-                        </select>
-                        {queryServiceName && (
-                          <span className="text-slate-300 font-mono tabular-nums text-xs bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-1">
-                            Arr: <strong className="text-slate-100">{queryScheduleObj?.arrival || "--"}</strong> • Cut:{" "}
-                            <strong className="text-amber-300">{queryScheduleObj?.cutoff || "--"}</strong> • Dep:{" "}
-                            <strong className="text-cyan-300">{queryScheduleObj?.departure || "--"}</strong>
-                            {queryScheduleObj?.weekendRuns === false ? " • Weekday Only" : ""}
-                          </span>
-                        )}
-                      </div>
+                          {sub.label}
+                        </button>
+                      ))}
                     </div>
 
-                    {/* Main Yard Grid Tracker Table */}
-                    <div className="bg-slate-900 border border-slate-800/90 rounded-xl overflow-hidden shadow-xl">
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="bg-slate-950 border-b border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                              <th className="py-3 px-4">Line</th>
-                              {visibleYardColumns.map((col) => (
-                                <th
-                                  key={col.id}
-                                  className={`py-3 px-3.5 ${col.id === "action" ? "text-right" : ""}`}
-                                >
-                                  {col.label}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-800/70">
-                            {filteredRows.map((row, idx) => {
-                              const statusEval = evaluateRowGridStatus(
-                                row,
-                                dedicatedGrids,
-                                n4BlockedGrids,
-                                n4BlockedSlots,
-                                mapOverrides
-                              );
-                              const hasConflict = Boolean(statusEval && statusEval.hasConflict);
-                              const prevRow = idx > 0 ? filteredRows[idx - 1] : null;
-                              const svcKey = row.service || "__UNASSIGNED__";
-                              const prevSvcKey = prevRow ? prevRow.service || "__UNASSIGNED__" : null;
-                              const showServiceBanner = groupByService && svcKey !== prevSvcKey;
-                              const svcTheme =
-                                SERVICE_GROUP_THEMES[
-                                  Math.abs(
-                                    String(svcKey)
-                                      .split("")
-                                      .reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
-                                  ) % SERVICE_GROUP_THEMES.length
-                                ];
-                              const groupLineCount = groupByService
-                                ? filteredRows.filter(
-                                    (r) => (r.service || "__UNASSIGNED__") === svcKey
-                                  ).length
-                                : 0;
-
-                              return (
-                                <ReactGlobal.Fragment key={row.id}>
-                                  {showServiceBanner && (
-                                    <tr className={`border-y ${svcTheme.headerBg}`}>
-                                      <td colSpan={visibleYardColumns.length + 1} className="py-2 px-4">
-                                        <div className="flex items-center justify-between text-xs">
-                                          <div className="flex items-center gap-2">
-                                            <span className={`w-2 h-2 rounded-full ${svcTheme.dotClass}`} />
-                                            <span className="font-bold tracking-wide uppercase text-slate-200">
-                                              {row.service ? `Service ${row.service}` : "Unassigned Service"}
-                                            </span>
-                                            {row.service && (
-                                              <span className={`px-2 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${svcTheme.badgeClass}`}>
-                                                {row.service}
-                                              </span>
-                                            )}
-                                          </div>
-                                          <span className="px-2.5 py-0.5 rounded-md bg-slate-900/90 border border-slate-700/80 text-slate-300 font-mono tabular-nums text-[11px]">
-                                            {groupLineCount} {groupLineCount === 1 ? "line" : "lines"}
-                                          </span>
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  )}
-                                  <tr
-                                    draggable
-                                    onDragStart={(e) => handleDragStartRow(e, row.id)}
-                                    onDragOver={(e) => handleDragOverRow(e, row.id)}
-                                    onDrop={(e) => handleDropOnRow(e, row.id)}
-                                    onDragEnd={handleDragEndRow}
-                                    className={`transition ${
-                                      draggedRowId === row.id
-                                        ? "opacity-50"
-                                        : dragOverRowId === row.id
-                                        ? "bg-amber-500/15 ring-1 ring-amber-400"
-                                        : hasConflict
-                                        ? "bg-rose-950/30 border-l-2 border-l-rose-500"
-                                        : groupByService
-                                        ? `${svcTheme.rowTint} hover:bg-slate-800/50`
-                                        : "even:bg-slate-950/40 hover:bg-slate-800/50"
-                                    }`}
-                                  >
-                                    <td className="py-2.5 px-4 font-mono tabular-nums font-semibold text-slate-300 whitespace-nowrap">
-                                      <span className="cursor-grab text-slate-600 hover:text-slate-300 mr-2" title="Drag to reorder">
-                                        ⋮⋮
-                                      </span>
-                                      <span className="text-slate-400">#</span>
-                                      <span className="text-slate-100">{row.id}</span>
-                                    </td>
-                                    {visibleYardColumns.map((col) => {
-                                      if (col.id === "service") {
-                                        return (
-                                          <td key={col.id} className="py-2.5 px-3.5">
-                                            <select
-                                              value={row.service || ""}
-                                              onChange={(e) =>
-                                                checkAndApplyRowChange(row.id, "service", e.target.value)
-                                              }
-                                              className="w-28 bg-slate-950 border border-slate-700/80 hover:border-slate-600 focus:border-amber-400 focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-100 transition"
-                                            >
-                                              <option value="">--</option>
-                                              {services.map((svc) => (
-                                                <option key={svc} value={svc}>
-                                                  {svc}
-                                                </option>
-                                              ))}
-                                            </select>
-                                          </td>
-                                        );
-                                      }
-
-                                      if (col.id === "size") {
-                                        return (
-                                          <td key={col.id} className="py-2.5 px-3.5">
-                                            <select
-                                              value={row.size || ""}
-                                              onChange={(e) =>
-                                                checkAndApplyRowChange(row.id, "size", e.target.value)
-                                              }
-                                              className="w-24 bg-slate-950 border border-slate-700/80 hover:border-slate-600 focus:border-amber-400 focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-200 transition"
-                                            >
-                                              <option value="">--</option>
-                                              {YARD_SIZES.map((sz) => (
-                                                <option key={sz} value={sz}>
-                                                  {sz}
-                                                </option>
-                                              ))}
-                                            </select>
-                                          </td>
-                                        );
-                                      }
-
-                                      if (col.id === "grid") {
-                                        const gridOptionsList = sortGridCodes(
-                                          Array.from(
-                                            new Set([
-                                              ...availableGrids,
-                                              ...(row.grid ? [row.grid.toUpperCase()] : [])
-                                            ])
-                                          )
-                                        );
-                                        return (
-                                          <td key={col.id} className="py-2.5 px-3.5">
-                                            <div className="space-y-1">
-                                              <div className="flex flex-wrap items-center gap-2">
-                                                <select
-                                                  value={(row.grid || "").toUpperCase()}
-                                                  onChange={(e) =>
-                                                    checkAndApplyRowChange(row.id, "grid", e.target.value)
-                                                  }
-                                                  className="w-24 bg-slate-950 border border-slate-700/80 hover:border-slate-600 focus:border-cyan-400 focus:outline-none rounded-lg px-2.5 py-1.5 font-mono tabular-nums text-xs font-semibold text-cyan-300 transition"
-                                                >
-                                                  <option value="">--</option>
-                                                  {gridOptionsList.map((gCode) => (
-                                                    <option key={gCode} value={gCode}>
-                                                      {gCode}
-                                                    </option>
-                                                  ))}
-                                                </select>
-                                                {statusEval && statusEval.slotInfo && (
-                                                  <span className="text-[11px] font-mono tabular-nums text-slate-400 bg-slate-950/70 border border-slate-800 rounded px-2 py-0.5">
-                                                    {statusEval.slotInfo.baySize} • {statusEval.slotInfo.slots}
-                                                  </span>
-                                                )}
-                                                {row.trainBlocked && (
-                                                  <span className="px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/40 text-rose-200 text-[11px] font-semibold">
-                                                    Blocked (Temp: {row.tempGrid || "N/A"})
-                                                  </span>
-                                                )}
-                                              </div>
-                                              {hasConflict && (
-                                                <div className="text-xs font-medium text-rose-300">
-                                                  ⚠ {statusEval.issues.join(" • ")}
-                                                </div>
-                                              )}
-                                            </div>
-                                          </td>
-                                        );
-                                      }
-
-                                      if (col.id === "pPark") {
-                                        const pOptionsList = sortGridCodes(
-                                          Array.from(
-                                            new Set([
-                                              ...pParkOptions,
-                                              ...(row.pPark ? [row.pPark.toUpperCase()] : [])
-                                            ])
-                                          )
-                                        );
-                                        return (
-                                          <td key={col.id} className="py-2.5 px-3.5">
-                                            <select
-                                              value={(row.pPark || "").toUpperCase()}
-                                              onChange={(e) =>
-                                                checkAndApplyRowChange(row.id, "pPark", e.target.value)
-                                              }
-                                              className="w-24 bg-slate-950 border border-slate-700/80 hover:border-slate-600 focus:border-purple-400 focus:outline-none rounded-lg px-2.5 py-1.5 font-mono tabular-nums text-xs font-semibold text-slate-200 transition"
-                                            >
-                                              <option value="">--</option>
-                                              {pOptionsList.map((pp) => (
-                                                <option key={pp} value={pp}>
-                                                  {pp}
-                                                </option>
-                                              ))}
-                                            </select>
-                                          </td>
-                                        );
-                                      }
-
-                                      if (col.id === "updated") {
-                                        return (
-                                          <td
-                                            key={col.id}
-                                            className="py-2.5 px-3.5 font-mono tabular-nums text-xs text-slate-400 whitespace-nowrap"
-                                          >
-                                            {row.lastUpdated || "--"}
-                                          </td>
-                                        );
-                                      }
-
-                                      if (col.id === "action") {
-                                        const isMenuOpen = openYardActionMenuRowId === row.id;
-                                        return (
-                                          <td
-                                            key={col.id}
-                                            className="py-2.5 px-3.5 text-right whitespace-nowrap"
-                                          >
-                                            <div className="inline-flex items-center gap-1.5 relative">
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  setOpenYardActionMenuRowId(isMenuOpen ? null : row.id)
-                                                }
-                                                className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition inline-flex items-center gap-1 ${
-                                                  row.trainBlocked
-                                                    ? "bg-amber-500/15 border-amber-400/50 text-amber-300"
-                                                    : "bg-slate-950 border-slate-700/80 text-slate-200 hover:border-slate-500 hover:text-white"
-                                                }`}
-                                              >
-                                                <span>Actions</span>
-                                                <span className="text-[10px]">▾</span>
-                                              </button>
-
-                                              {isMenuOpen && (
-                                                <>
-                                                  <div
-                                                    className="fixed inset-0 z-20"
-                                                    onClick={() => setOpenYardActionMenuRowId(null)}
-                                                  />
-                                                  <div className="absolute right-7 top-full mt-1 w-40 bg-slate-900 border border-slate-700 rounded-xl p-1 shadow-2xl z-30 text-left space-y-0.5">
-                                                    {row.trainBlocked ? (
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                          setOpenYardActionMenuRowId(null);
-                                                          handleUnblockTrain(row.id);
-                                                        }}
-                                                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-slate-800 transition"
-                                                      >
-                                                        ✓ Unblock Train
-                                                      </button>
-                                                    ) : (
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                          setOpenYardActionMenuRowId(null);
-                                                          setTrainBlockRowId(row.id);
-                                                          setTempGridInput(row.tempGrid || "N/A");
-                                                        }}
-                                                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-slate-800 transition"
-                                                      >
-                                                        Train Block
-                                                      </button>
-                                                    )}
-                                                    <button
-                                                      type="button"
-                                                      onClick={() => {
-                                                        setOpenYardActionMenuRowId(null);
-                                                        handleClearRow(row.id);
-                                                      }}
-                                                      className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 transition"
-                                                    >
-                                                      Clear Line
-                                                    </button>
-                                                  </div>
-                                                </>
-                                              )}
-
-                                              <button
-                                                type="button"
-                                                onClick={() => {
-                                                  setOpenYardActionMenuRowId(null);
-                                                  setRowPendingRemoval(row);
-                                                }}
-                                                className="px-2 py-1 rounded-md bg-slate-950 border border-slate-800 text-slate-500 hover:text-rose-300 hover:border-rose-500/40 text-xs font-semibold transition"
-                                                title="Remove row"
-                                              >
-                                                ×
-                                              </button>
-                                            </div>
-                                          </td>
-                                        );
-                                      }
-
-                                      return null;
-                                    })}
-                                  </tr>
-                                </ReactGlobal.Fragment>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    {/* Train Block Temp Grid Modal */}
-                    {trainBlockRowId !== null && (
-                      <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-                        <div className="bg-slate-900 border border-amber-400/60 rounded-2xl w-full max-w-sm p-5 space-y-3 text-sm text-slate-100 shadow-2xl">
-                          <h3 className="text-base font-extrabold text-amber-300">
-                            Block Line #{trainBlockRowId} for Train Load-Out
-                          </h3>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-300 mb-1">
-                              Temporary Overflow Grid (or N/A)
-                            </label>
-                            <input
-                              type="text"
-                              value={tempGridInput}
-                              onChange={(e) => setTempGridInput(e.target.value)}
-                              placeholder="e.g. X19 or N/A"
-                              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 font-mono uppercase text-slate-100"
-                            />
-                          </div>
-                          <div className="flex justify-end gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setShowFilterDropdown(!showFilterDropdown)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                            selectedServiceFilters.length > 0
+                              ? "bg-amber-50 border-amber-300 text-amber-900"
+                              : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          Filter Service
+                          {selectedServiceFilters.length > 0
+                            ? ` (${selectedServiceFilters.length})`
+                            : ""}
+                        </button>
+                        {showFilterDropdown && (
+                          <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl p-2 shadow-xl z-30 space-y-1">
                             <button
                               type="button"
                               onClick={() => {
-                                setTrainBlockRowId(null);
-                                setTempGridInput("N/A");
+                                setSelectedServiceFilters([]);
+                                setShowFilterDropdown(false);
                               }}
-                              className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold"
+                              className="w-full text-left px-2.5 py-1 rounded-lg text-xs font-bold text-indigo-700 hover:bg-slate-100"
                             >
-                              Cancel
+                              Clear Filter
                             </button>
-                            <button
-                              type="button"
-                              onClick={handleConfirmTrainBlock}
-                              className="px-4 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold"
-                            >
-                              Confirm Block
-                            </button>
+                            {services.map((svc) => {
+                              const checked = selectedServiceFilters.includes(svc);
+                              return (
+                                <label
+                                  key={svc}
+                                  className="flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-semibold text-slate-800"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      setSelectedServiceFilters((prev) =>
+                                        checked
+                                          ? prev.filter((x) => x !== svc)
+                                          : [...prev, svc]
+                                      )
+                                    }
+                                  />
+                                  Service {svc}
+                                </label>
+                              );
+                            })}
+                            <label className="flex items-center gap-2 px-2.5 py-1 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-semibold text-slate-500">
+                              <input
+                                type="checkbox"
+                                checked={selectedServiceFilters.includes("__UNASSIGNED__")}
+                                onChange={() =>
+                                  setSelectedServiceFilters((prev) =>
+                                    prev.includes("__UNASSIGNED__")
+                                      ? prev.filter((x) => x !== "__UNASSIGNED__")
+                                      : [...prev, "__UNASSIGNED__"]
+                                  )
+                                }
+                              />
+                              Unassigned
+                            </label>
                           </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setGroupByService(!groupByService)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                          groupByService
+                            ? "bg-amber-50 border-amber-300 text-amber-900"
+                            : "bg-white border-slate-300 text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {groupByService ? "Grouped by Service ✓" : "Group by Service"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleAddRow}
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-xs transition"
+                      >
+                        + Add Line
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* SUB-TAB: GRID TRACKER */}
+                  {yardSubTab === "tracker" && (
+                    <div className="space-y-3">
+                      {/* Service Quick Schedule Lookup Bar */}
+                      <div className="bg-white border border-slate-200/90 rounded-xl px-4 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                            Service Schedule Lookup
+                          </span>
+                          <select
+                            value={queryServiceName}
+                            onChange={(e) => setQueryServiceName(e.target.value)}
+                            className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-slate-500"
+                          >
+                            <option value="">Select service...</option>
+                            {services.map((svc) => (
+                              <option key={svc} value={svc}>
+                                Service {svc}
+                              </option>
+                            ))}
+                          </select>
+                          {queryServiceName && (
+                            <span className="text-slate-700 font-mono tabular-nums text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-1">
+                              Arr: <strong className="text-slate-900">{queryScheduleObj?.arrival || "--"}</strong> • Cut:{" "}
+                              <strong className="text-rose-700">{queryScheduleObj?.cutoff || "--"}</strong> • Dep:{" "}
+                              <strong className="text-indigo-700">{queryScheduleObj?.departure || "--"}</strong>
+                              {queryScheduleObj?.weekendRuns === false ? " • Weekday Only" : ""}
+                            </span>
+                          )}
                         </div>
                       </div>
-                    )}
 
-                    {/* Shared Grid Warning Modal */}
-                    {sharedGridConflict && (
-                      <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-                        <div className="bg-slate-900 border border-amber-400 rounded-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-100 shadow-2xl">
-                          <h3 className="text-base font-extrabold text-amber-300">
-                            ⚠ Grid {sharedGridConflict.gridCode} Already In Use
-                          </h3>
-                          <p className="text-slate-300">
-                            Grid <strong className="font-mono">{sharedGridConflict.gridCode}</strong> is already assigned to{" "}
-                            <strong>
-                              Line #{sharedGridConflict.otherRow.id} (
-                              {formatServiceAndSize(
-                                sharedGridConflict.otherRow.service,
-                                sharedGridConflict.otherRow.size
-                              )})
-                            </strong>
-                            . Share this grid anyway?
-                          </p>
-                          <div className="flex justify-end gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={handleCancelSharedGridOverride}
-                              className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleConfirmSharedGridOverride}
-                              className="px-4 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold"
-                            >
-                              Share Grid Anyway
-                            </button>
-                          </div>
+                      {/* Main Yard Grid Tracker Table */}
+                      <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm">
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead>
+                              <tr className="bg-slate-800 text-white border-b border-slate-700 text-[11px] font-bold uppercase tracking-wider">
+                                <th className="py-3 px-4">Line</th>
+                                {visibleYardColumns.map((col) => (
+                                  <th
+                                    key={col.id}
+                                    className={`py-3 px-3.5 ${col.id === "action" ? "text-right" : ""}`}
+                                  >
+                                    {col.label}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200/80">
+                              {filteredRows.map((row, idx) => {
+                                const statusEval = evaluateRowGridStatus(
+                                  row,
+                                  dedicatedGrids,
+                                  n4BlockedGrids,
+                                  n4BlockedSlots,
+                                  mapOverrides
+                                );
+                                const hasConflict = Boolean(statusEval && statusEval.hasConflict);
+                                const prevRow = idx > 0 ? filteredRows[idx - 1] : null;
+                                const svcKey = row.service || "__UNASSIGNED__";
+                                const prevSvcKey = prevRow ? prevRow.service || "__UNASSIGNED__" : null;
+                                const showServiceBanner = groupByService && svcKey !== prevSvcKey;
+                                const svcTheme =
+                                  SERVICE_GROUP_THEMES[
+                                    Math.abs(
+                                      String(svcKey)
+                                        .split("")
+                                        .reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
+                                    ) % SERVICE_GROUP_THEMES.length
+                                  ];
+                                const groupLineCount = groupByService
+                                  ? filteredRows.filter(
+                                      (r) => (r.service || "__UNASSIGNED__") === svcKey
+                                    ).length
+                                  : 0;
+
+                                return (
+                                  <ReactGlobal.Fragment key={row.id}>
+                                    {showServiceBanner && (
+                                      <tr className={`border-y ${svcTheme.headerBg}`}>
+                                        <td colSpan={visibleYardColumns.length + 1} className="py-2 px-4">
+                                          <div className="flex items-center justify-between text-xs">
+                                            <div className="flex items-center gap-2">
+                                              <span className={`w-2.5 h-2.5 rounded-full ${svcTheme.dotClass}`} />
+                                              <span className="font-bold tracking-wide uppercase text-slate-800">
+                                                {row.service ? `Service ${row.service}` : "Unassigned Service"}
+                                              </span>
+                                              {row.service && (
+                                                <span className={`px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${svcTheme.badgeClass}`}>
+                                                  {row.service}
+                                                </span>
+                                              )}
+                                            </div>
+                                            <span className="px-2.5 py-0.5 rounded-md bg-white border border-slate-300 text-slate-700 font-mono tabular-nums text-[11px] font-semibold">
+                                              {groupLineCount} {groupLineCount === 1 ? "line" : "lines"}
+                                            </span>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                    <tr
+                                      draggable
+                                      onDragStart={(e) => handleDragStartRow(e, row.id)}
+                                      onDragOver={(e) => handleDragOverRow(e, row.id)}
+                                      onDrop={(e) => handleDropOnRow(e, row.id)}
+                                      onDragEnd={handleDragEndRow}
+                                      className={`transition ${
+                                        draggedRowId === row.id
+                                          ? "opacity-50"
+                                          : dragOverRowId === row.id
+                                          ? "bg-amber-50 ring-1 ring-amber-400"
+                                          : hasConflict
+                                          ? "bg-rose-50/70 border-l-4 border-l-rose-500"
+                                          : groupByService
+                                          ? `${svcTheme.rowTint} hover:bg-slate-50`
+                                          : "even:bg-slate-50/60 hover:bg-slate-50"
+                                      }`}
+                                    >
+                                      <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-slate-700 whitespace-nowrap">
+                                        <span className="cursor-grab text-slate-400 hover:text-slate-700 mr-2" title="Drag to reorder">
+                                          ⋮⋮
+                                        </span>
+                                        <span className="text-slate-400">#</span>
+                                        <span className="text-slate-900">{row.id}</span>
+                                      </td>
+                                      {visibleYardColumns.map((col) => {
+                                        if (col.id === "service") {
+                                          return (
+                                            <td key={col.id} className="py-2.5 px-3.5">
+                                              <select
+                                                value={row.service || ""}
+                                                onChange={(e) =>
+                                                  checkAndApplyRowChange(row.id, "service", e.target.value)
+                                                }
+                                                className="w-28 bg-slate-50 border border-slate-300 hover:border-slate-400 focus:bg-white focus:border-slate-600 focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 transition"
+                                              >
+                                                <option value="">--</option>
+                                                {services.map((svc) => (
+                                                  <option key={svc} value={svc}>
+                                                    {svc}
+                                                  </option>
+                                                ))}
+                                              </select>
+                                            </td>
+                                          );
+                                        }
+
+                                        if (col.id === "size") {
+                                          return (
+                                            <td key={col.id} className="py-2.5 px-3.5">
+                                              <select
+                                                value={row.size || ""}
+                                                onChange={(e) =>
+                                                  checkAndApplyRowChange(row.id, "size", e.target.value)
+                                                }
+                                                className="w-24 bg-slate-50 border border-slate-300 hover:border-slate-400 focus:bg-white focus:border-slate-600 focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition"
+                                              >
+                                                <option value="">--</option>
+                                                {YARD_SIZES.map((sz) => (
+                                                  <option key={sz} value={sz}>
+                                                    {sz}
+                                                  </option>
+                                                ))}
+                                              </select>
+                                            </td>
+                                          );
+                                        }
+
+                                        if (col.id === "grid") {
+                                          const gridOptionsList = sortGridCodes(
+                                            Array.from(
+                                              new Set([
+                                                ...availableGrids,
+                                                ...(row.grid ? [row.grid.toUpperCase()] : [])
+                                              ])
+                                            )
+                                          );
+                                          const gridDisplayVal =
+                                            gridDraftByRow[row.id] !== undefined
+                                              ? gridDraftByRow[row.id]
+                                              : (row.grid || "").toUpperCase();
+                                          const gridListId = `yard-grid-opts-${row.id}`;
+                                          return (
+                                            <td key={col.id} className="py-2.5 px-3.5">
+                                              <div className="space-y-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                  <input
+                                                    type="text"
+                                                    list={gridListId}
+                                                    value={gridDisplayVal}
+                                                    placeholder="--"
+                                                    onChange={(e) => {
+                                                      const val = e.target.value.toUpperCase();
+                                                      setGridDraftByRow((prev) => ({
+                                                        ...prev,
+                                                        [row.id]: val
+                                                      }));
+                                                      if (gridOptionsList.includes(val.trim())) {
+                                                        commitGridDraftForRow(row.id, val);
+                                                      }
+                                                    }}
+                                                    onBlur={(e) =>
+                                                      commitGridDraftForRow(row.id, e.target.value)
+                                                    }
+                                                    onKeyDown={(e) => {
+                                                      if (e.key === "Enter") {
+                                                        e.preventDefault();
+                                                        e.currentTarget.blur();
+                                                      } else if (e.key === "Escape") {
+                                                        setGridDraftByRow((prev) => {
+                                                          const next = { ...prev };
+                                                          delete next[row.id];
+                                                          return next;
+                                                        });
+                                                      }
+                                                    }}
+                                                    className="w-24 bg-slate-50 border border-slate-300 hover:border-slate-400 focus:bg-white focus:border-slate-600 focus:outline-none rounded-lg px-2.5 py-1.5 font-mono tabular-nums text-xs font-bold uppercase text-slate-900 transition"
+                                                  />
+                                                  <datalist id={gridListId}>
+                                                    {gridOptionsList.map((gCode) => (
+                                                      <option key={gCode} value={gCode} />
+                                                    ))}
+                                                  </datalist>
+                                                  {statusEval && statusEval.slotInfo && (
+                                                    <span className="text-[11px] font-mono tabular-nums text-slate-600 bg-slate-100 border border-slate-200 rounded-md px-2 py-0.5 font-medium">
+                                                      {statusEval.slotInfo.baySize} • {statusEval.slotInfo.slots}
+                                                    </span>
+                                                  )}
+                                                  {row.trainBlocked && (
+                                                    <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                                                      Blocked (Temp: {row.tempGrid || "N/A"})
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                {hasConflict && (
+                                                  <div className="text-xs font-semibold text-rose-700">
+                                                    ⚠ {statusEval.issues.join(" • ")}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            </td>
+                                          );
+                                        }
+
+                                        if (col.id === "pPark") {
+                                          const pOptionsList = sortGridCodes(
+                                            Array.from(
+                                              new Set([
+                                                ...pParkOptions,
+                                                ...(row.pPark ? [row.pPark.toUpperCase()] : [])
+                                              ])
+                                            )
+                                          );
+                                          const pParkDisplayVal =
+                                            pParkDraftByRow[row.id] !== undefined
+                                              ? pParkDraftByRow[row.id]
+                                              : (row.pPark || "").toUpperCase();
+                                          const pParkListId = `yard-ppark-opts-${row.id}`;
+                                          return (
+                                            <td key={col.id} className="py-2.5 px-3.5">
+                                              <input
+                                                type="text"
+                                                list={pParkListId}
+                                                value={pParkDisplayVal}
+                                                placeholder="--"
+                                                onChange={(e) => {
+                                                  const val = e.target.value.toUpperCase();
+                                                  setPParkDraftByRow((prev) => ({
+                                                    ...prev,
+                                                    [row.id]: val
+                                                  }));
+                                                  if (pOptionsList.includes(val.trim())) {
+                                                    commitPParkDraftForRow(row.id, val);
+                                                  }
+                                                }}
+                                                onBlur={(e) =>
+                                                  commitPParkDraftForRow(row.id, e.target.value)
+                                                }
+                                                onKeyDown={(e) => {
+                                                  if (e.key === "Enter") {
+                                                    e.preventDefault();
+                                                    e.currentTarget.blur();
+                                                  } else if (e.key === "Escape") {
+                                                    setPParkDraftByRow((prev) => {
+                                                      const next = { ...prev };
+                                                      delete next[row.id];
+                                                      return next;
+                                                    });
+                                                  }
+                                                }}
+                                                className="w-24 bg-slate-50 border border-slate-300 hover:border-slate-400 focus:bg-white focus:border-slate-600 focus:outline-none rounded-lg px-2.5 py-1.5 font-mono tabular-nums text-xs font-bold uppercase text-slate-800 transition"
+                                              />
+                                              <datalist id={pParkListId}>
+                                                {pOptionsList.map((pp) => (
+                                                  <option key={pp} value={pp} />
+                                                ))}
+                                              </datalist>
+                                            </td>
+                                          );
+                                        }
+
+                                        if (col.id === "pPark") {
+                                          const pOptionsList = sortGridCodes(
+                                            Array.from(
+                                              new Set([
+                                                ...pParkOptions,
+                                                ...(row.pPark ? [row.pPark.toUpperCase()] : [])
+                                              ])
+                                            )
+                                          );
+                                          return (
+                                            <td key={col.id} className="py-2.5 px-3.5">
+                                              <select
+                                                value={(row.pPark || "").toUpperCase()}
+                                                onChange={(e) =>
+                                                  checkAndApplyRowChange(row.id, "pPark", e.target.value)
+                                                }
+                                                className="w-24 bg-slate-50 border border-slate-300 hover:border-slate-400 focus:bg-white focus:border-slate-600 focus:outline-none rounded-lg px-2.5 py-1.5 font-mono tabular-nums text-xs font-bold text-slate-800 transition"
+                                              >
+                                                <option value="">--</option>
+                                                {pOptionsList.map((pp) => (
+                                                  <option key={pp} value={pp}>
+                                                    {pp}
+                                                  </option>
+                                                ))}
+                                              </select>
+                                            </td>
+                                          );
+                                        }
+
+                                        if (col.id === "updated") {
+                                          return (
+                                            <td
+                                              key={col.id}
+                                              className="py-2.5 px-3.5 font-mono tabular-nums text-xs text-slate-500 whitespace-nowrap"
+                                            >
+                                              {row.lastUpdated || "--"}
+                                            </td>
+                                          );
+                                        }
+
+                                        if (col.id === "action") {
+                                          const isMenuOpen = openYardActionMenuRowId === row.id;
+                                          return (
+                                            <td
+                                              key={col.id}
+                                              className="py-2.5 px-3.5 text-right whitespace-nowrap"
+                                            >
+                                              <div className="inline-flex items-center gap-1.5 relative">
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setOpenYardActionMenuRowId(isMenuOpen ? null : row.id)
+                                                  }
+                                                  className={`px-2.5 py-1 rounded-md border text-xs font-semibold transition inline-flex items-center gap-1 ${
+                                                    row.trainBlocked
+                                                      ? "bg-amber-50 border-amber-300 text-amber-900"
+                                                      : "bg-white border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                                                  }`}
+                                                >
+                                                  <span>Actions</span>
+                                                  <span className="text-[10px]">▾</span>
+                                                </button>
+
+                                                {isMenuOpen && (
+                                                  <>
+                                                    <div
+                                                      className="fixed inset-0 z-20"
+                                                      onClick={() => setOpenYardActionMenuRowId(null)}
+                                                    />
+                                                    <div className="absolute right-7 top-full mt-1 w-40 bg-white border border-slate-200 rounded-xl p-1 shadow-xl z-30 text-left space-y-0.5">
+                                                      {row.trainBlocked ? (
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            setOpenYardActionMenuRowId(null);
+                                                            handleUnblockTrain(row.id);
+                                                          }}
+                                                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 hover:bg-emerald-50 transition"
+                                                        >
+                                                          ✓ Unblock Train
+                                                        </button>
+                                                      ) : (
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => {
+                                                            setOpenYardActionMenuRowId(null);
+                                                            setTrainBlockRowId(row.id);
+                                                            setTempGridInput(row.tempGrid || "N/A");
+                                                          }}
+                                                          className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-amber-800 hover:bg-amber-50 transition"
+                                                        >
+                                                          Train Block
+                                                        </button>
+                                                      )}
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                          setOpenYardActionMenuRowId(null);
+                                                          handleClearRow(row.id);
+                                                        }}
+                                                        className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+                                                      >
+                                                        Clear Line
+                                                      </button>
+                                                    </div>
+                                                  </>
+                                                )}
+
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setOpenYardActionMenuRowId(null);
+                                                    setRowPendingRemoval(row);
+                                                  }}
+                                                  className="px-2 py-1 rounded-md bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold transition"
+                                                  title="Remove row"
+                                                >
+                                                  ×
+                                                </button>
+                                              </div>
+                                            </td>
+                                          );
+                                        }
+
+                                        return null;
+                                      })}
+                                    </tr>
+                                  </ReactGlobal.Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
                         </div>
                       </div>
-                    )}
 
-                    {/* N4 Blocked Grid Warning Modal */}
-                    {n4BlockedWarningConflict && (
-                      <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-                        <div className="bg-slate-900 border border-rose-500 rounded-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-100 shadow-2xl">
-                          <h3 className="text-base font-extrabold text-rose-300">
-                            ⚠ Grid {n4BlockedWarningConflict.gridCode} Blocked in CTMS → N4
-                          </h3>
-                          <p className="text-slate-300">
-                            {n4BlockedWarningConflict.isGridBlocked
-                              ? `Entire grid ${n4BlockedWarningConflict.gridCode} is currently marked blocked in CTMS -> N4.`
-                              : `Slots ${n4BlockedWarningConflict.blockedSlotsInGrid.join(", ")} in ${n4BlockedWarningConflict.gridCode} are marked blocked in CTMS -> N4.`}{" "}
-                            Assign anyway?
-                          </p>
-                          <div className="flex justify-end gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={handleCancelN4BlockedOverride}
-                              className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 font-bold"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleConfirmN4BlockedOverride}
-                              className="px-4 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold"
-                            >
-                              Assign Anyway
-                            </button>
+                      {/* Train Block Temp Grid Modal */}
+                      {trainBlockRowId !== null && (
+                        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+                          <div className="bg-white border border-amber-300 rounded-2xl w-full max-w-sm p-5 space-y-3 text-sm text-slate-900 shadow-2xl">
+                            <h3 className="text-base font-extrabold text-slate-900">
+                              Block Line #{trainBlockRowId} for Train Load-Out
+                            </h3>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                Temporary Overflow Grid (or N/A)
+                              </label>
+                              <input
+                                type="text"
+                                value={tempGridInput}
+                                onChange={(e) => setTempGridInput(e.target.value)}
+                                placeholder="e.g. X19 or N/A"
+                                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-mono uppercase text-slate-900"
+                              />
+                            </div>
+                            <div className="flex justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTrainBlockRowId(null);
+                                  setTempGridInput("N/A");
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-semibold"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleConfirmTrainBlock}
+                                className="px-4 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold"
+                              >
+                                Confirm Block
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
-                    {/* Remove Line Confirmation Modal */}
+                      {/* Shared Grid Warning Modal */}
+                      {sharedGridConflict && (
+                        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+                          <div className="bg-white border border-amber-300 rounded-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-900 shadow-2xl">
+                            <h3 className="text-base font-extrabold text-amber-800">
+                              ⚠ Grid {sharedGridConflict.gridCode} Already In Use
+                            </h3>
+                            <p className="text-slate-700">
+                              Grid <strong className="font-mono">{sharedGridConflict.gridCode}</strong> is already assigned to{" "}
+                              <strong>
+                                Line #{sharedGridConflict.otherRow.id} (
+                                {formatServiceAndSize(
+                                  sharedGridConflict.otherRow.service,
+                                  sharedGridConflict.otherRow.size
+                                )})
+                              </strong>
+                              . Share this grid anyway?
+                            </p>
+                            <div className="flex justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={handleCancelSharedGridOverride}
+                                className="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-semibold"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleConfirmSharedGridOverride}
+                                className="px-4 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold"
+                              >
+                                Share Grid Anyway
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* N4 Blocked Grid Warning Modal */}
+                      {n4BlockedWarningConflict && (
+                        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+                          <div className="bg-white border border-rose-300 rounded-2xl w-full max-w-md p-5 space-y-3 text-sm text-slate-900 shadow-2xl">
+                            <h3 className="text-base font-extrabold text-rose-700">
+                              ⚠ Grid {n4BlockedWarningConflict.gridCode} Blocked in CTMS → N4
+                            </h3>
+                            <p className="text-slate-700">
+                              {n4BlockedWarningConflict.isGridBlocked
+                                ? `Entire grid ${n4BlockedWarningConflict.gridCode} is currently marked blocked in CTMS -> N4.`
+                                : `Slots ${n4BlockedWarningConflict.blockedSlotsInGrid.join(", ")} in ${n4BlockedWarningConflict.gridCode} are marked blocked in CTMS -> N4.`}{" "}
+                              Assign anyway?
+                            </p>
+                            <div className="flex justify-end gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={handleCancelN4BlockedOverride}
+                                className="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-800 font-semibold"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleConfirmN4BlockedOverride}
+                                className="px-4 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold"
+                              >
+                                Assign Anyway
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Remove Line Confirmation Modal */}
                     {rowPendingRemoval && (
                       <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
                         <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-sm p-5 space-y-3 text-sm text-slate-100 shadow-2xl">
@@ -6091,9 +6210,9 @@
                         return (
                           <div
                             key={cardDef.id}
-                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                            className="bg-white border border-slate-200/90 border-l-4 border-l-amber-500 rounded-xl p-4 shadow-sm space-y-3"
                           >
-                            <h3 className="text-base font-extrabold text-amber-300">
+                            <h3 className="text-base font-bold text-slate-900">
                               Yard Banner, Reminders &amp; Export
                             </h3>
                             <form onSubmit={handleSaveNotification} className="flex gap-2">
@@ -6102,18 +6221,18 @@
                                 value={notificationInput}
                                 onChange={(e) => setNotificationInput(e.target.value)}
                                 placeholder="Top yard banner announcement..."
-                                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-slate-100"
+                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900"
                               />
                               <button
                                 type="submit"
-                                className="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold"
+                                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
                               >
                                 Save Banner
                               </button>
                             </form>
 
-                            <div className="pt-2 border-t border-slate-800 space-y-2">
-                              <div className="font-bold text-slate-200">
+                            <div className="pt-2 border-t border-slate-200 space-y-2">
+                              <div className="font-bold text-slate-800">
                                 Scheduled Popup Reminders
                               </div>
                               <form onSubmit={handleAddTimedNotification} className="space-y-2">
@@ -6122,14 +6241,14 @@
                                   value={newTimedMessage}
                                   onChange={(e) => setNewTimedMessage(e.target.value)}
                                   placeholder="Reminder message..."
-                                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-slate-100"
+                                  className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-900"
                                 />
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <input
                                     type="time"
                                     value={timeToAdd}
                                     onChange={(e) => setTimeToAdd(e.target.value)}
-                                    className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 font-mono text-slate-100"
+                                    className="bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 font-mono text-slate-900"
                                   />
                                   <button
                                     type="button"
@@ -6138,14 +6257,14 @@
                                         setNewTimedTimes([...newTimedTimes, timeToAdd].sort());
                                       }
                                     }}
-                                    className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold text-xs"
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 font-semibold text-xs"
                                   >
                                     + Add Time
                                   </button>
                                   {newTimedTimes.map((tm) => (
                                     <span
                                       key={tm}
-                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-mono text-xs font-bold"
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-900 font-mono text-xs font-bold"
                                     >
                                       {tm}
                                       <button
@@ -6155,7 +6274,7 @@
                                             newTimedTimes.filter((t) => t !== tm)
                                           )
                                         }
-                                        className="text-rose-300"
+                                        className="text-rose-600"
                                       >
                                         ×
                                       </button>
@@ -6163,7 +6282,7 @@
                                   ))}
                                   <button
                                     type="submit"
-                                    className="ml-auto px-3 py-1 rounded-xl bg-emerald-600 text-white font-bold text-xs"
+                                    className="ml-auto px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold text-xs"
                                   >
                                     Add Reminder
                                   </button>
@@ -6174,13 +6293,13 @@
                                 {timedNotifications.map((n) => (
                                   <div
                                     key={n.id}
-                                    className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs"
+                                    className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs"
                                   >
                                     <div>
-                                      <span className="font-bold text-slate-200">
+                                      <span className="font-bold text-slate-900">
                                         {n.message}
                                       </span>{" "}
-                                      <span className="font-mono text-amber-300">
+                                      <span className="font-mono text-indigo-700 font-semibold">
                                         ({(n.times || []).join(", ")})
                                       </span>
                                     </div>
@@ -6190,8 +6309,8 @@
                                         onClick={() => handleToggleTimedNotif(n.id)}
                                         className={`font-bold ${
                                           n.enabled !== false
-                                            ? "text-emerald-400"
-                                            : "text-slate-500"
+                                            ? "text-emerald-700"
+                                            : "text-slate-400"
                                         }`}
                                       >
                                         {n.enabled !== false ? "On" : "Off"}
@@ -6199,7 +6318,7 @@
                                       <button
                                         type="button"
                                         onClick={() => handleDeleteTimedNotif(n.id)}
-                                        className="text-rose-400 font-bold"
+                                        className="text-rose-600 font-bold"
                                       >
                                         ×
                                       </button>
@@ -6209,11 +6328,11 @@
                               </div>
                             </div>
 
-                            <div className="pt-2 border-t border-slate-800 flex justify-end">
+                            <div className="pt-2 border-t border-slate-200 flex justify-end">
                               <button
                                 type="button"
                                 onClick={handleExportYardExcel}
-                                className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs"
+                                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
                               >
                                 Export Yard Excel (.xlsx)
                               </button>
@@ -6226,9 +6345,9 @@
                         return (
                           <div
                             key={cardDef.id}
-                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                            className="bg-white border border-slate-200/90 border-l-4 border-l-slate-700 rounded-xl p-4 shadow-sm space-y-3"
                           >
-                            <h3 className="text-base font-extrabold text-purple-300">
+                            <h3 className="text-base font-bold text-slate-900">
                               Manage P-Parks ({pParkOptions.length})
                             </h3>
                             <form onSubmit={handleAddPPark} className="flex gap-2">
@@ -6237,11 +6356,11 @@
                                 value={newPParkInput}
                                 onChange={(e) => setNewPParkInput(e.target.value)}
                                 placeholder="e.g. P12"
-                                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono uppercase text-slate-100"
+                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
                               />
                               <button
                                 type="submit"
-                                className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold"
+                                className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold"
                               >
                                 Add P-Park
                               </button>
@@ -6250,13 +6369,13 @@
                               {pParkOptions.map((pp) => (
                                 <span
                                   key={pp}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 font-mono font-bold text-purple-300"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-300 font-mono font-bold text-slate-800"
                                 >
                                   {pp}
                                   <button
                                     type="button"
                                     onClick={() => handleRemovePPark(pp)}
-                                    className="text-rose-400 hover:text-rose-300"
+                                    className="text-slate-400 hover:text-rose-600"
                                   >
                                     ×
                                   </button>
@@ -6271,9 +6390,9 @@
                         return (
                           <div
                             key={cardDef.id}
-                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                            className="bg-white border border-slate-200/90 border-l-4 border-l-sky-600 rounded-xl p-4 shadow-sm space-y-3"
                           >
-                            <h3 className="text-base font-extrabold text-cyan-300">
+                            <h3 className="text-base font-bold text-slate-900">
                               Manage Grids ({availableGrids.length})
                             </h3>
                             <form onSubmit={handleAddAvailableGrid} className="flex gap-2">
@@ -6282,11 +6401,11 @@
                                 value={newAvailableGridInput}
                                 onChange={(e) => setNewAvailableGridInput(e.target.value)}
                                 placeholder="e.g. X43"
-                                className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono uppercase text-slate-100"
+                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
                               />
                               <button
                                 type="submit"
-                                className="px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold"
+                                className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold"
                               >
                                 Add Grid
                               </button>
@@ -6295,13 +6414,13 @@
                               {availableGrids.map((gCode) => (
                                 <span
                                   key={gCode}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 font-mono font-bold text-cyan-300"
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-300 font-mono font-bold text-slate-800"
                                 >
                                   {gCode}
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveAvailableGrid(gCode)}
-                                    className="text-rose-400 hover:text-rose-300"
+                                    className="text-slate-400 hover:text-rose-600"
                                   >
                                     ×
                                   </button>
@@ -6316,9 +6435,9 @@
                         return (
                           <div
                             key={cardDef.id}
-                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                            className="bg-white border border-slate-200/90 border-l-4 border-l-indigo-600 rounded-xl p-4 shadow-sm space-y-3"
                           >
-                            <h3 className="text-base font-extrabold text-purple-300">
+                            <h3 className="text-base font-bold text-slate-900">
                               Assign P-Park to Grid
                             </h3>
                             <form onSubmit={handleAddCustomGrid} className="flex flex-wrap gap-2">
@@ -6327,12 +6446,12 @@
                                 value={newCustomGrid}
                                 onChange={(e) => setNewCustomGrid(e.target.value)}
                                 placeholder="Grid (e.g. X15)"
-                                className="w-28 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono uppercase text-slate-100"
+                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
                               />
                               <select
                                 value={newCustomPPark}
                                 onChange={(e) => setNewCustomPPark(e.target.value)}
-                                className="w-28 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-mono font-bold text-purple-300"
+                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-slate-900"
                               >
                                 {pParkOptions.map((pp) => (
                                   <option key={pp} value={pp}>
@@ -6342,7 +6461,7 @@
                               </select>
                               <button
                                 type="submit"
-                                className="px-3.5 py-1.5 rounded-xl bg-purple-600 text-white font-bold"
+                                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
                               >
                                 Assign
                               </button>
@@ -6350,14 +6469,14 @@
 
                             <div className="space-y-1.5 max-h-44 overflow-y-auto">
                               {customGrids.length === 0 ? (
-                                <div className="text-slate-500 italic">
+                                <div className="text-slate-400 italic">
                                   No custom P-Park overrides set.
                                 </div>
                               ) : (
                                 customGrids.map((item) => (
                                   <div
                                     key={item.id}
-                                    className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5"
+                                    className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5"
                                   >
                                     {editingCustomGridId === item.id ? (
                                       <>
@@ -6371,7 +6490,7 @@
                                                 grid: e.target.value
                                               })
                                             }
-                                            className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono uppercase text-slate-100"
+                                            className="w-20 bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-slate-900"
                                           />
                                           <select
                                             value={editingCustomGridDraft.pPark}
@@ -6381,7 +6500,7 @@
                                                 pPark: e.target.value
                                               })
                                             }
-                                            className="w-24 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono text-purple-200"
+                                            className="w-24 bg-white border border-slate-300 rounded px-2 py-1 font-mono text-slate-900"
                                           >
                                             {pParkOptions.map((pp) => (
                                               <option key={pp} value={pp}>
@@ -6394,14 +6513,14 @@
                                           <button
                                             type="button"
                                             onClick={() => handleSaveEditCustomGrid(item.id)}
-                                            className="text-emerald-400 font-bold"
+                                            className="text-emerald-700 font-bold"
                                           >
                                             Save
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => setEditingCustomGridId(null)}
-                                            className="text-slate-400"
+                                            className="text-slate-500"
                                           >
                                             Cancel
                                           </button>
@@ -6409,9 +6528,9 @@
                                       </>
                                     ) : (
                                       <>
-                                        <span className="font-mono font-bold text-slate-200">
+                                        <span className="font-mono font-bold text-slate-800">
                                           {item.grid} →{" "}
-                                          <span className="text-purple-300">{item.pPark}</span>
+                                          <span className="text-indigo-700">{item.pPark}</span>
                                         </span>
                                         <div className="flex gap-2">
                                           <button
@@ -6423,14 +6542,14 @@
                                                 pPark: item.pPark
                                               });
                                             }}
-                                            className="text-cyan-300 hover:underline font-bold"
+                                            className="text-indigo-700 hover:underline font-semibold"
                                           >
                                             Edit
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => handleRemoveCustomGrid(item.id)}
-                                            className="text-rose-400 hover:underline font-bold"
+                                            className="text-rose-600 hover:underline font-semibold"
                                           >
                                             Remove
                                           </button>
@@ -6449,9 +6568,9 @@
                         return (
                           <div
                             key={cardDef.id}
-                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                            className="bg-white border border-slate-200/90 border-l-4 border-l-amber-500 rounded-xl p-4 shadow-sm space-y-3"
                           >
-                            <h3 className="text-base font-extrabold text-amber-300">
+                            <h3 className="text-base font-bold text-slate-900">
                               Assign Dedicated Grids to a Service
                             </h3>
                             <form onSubmit={handleAddDedicatedGrid} className="flex flex-wrap gap-2">
@@ -6460,12 +6579,12 @@
                                 value={newDedicatedGrid}
                                 onChange={(e) => setNewDedicatedGrid(e.target.value)}
                                 placeholder="Grid (e.g. X10)"
-                                className="w-28 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 font-mono uppercase text-slate-100"
+                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 font-mono uppercase text-slate-900"
                               />
                               <select
                                 value={newDedicatedService}
                                 onChange={(e) => setNewDedicatedService(e.target.value)}
-                                className="w-28 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-100"
+                                className="w-28 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-900"
                               >
                                 <option value="">Any Service</option>
                                 {services.map((svc) => (
@@ -6477,7 +6596,7 @@
                               <select
                                 value={newDedicatedSize}
                                 onChange={(e) => setNewDedicatedSize(e.target.value)}
-                                className="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-100"
+                                className="w-24 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold text-slate-900"
                               >
                                 <option value="">Any Size</option>
                                 {YARD_SIZES.map((sz) => (
@@ -6488,7 +6607,7 @@
                               </select>
                               <button
                                 type="submit"
-                                className="px-3.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold"
+                                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
                               >
                                 Assign Rule
                               </button>
@@ -6496,12 +6615,12 @@
 
                             <div className="space-y-1.5 max-h-44 overflow-y-auto">
                               {dedicatedGrids.length === 0 ? (
-                                <div className="text-slate-500 italic">No dedicated grid rules set.</div>
+                                <div className="text-slate-400 italic">No dedicated grid rules set.</div>
                               ) : (
                                 dedicatedGrids.map((item) => (
                                   <div
                                     key={item.id}
-                                    className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5"
+                                    className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5"
                                   >
                                     {editingDedicatedId === item.id ? (
                                       <>
@@ -6515,7 +6634,7 @@
                                                 grid: e.target.value
                                               })
                                             }
-                                            className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 font-mono uppercase text-slate-100"
+                                            className="w-20 bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-slate-900"
                                           />
                                           <select
                                             value={editingDedicatedDraft.service}
@@ -6525,7 +6644,7 @@
                                                 service: e.target.value
                                               })
                                             }
-                                            className="w-24 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                                            className="w-24 bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
                                           >
                                             <option value="">Any Service</option>
                                             {services.map((svc) => (
@@ -6542,7 +6661,7 @@
                                                 size: e.target.value
                                               })
                                             }
-                                            className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                                            className="w-20 bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
                                           >
                                             <option value="">Any Size</option>
                                             {YARD_SIZES.map((sz) => (
@@ -6556,14 +6675,14 @@
                                           <button
                                             type="button"
                                             onClick={() => handleSaveEditDedicatedGrid(item.id)}
-                                            className="text-emerald-400 font-bold"
+                                            className="text-emerald-700 font-bold"
                                           >
                                             Save
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => setEditingDedicatedId(null)}
-                                            className="text-slate-400"
+                                            className="text-slate-500"
                                           >
                                             Cancel
                                           </button>
@@ -6571,9 +6690,9 @@
                                       </>
                                     ) : (
                                       <>
-                                        <span className="font-mono font-bold text-slate-200">
+                                        <span className="font-mono font-bold text-slate-800">
                                           {item.grid} →{" "}
-                                          <span className="text-amber-300">
+                                          <span className="text-amber-800">
                                             {[item.service, item.size].filter(Boolean).join(" ") || "Any"}
                                           </span>
                                         </span>
@@ -6588,14 +6707,14 @@
                                                 size: item.size || ""
                                               });
                                             }}
-                                            className="text-cyan-300 hover:underline font-bold"
+                                            className="text-indigo-700 hover:underline font-semibold"
                                           >
                                             Edit
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => handleRemoveDedicatedGrid(item.id)}
-                                            className="text-rose-400 hover:underline font-bold"
+                                            className="text-rose-600 hover:underline font-semibold"
                                           >
                                             Remove
                                           </button>
@@ -6614,9 +6733,9 @@
                         return (
                           <div
                             key={cardDef.id}
-                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3"
+                            className="bg-white border border-slate-200/90 border-l-4 border-l-emerald-600 rounded-xl p-4 shadow-sm space-y-3"
                           >
-                            <h3 className="text-base font-extrabold text-indigo-300">
+                            <h3 className="text-base font-bold text-slate-900">
                               Services &amp; Times
                             </h3>
                             <form onSubmit={handleAddService} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -6625,31 +6744,31 @@
                                 value={newServiceName}
                                 onChange={(e) => setNewServiceName(e.target.value)}
                                 placeholder="Service (e.g. 225)"
-                                className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 font-bold uppercase text-slate-100"
+                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-bold uppercase text-slate-900"
                               />
                               <input
                                 type="text"
                                 value={newServiceArrival}
                                 onChange={(e) => setNewServiceArrival(e.target.value)}
                                 placeholder="Arrival"
-                                className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-100"
+                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
                               />
                               <input
                                 type="text"
                                 value={newServiceCutoff}
                                 onChange={(e) => setNewServiceCutoff(e.target.value)}
                                 placeholder="Cut-Off"
-                                className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-100"
+                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
                               />
                               <input
                                 type="text"
                                 value={newServiceDeparture}
                                 onChange={(e) => setNewServiceDeparture(e.target.value)}
                                 placeholder="Departure"
-                                className="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-100"
+                                className="bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900"
                               />
                               <div className="col-span-2 sm:col-span-4 flex items-center justify-between">
-                                <label className="inline-flex items-center gap-1.5 text-slate-300">
+                                <label className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
                                   <input
                                     type="checkbox"
                                     checked={newServiceWeekendRuns}
@@ -6659,7 +6778,7 @@
                                 </label>
                                 <button
                                   type="submit"
-                                  className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold"
+                                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
                                 >
                                   Add Service
                                 </button>
@@ -6672,11 +6791,11 @@
                                 return (
                                   <div
                                     key={svc}
-                                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2"
+                                    className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
                                   >
                                     {editingServiceName === svc ? (
                                       <div className="space-y-2">
-                                        <div className="font-extrabold text-amber-300">Editing {svc}</div>
+                                        <div className="font-bold text-slate-900">Editing {svc}</div>
                                         <div className="grid grid-cols-3 gap-1.5">
                                           <input
                                             type="text"
@@ -6688,7 +6807,7 @@
                                               })
                                             }
                                             placeholder="Arrival"
-                                            className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                                            className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
                                           />
                                           <input
                                             type="text"
@@ -6700,7 +6819,7 @@
                                               })
                                             }
                                             placeholder="Cut-Off"
-                                            className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                                            className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
                                           />
                                           <input
                                             type="text"
@@ -6712,11 +6831,11 @@
                                               })
                                             }
                                             placeholder="Departure"
-                                            className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-100"
+                                            className="bg-white border border-slate-300 rounded px-2 py-1 text-slate-900"
                                           />
                                         </div>
                                         <div className="flex items-center justify-between">
-                                          <label className="inline-flex items-center gap-1.5 text-slate-300">
+                                          <label className="inline-flex items-center gap-1.5 text-slate-700 font-medium">
                                             <input
                                               type="checkbox"
                                               checked={Boolean(editingServiceDraft.weekendRuns)}
@@ -6733,14 +6852,14 @@
                                             <button
                                               type="button"
                                               onClick={() => handleSaveEditService(svc)}
-                                              className="text-emerald-400 font-bold"
+                                              className="text-emerald-700 font-bold"
                                             >
                                               Save
                                             </button>
                                             <button
                                               type="button"
                                               onClick={() => setEditingServiceName(null)}
-                                              className="text-slate-400"
+                                              className="text-slate-500"
                                             >
                                               Cancel
                                             </button>
@@ -6750,8 +6869,8 @@
                                     ) : (
                                       <div className="flex items-center justify-between gap-2">
                                         <div>
-                                          <span className="font-extrabold text-amber-300 mr-2">{svc}</span>
-                                          <span className="text-slate-400">
+                                          <span className="font-bold text-slate-900 mr-2">{svc}</span>
+                                          <span className="text-slate-600 font-mono text-xs">
                                             Arr: {sched.arrival || "--"} • Cut: {sched.cutoff || "--"} • Dep:{" "}
                                             {sched.departure || "--"}
                                           </span>
@@ -6760,14 +6879,14 @@
                                           <button
                                             type="button"
                                             onClick={() => handleStartEditService(svc)}
-                                            className="text-cyan-300 hover:underline font-bold"
+                                            className="text-indigo-700 hover:underline font-semibold"
                                           >
                                             Edit
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => handleRemoveService(svc)}
-                                            className="text-rose-400 hover:underline font-bold"
+                                            className="text-rose-600 hover:underline font-semibold"
                                           >
                                             Remove
                                           </button>
@@ -6789,15 +6908,15 @@
 
                 {/* SUB-TAB: HISTORY */}
                 {yardSubTab === "history" && (
-                  <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3 text-sm">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-base font-extrabold text-slate-200">
+                  <div className="bg-white border border-slate-200/90 rounded-xl p-4 shadow-sm space-y-3 text-sm">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                      <h3 className="text-base font-bold text-slate-900">
                         Recent Yard Activity ({history.length})
                       </h3>
                     </div>
-                    <div className="divide-y divide-slate-800 max-h-[65vh] overflow-y-auto">
+                    <div className="divide-y divide-slate-200 max-h-[65vh] overflow-y-auto">
                       {history.length === 0 ? (
-                        <div className="py-6 text-center text-slate-500">No activity logged yet.</div>
+                        <div className="py-6 text-center text-slate-400">No activity logged yet.</div>
                       ) : (
                         history.map((h) => (
                           <div
@@ -6805,14 +6924,14 @@
                             className="py-2 flex flex-wrap items-center justify-between gap-2"
                           >
                             <div>
-                              <span className="font-mono font-bold text-amber-300 mr-2">
+                              <span className="font-mono font-bold text-indigo-700 mr-2">
                                 [{h.type}]
                               </span>
-                              <span className="text-slate-200 font-semibold">
+                              <span className="text-slate-900 font-semibold">
                                 Line #{h.line} • Grid: {h.grid || "--"} • Service: {h.service || "--"}
                               </span>
                               {h.to && (
-                                <span className="text-slate-400 ml-2">
+                                <span className="text-slate-600 ml-2">
                                   ({h.from ? `${h.from} → ` : ""}
                                   {h.to})
                                 </span>
@@ -6827,7 +6946,8 @@
                     </div>
                   </div>
                 )}
-              </main>
+                </main>
+              </div>
             )}
 
             {/* =================================================================
