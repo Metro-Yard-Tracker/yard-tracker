@@ -116,8 +116,32 @@
       vesselColumns: [
         { id: "vessel", label: "Vessel", visible: true },
         { id: "voyage", label: "Voyage", visible: true },
+        { id: "service", label: "Service", visible: false },
         { id: "receiving", label: "TCT Recv (G / H / R)", visible: true },
         { id: "tctCutoff", label: "TCT Cut-Off", visible: true },
+        { id: "metroReceiving", label: "Metroport Recv (G / H / R)", visible: false },
+        { id: "metroportCutoff", label: "Metroport Cut-Off", visible: true },
+        { id: "arrSail", label: "Arr / Sail", visible: true },
+        { id: "action", label: "Action", visible: true }
+      ],
+      vesselTrainViewColumns: [
+        { id: "vessel", label: "Vessel", visible: true },
+        { id: "voyage", label: "Voyage", visible: true },
+        { id: "service", label: "Service", visible: false },
+        { id: "receiving", label: "TCT Recv (G / H / R)", visible: true },
+        { id: "tctCutoff", label: "TCT Cut-Off", visible: true },
+        { id: "metroReceiving", label: "Metroport Recv (G / H / R)", visible: false },
+        { id: "metroportCutoff", label: "Metroport Cut-Off", visible: true },
+        { id: "arrSail", label: "Arr / Sail", visible: true },
+        { id: "action", label: "Action", visible: true }
+      ],
+      vesselGateViewColumns: [
+        { id: "vessel", label: "Vessel", visible: true },
+        { id: "voyage", label: "Voyage", visible: true },
+        { id: "service", label: "Service", visible: true },
+        { id: "receiving", label: "TCT Recv (G / H / R)", visible: false },
+        { id: "tctCutoff", label: "TCT Cut-Off", visible: false },
+        { id: "metroReceiving", label: "Metroport Recv (G / H / R)", visible: true },
         { id: "metroportCutoff", label: "Metroport Cut-Off", visible: true },
         { id: "arrSail", label: "Arr / Sail", visible: true },
         { id: "action", label: "Action", visible: true }
@@ -176,6 +200,14 @@
         vesselColumns: mergeOrderedList(
           cfg.vesselColumns,
           DEFAULT_LAYOUT_CONFIG.vesselColumns
+        ),
+        vesselTrainViewColumns: mergeOrderedList(
+          cfg.vesselTrainViewColumns || cfg.vesselColumns,
+          DEFAULT_LAYOUT_CONFIG.vesselTrainViewColumns
+        ),
+        vesselGateViewColumns: mergeOrderedList(
+          cfg.vesselGateViewColumns,
+          DEFAULT_LAYOUT_CONFIG.vesselGateViewColumns
         )
       };
     };
@@ -2026,11 +2058,22 @@
         const baseRec = {
           vessel: vesselName,
           voyage,
+          service: "",
           arriveDate,
           sailDate
         };
 
+        const svcMatch = cleanedDetail.match(
+          /\b(?:NZS|KIX|NZE|ANP|NEAX|PANZ|CNS|SEA|JKN|ANZ|A3S|WTA|KPS|CNS2|NZJ|NZX|TRANSTASMAN|TCT|METRO)\b/i
+        );
+        if (svcMatch) {
+          baseRec.service = svcMatch[0].toUpperCase();
+        }
+
         if (detectedType === "METROPORT") {
+          baseRec.metroportReceivingNormal = recvNormal;
+          baseRec.metroportReceivingHaz = recvHaz;
+          baseRec.metroportReceivingReefer = recvReefer;
           baseRec.metroportCutoff = cutoff;
         } else {
           baseRec.tctReceivingNormal = recvNormal;
@@ -2272,14 +2315,22 @@
       const [newVesselDraft, setNewVesselDraft] = useState({
         vessel: "",
         voyage: "",
+        service: "",
         arriveDate: "",
         tctReceivingNormal: "",
         tctReceivingHaz: "",
         tctReceivingReefer: "",
         tctCutoff: "",
+        metroportReceivingNormal: "",
+        metroportReceivingHaz: "",
+        metroportReceivingReefer: "",
         metroportCutoff: "",
         sailDate: ""
       });
+      const [vesselScheduleViewMode, setVesselScheduleViewMode] = useState("train");
+      const [customVesselColumnSelection, setCustomVesselColumnSelection] = useState(null);
+      const [showCustomVesselColumnPicker, setShowCustomVesselColumnPicker] = useState(false);
+      const [adminVesselPresetTarget, setAdminVesselPresetTarget] = useState("vesselTrainViewColumns");
       const [isTrainScheduleMinimized, setIsTrainScheduleMinimized] = useState(false);
       const [showTrainSelectCheckboxes, setShowTrainSelectCheckboxes] = useState(false);
       const [selectedTrainVesselIds, setSelectedTrainVesselIds] = useState([]);
@@ -3777,12 +3828,16 @@
               id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               vessel: rec.vessel || "",
               voyage: rec.voyage || "",
+              service: rec.service || "",
               arriveDate: rec.arriveDate || "",
               sailDate: rec.sailDate || "",
               tctReceivingNormal: rec.tctReceivingNormal || "",
               tctReceivingHaz: rec.tctReceivingHaz || "",
               tctReceivingReefer: rec.tctReceivingReefer || "",
               tctCutoff: rec.tctCutoff || "",
+              metroportReceivingNormal: rec.metroportReceivingNormal || "",
+              metroportReceivingHaz: rec.metroportReceivingHaz || "",
+              metroportReceivingReefer: rec.metroportReceivingReefer || "",
               metroportCutoff: rec.metroportCutoff || ""
             });
           }
@@ -3804,7 +3859,8 @@
           id: `v-${Date.now()}`,
           ...newVesselDraft,
           vessel: newVesselDraft.vessel.trim().toUpperCase(),
-          voyage: newVesselDraft.voyage.trim().toUpperCase()
+          voyage: newVesselDraft.voyage.trim().toUpperCase(),
+          service: (newVesselDraft.service || "").trim().toUpperCase()
         };
         const updated = [...vesselsSchedule, nextEntry];
         setVesselsByDate((prev) => ({ ...prev, [handoverDate]: updated }));
@@ -3812,11 +3868,15 @@
         setNewVesselDraft({
           vessel: "",
           voyage: "",
+          service: "",
           arriveDate: "",
           tctReceivingNormal: "",
           tctReceivingHaz: "",
           tctReceivingReefer: "",
           tctCutoff: "",
+          metroportReceivingNormal: "",
+          metroportReceivingHaz: "",
+          metroportReceivingReefer: "",
           metroportCutoff: "",
           sailDate: ""
         });
@@ -5074,10 +5134,34 @@
         [layoutConfig.yardControlCards]
       );
 
+      const activeVesselColumnList = useMemo(() => {
+        if (vesselScheduleViewMode === "gate") {
+          return layoutConfig.vesselGateViewColumns || DEFAULT_LAYOUT_CONFIG.vesselGateViewColumns;
+        }
+        if (vesselScheduleViewMode === "custom") {
+          if (Array.isArray(customVesselColumnSelection) && customVesselColumnSelection.length > 0) {
+            return customVesselColumnSelection;
+          }
+          return layoutConfig.vesselTrainViewColumns || layoutConfig.vesselColumns || DEFAULT_LAYOUT_CONFIG.vesselTrainViewColumns;
+        }
+        return layoutConfig.vesselTrainViewColumns || layoutConfig.vesselColumns || DEFAULT_LAYOUT_CONFIG.vesselTrainViewColumns;
+      }, [vesselScheduleViewMode, layoutConfig, customVesselColumnSelection]);
+
       const visibleVesselColumns = useMemo(
-        () => (layoutConfig.vesselColumns || []).filter((c) => c.visible !== false),
-        [layoutConfig.vesselColumns]
+        () => activeVesselColumnList.filter((c) => c.visible !== false),
+        [activeVesselColumnList]
       );
+
+      const toggleCustomVesselColVisibility = (colId) => {
+        const baseList =
+          Array.isArray(customVesselColumnSelection) && customVesselColumnSelection.length > 0
+            ? customVesselColumnSelection
+            : activeVesselColumnList;
+        const nextList = baseList.map((c) =>
+          c.id === colId ? { ...c, visible: c.visible === false } : c
+        );
+        setCustomVesselColumnSelection(nextList);
+      };
 
       const categoryGridClass =
         layoutConfig.categoryColumns === 2
@@ -7667,6 +7751,33 @@
                                 />
                                 <input
                                   type="text"
+                                  value={newVesselDraft.service}
+                                  onChange={(e) =>
+                                    setNewVesselDraft({ ...newVesselDraft, service: e.target.value })
+                                  }
+                                  placeholder="Service (e.g. NZS)"
+                                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono uppercase"
+                                />
+                                <input
+                                  type="text"
+                                  value={newVesselDraft.arriveDate}
+                                  onChange={(e) =>
+                                    setNewVesselDraft({ ...newVesselDraft, arriveDate: e.target.value })
+                                  }
+                                  placeholder="Arrives (08-Dec-2026 06:00)"
+                                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
+                                />
+                                <input
+                                  type="text"
+                                  value={newVesselDraft.sailDate}
+                                  onChange={(e) =>
+                                    setNewVesselDraft({ ...newVesselDraft, sailDate: e.target.value })
+                                  }
+                                  placeholder="Departs (10-Dec-2026 18:00)"
+                                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
+                                />
+                                <input
+                                  type="text"
                                   value={newVesselDraft.tctReceivingNormal}
                                   onChange={(e) =>
                                     setNewVesselDraft({
@@ -7674,7 +7785,7 @@
                                       tctReceivingNormal: e.target.value
                                     })
                                   }
-                                  placeholder="Gen Recv (08-Dec-2026 06:00)"
+                                  placeholder="TCT Gen Recv"
                                   className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
                                 />
                                 <input
@@ -7686,7 +7797,7 @@
                                       tctReceivingHaz: e.target.value
                                     })
                                   }
-                                  placeholder="Haz Recv"
+                                  placeholder="TCT Haz Recv"
                                   className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
                                 />
                                 <input
@@ -7698,7 +7809,7 @@
                                       tctReceivingReefer: e.target.value
                                     })
                                   }
-                                  placeholder="Reefer Recv"
+                                  placeholder="TCT Reefer Recv"
                                   className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
                                 />
                                 <input
@@ -7711,6 +7822,42 @@
                                     })
                                   }
                                   placeholder="TCT Cut-Off"
+                                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
+                                />
+                                <input
+                                  type="text"
+                                  value={newVesselDraft.metroportReceivingNormal}
+                                  onChange={(e) =>
+                                    setNewVesselDraft({
+                                      ...newVesselDraft,
+                                      metroportReceivingNormal: e.target.value
+                                    })
+                                  }
+                                  placeholder="Metro Gen Recv"
+                                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
+                                />
+                                <input
+                                  type="text"
+                                  value={newVesselDraft.metroportReceivingHaz}
+                                  onChange={(e) =>
+                                    setNewVesselDraft({
+                                      ...newVesselDraft,
+                                      metroportReceivingHaz: e.target.value
+                                    })
+                                  }
+                                  placeholder="Metro Haz Recv"
+                                  className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
+                                />
+                                <input
+                                  type="text"
+                                  value={newVesselDraft.metroportReceivingReefer}
+                                  onChange={(e) =>
+                                    setNewVesselDraft({
+                                      ...newVesselDraft,
+                                      metroportReceivingReefer: e.target.value
+                                    })
+                                  }
+                                  placeholder="Metro Reefer Recv"
                                   className="bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
                                 />
                                 <input
@@ -7737,13 +7884,61 @@
                             {!isTrainScheduleMinimized && (
                               <div className="space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                  <input
-                                    type="text"
-                                    value={trainVesselSearchQuery}
-                                    onChange={(e) => setTrainVesselSearchQuery(e.target.value)}
-                                    placeholder="Search vessel or voyage..."
-                                    className="w-full sm:w-64 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
-                                  />
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                      type="text"
+                                      value={trainVesselSearchQuery}
+                                      onChange={(e) => setTrainVesselSearchQuery(e.target.value)}
+                                      placeholder="Search vessel or voyage..."
+                                      className="w-full sm:w-56 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-indigo-500"
+                                    />
+                                    <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-300">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setVesselScheduleViewMode("train");
+                                          setShowCustomVesselColumnPicker(false);
+                                        }}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition ${
+                                          vesselScheduleViewMode === "train"
+                                            ? "bg-slate-900 text-white"
+                                            : "text-slate-700 hover:bg-white"
+                                        }`}
+                                      >
+                                        Train View
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setVesselScheduleViewMode("gate");
+                                          setShowCustomVesselColumnPicker(false);
+                                        }}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition ${
+                                          vesselScheduleViewMode === "gate"
+                                            ? "bg-emerald-700 text-white"
+                                            : "text-slate-700 hover:bg-white"
+                                        }`}
+                                      >
+                                        Gate View
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setVesselScheduleViewMode("custom");
+                                          setShowCustomVesselColumnPicker((prev) =>
+                                            vesselScheduleViewMode === "custom" ? !prev : true
+                                          );
+                                        }}
+                                        className={`px-2.5 py-1 rounded-md font-bold transition ${
+                                          vesselScheduleViewMode === "custom"
+                                            ? "bg-indigo-600 text-white"
+                                            : "text-slate-700 hover:bg-white"
+                                        }`}
+                                      >
+                                        Custom {vesselScheduleViewMode === "custom" ? "▾" : ""}
+                                      </button>
+                                    </div>
+                                  </div>
                                   <div className="flex flex-wrap items-center gap-2">
                                     <label className="inline-flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer">
                                       <input
@@ -7779,6 +7974,36 @@
                                     )}
                                   </div>
                                 </div>
+
+                                {vesselScheduleViewMode === "custom" && showCustomVesselColumnPicker && (
+                                  <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                      <span className="font-extrabold text-indigo-950">
+                                        Custom Columns:
+                                      </span>
+                                      {activeVesselColumnList.map((col) => (
+                                        <label
+                                          key={col.id}
+                                          className="inline-flex items-center gap-1.5 font-semibold text-slate-800 cursor-pointer"
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={col.visible !== false}
+                                            onChange={() => toggleCustomVesselColVisibility(col.id)}
+                                          />
+                                          {col.label}
+                                        </label>
+                                      ))}
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowCustomVesselColumnPicker(false)}
+                                      className="px-2.5 py-1 rounded bg-white border border-indigo-300 text-indigo-900 font-bold"
+                                    >
+                                      Done
+                                    </button>
+                                  </div>
+                                )}
 
                                 <div className="overflow-x-auto border border-slate-200 rounded-xl">
                                   <table className="w-full text-left border-collapse text-sm">
@@ -7864,6 +8089,16 @@
                                                     </td>
                                                   );
                                                 }
+                                                if (vCol.id === "service") {
+                                                  return (
+                                                    <td
+                                                      key={vCol.id}
+                                                      className="py-3 px-4 font-mono tabular-nums text-xs sm:text-sm font-bold text-indigo-900"
+                                                    >
+                                                      {v.service || "--"}
+                                                    </td>
+                                                  );
+                                                }
                                                 if (vCol.id === "receiving") {
                                                   return (
                                                     <td
@@ -7873,21 +8108,50 @@
                                                       <div className="flex flex-wrap items-center gap-1.5">
                                                         <span
                                                           className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold"
-                                                          title="General Cargo Receiving"
+                                                          title="TCT General Cargo Receiving"
                                                         >
                                                           G: {formatTimeDateHHMMDDMM(v.tctReceivingNormal) || "--"}
                                                         </span>
                                                         <span
                                                           className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-300 text-rose-900 font-bold"
-                                                          title="Hazardous Receiving"
+                                                          title="TCT Hazardous Receiving"
                                                         >
                                                           H: {formatTimeDateHHMMDDMM(v.tctReceivingHaz) || "--"}
                                                         </span>
                                                         <span
                                                           className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-300 text-sky-900 font-bold"
-                                                          title="Reefer Receiving"
+                                                          title="TCT Reefer Receiving"
                                                         >
                                                           R: {formatTimeDateHHMMDDMM(v.tctReceivingReefer) || "--"}
+                                                        </span>
+                                                      </div>
+                                                    </td>
+                                                  );
+                                                }
+                                                if (vCol.id === "metroReceiving") {
+                                                  return (
+                                                    <td
+                                                      key={vCol.id}
+                                                      className="py-3 px-4 font-mono tabular-nums text-xs sm:text-sm"
+                                                    >
+                                                      <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span
+                                                          className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold"
+                                                          title="Metroport General / Dry Cargo Receiving"
+                                                        >
+                                                          G: {formatTimeDateHHMMDDMM(v.metroportReceivingNormal) || "--"}
+                                                        </span>
+                                                        <span
+                                                          className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-300 text-rose-900 font-bold"
+                                                          title="Metroport Hazardous Receiving"
+                                                        >
+                                                          H: {formatTimeDateHHMMDDMM(v.metroportReceivingHaz) || "--"}
+                                                        </span>
+                                                        <span
+                                                          className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-300 text-sky-900 font-bold"
+                                                          title="Metroport Reefer Receiving"
+                                                        >
+                                                          R: {formatTimeDateHHMMDDMM(v.metroportReceivingReefer) || "--"}
                                                         </span>
                                                       </div>
                                                     </td>
@@ -10482,7 +10746,6 @@
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                               {[
                                 { key: "handoverSections", title: "Handover Sections" },
-                                { key: "vesselColumns", title: "Vessel Schedule Columns" },
                                 { key: "yardColumns", title: "Yard Table Columns" },
                                 { key: "yardControlCards", title: "Yard Control Cards" }
                               ].map((grp) => (
@@ -10514,513 +10777,71 @@
                                   ))}
                                 </div>
                               ))}
-                            </div>
-                          </div>
-                        )}
 
-                        {adminActiveTab === "trainProfiles" && (
-                          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div>
-                                <h4 className="font-extrabold text-slate-900">
-                                  Paired Inbound ⇄ Outbound Train Profiles
-                                </h4>
-                                <p className="text-xs text-slate-500">
-                                  Configure standard Weekday (Mon–Fri) and Weekend (Sat–Sun) turnaround train rakes for the Shift Handover Generators box.
-                                </p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={handleResetDefaultTrainProfiles}
-                                className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700"
-                              >
-                                Reset Default Pairs
-                              </button>
-                            </div>
-
-                            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-300 text-xs">
-                              <button
-                                type="button"
-                                onClick={() => setAdminProfileDayType("weekday")}
-                                className={`px-3.5 py-1.5 rounded-lg font-extrabold ${
-                                  adminProfileDayType === "weekday"
-                                    ? "bg-slate-900 text-white"
-                                    : "text-slate-700"
-                                }`}
-                              >
-                                Weekday Profiles ({(trainProfilesConfig.weekday || []).length})
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setAdminProfileDayType("weekend")}
-                                className={`px-3.5 py-1.5 rounded-lg font-extrabold ${
-                                  adminProfileDayType === "weekend"
-                                    ? "bg-slate-900 text-white"
-                                    : "text-slate-700"
-                                }`}
-                              >
-                                Weekend Profiles ({(trainProfilesConfig.weekend || []).length})
-                              </button>
-                            </div>
-
-                            <form
-                              onSubmit={handleAddAdminTrainProfile}
-                              className="flex flex-wrap items-center gap-2 text-xs"
-                            >
-                              <input
-                                type="text"
-                                value={newProfileInboundInput}
-                                onChange={(e) => setNewProfileInboundInput(e.target.value)}
-                                placeholder="Inbound Train # (e.g. MP36)"
-                                className="w-40 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono uppercase font-bold"
-                              />
-                              <span className="font-bold text-slate-400">⇄</span>
-                              <input
-                                type="text"
-                                value={newProfileOutboundInput}
-                                onChange={(e) => setNewProfileOutboundInput(e.target.value)}
-                                placeholder="Outbound Train # (e.g. MP7)"
-                                className="w-40 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono uppercase font-bold"
-                              />
-                              <input
-                                type="text"
-                                value={newProfileNotesInput}
-                                onChange={(e) => setNewProfileNotesInput(e.target.value)}
-                                placeholder="Optional schedule note..."
-                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5"
-                              />
-                              <button
-                                type="submit"
-                                className="px-4 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-extrabold"
-                              >
-                                + Add {adminProfileDayType === "weekday" ? "Weekday" : "Weekend"} Pair
-                              </button>
-                            </form>
-
-                            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden text-xs">
-                              {(trainProfilesConfig[adminProfileDayType] || []).map((pair, idx) => (
-                                <div
-                                  key={pair.id}
-                                  className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-mono font-extrabold text-sky-900 bg-sky-100 border border-sky-300 px-2 py-0.5 rounded">
-                                      IN: {pair.inbound}
-                                    </span>
-                                    <span>⇄</span>
-                                    <span className="font-mono font-extrabold text-amber-950 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
-                                      OUT: {pair.outbound}
-                                    </span>
-                                    {pair.notes && (
-                                      <span className="text-slate-500">({pair.notes})</span>
-                                    )}
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleMoveAdminTrainProfile(adminProfileDayType, idx, -1)
-                                      }
-                                      className="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold"
-                                    >
-                                      ↑
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleMoveAdminTrainProfile(adminProfileDayType, idx, 1)
-                                      }
-                                      className="px-1.5 py-0.5 bg-white border border-slate-300 rounded font-bold"
-                                    >
-                                      ↓
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleDeleteAdminTrainProfile(adminProfileDayType, pair.id)
-                                      }
-                                      className="text-rose-600 font-bold"
-                                    >
-                                      Delete
-                                    </button>
-                                  </div>
+                              <div className="border border-indigo-200 rounded-xl p-2.5 space-y-2 bg-indigo-50/40">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="font-extrabold text-slate-900">
+                                    Vessel Schedule Presets
+                                  </span>
                                 </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {adminActiveTab === "xgrid" && (
-                          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-4 text-slate-100 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-slate-300">Cell Paint Brush:</span>
-                                {[
-                                  { id: "20FT", label: "20ft (Amber)" },
-                                  { id: "40FT", label: "40ft (Green)" },
-                                  { id: "WHITE_BLOCKED", label: "Slot Blocked (White)" },
-                                  { id: "INACTIVE", label: "Inactive" },
-                                  { id: "DEFAULT", label: "Reset Cell" }
-                                ].map((b) => (
+                                <div className="inline-flex w-full rounded-lg bg-white p-0.5 border border-slate-300">
                                   <button
-                                    key={b.id}
                                     type="button"
-                                    onClick={() => setEditorBrush(b.id)}
-                                    className={`px-2.5 py-1 rounded-lg font-bold ${
-                                      editorBrush === b.id
-                                        ? "bg-amber-500 text-slate-950"
-                                        : "bg-slate-800 text-slate-300"
+                                    onClick={() =>
+                                      setAdminVesselPresetTarget("vesselTrainViewColumns")
+                                    }
+                                    className={`flex-1 py-1 rounded font-extrabold text-[11px] ${
+                                      adminVesselPresetTarget === "vesselTrainViewColumns"
+                                        ? "bg-slate-900 text-white"
+                                        : "text-slate-700"
                                     }`}
                                   >
-                                    {b.label}
+                                    Train View (Default)
                                   </button>
-                                ))}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={handleResetAllMapOverrides}
-                                className="px-3 py-1 rounded-lg bg-rose-600/30 border border-rose-500 text-rose-200 font-bold"
-                              >
-                                Reset All Overrides
-                              </button>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                              {YARD_MAP_BLOCKS.map((block) => (
-                                <div
-                                  key={block.title}
-                                  className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1.5"
-                                >
-                                  <div className="flex items-center justify-between">
-                                    <span className="font-bold text-slate-200">{block.title}</span>
-                                    <div className="flex gap-1">
-                                      <button
-                                        type="button"
-                                        onClick={() => handleSetBlockCellCount(block.grids, 4)}
-                                        className="px-1.5 py-0.5 bg-slate-800 rounded text-[10px]"
-                                      >
-                                        4 cols
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => handleSetBlockCellCount(block.grids, 10)}
-                                        className="px-1.5 py-0.5 bg-slate-800 rounded text-[10px]"
-                                      >
-                                        10 cols
-                                      </button>
-                                    </div>
-                                  </div>
-                                  {block.grids.map((gCode) => {
-                                    const letters = getBlockLettersForGrid(gCode, mapOverrides);
-                                    const rPaint = getEffectiveRowPaint(gCode, mapOverrides);
-                                    return (
-                                      <div key={gCode} className="flex items-center gap-1">
-                                        <span className="w-7 font-mono font-bold text-slate-300">
-                                          {gCode}
-                                        </span>
-                                        <div className="flex-1 flex gap-0.5">
-                                          {letters.map((lt) => {
-                                            const cPaint = getEffectiveCellPaint(
-                                              gCode,
-                                              lt,
-                                              mapOverrides
-                                            );
-                                            const cls =
-                                              cPaint === "WHITE_BLOCKED"
-                                                ? "bg-white text-slate-950"
-                                                : cPaint === "INACTIVE"
-                                                ? "bg-slate-900 text-slate-600 border border-slate-700"
-                                                : cPaint === "20FT"
-                                                ? "bg-amber-400 text-slate-950"
-                                                : "bg-emerald-500 text-slate-950";
-                                            return (
-                                              <button
-                                                key={lt}
-                                                type="button"
-                                                onClick={() => handlePaintCellSlot(gCode, lt)}
-                                                className={`flex-1 h-5 rounded-[2px] text-[9px] font-extrabold ${cls}`}
-                                              >
-                                                {lt}
-                                              </button>
-                                            );
-                                          })}
-                                        </div>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleSetGridRowPaint(
-                                              gCode,
-                                              rPaint === "INACTIVE" ? "DEFAULT" : "INACTIVE"
-                                            )
-                                          }
-                                          className="px-1 text-[10px] bg-slate-800 rounded text-slate-300"
-                                          title="Toggle row active/inactive"
-                                        >
-                                          {rPaint === "INACTIVE" ? "On" : "Off"}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveCellFromGrid(gCode)}
-                                          className="px-1 text-[10px] bg-slate-800 rounded text-rose-300"
-                                        >
-                                          -
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleAddCellToGrid(gCode)}
-                                          className="px-1 text-[10px] bg-slate-800 rounded text-emerald-300"
-                                        >
-                                          +
-                                        </button>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {adminActiveTab === "titles" && (
-                          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
-                            <form onSubmit={handleSaveCustomTitles} className="space-y-3">
-                              <div className="flex items-center justify-between">
-                                <p className="text-sm text-slate-600">
-                                  Rename main headers, tab labels, and section titles across the application.
-                                </p>
-                                <button
-                                  type="button"
-                                  onClick={handleResetDefaultTitles}
-                                  className="px-3 py-1 rounded-lg bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700"
-                                >
-                                  Reset Defaults
-                                </button>
-                              </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                {CUSTOM_TITLE_LABELS.map((item) => (
-                                  <div key={item.key}>
-                                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                                      {item.label}
-                                    </label>
-                                    <input
-                                      type="text"
-                                      value={titlesDraft[item.key] || ""}
-                                      onChange={(e) =>
-                                        setTitlesDraft({
-                                          ...titlesDraft,
-                                          [item.key]: e.target.value
-                                        })
-                                      }
-                                      className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900"
-                                    />
-                                  </div>
-                                ))}
-                              </div>
-                              <div className="flex justify-end pt-1">
-                                <button
-                                  type="submit"
-                                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold"
-                                >
-                                  Save All Headers &amp; Titles
-                                </button>
-                              </div>
-                            </form>
-                          </div>
-                        )}
-
-                        {adminActiveTab === "categories" && (
-                          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
-                            <form
-                              onSubmit={handleAddCategoryBox}
-                              className="flex flex-wrap items-center gap-2"
-                            >
-                              <input
-                                type="text"
-                                value={newCategoryLabel}
-                                onChange={(e) => setNewCategoryLabel(e.target.value)}
-                                placeholder="New category title..."
-                                className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5"
-                              />
-                              <label className="inline-flex items-center gap-1">
-                                <input
-                                  type="checkbox"
-                                  checked={newCategoryPriority}
-                                  onChange={(e) => setNewCategoryPriority(e.target.checked)}
-                                />
-                                Priority Highlight
-                              </label>
-                              <button
-                                type="submit"
-                                className="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold"
-                              >
-                                Add Box
-                              </button>
-                            </form>
-                            <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
-                              {customCategories.map((c, idx) => (
-                                <div
-                                  key={c.id}
-                                  className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50"
-                                >
-                                  <input
-                                    type="text"
-                                    value={c.label}
-                                    onChange={(e) => handleRenameCategoryLabel(c.id, e.target.value)}
-                                    className="flex-1 bg-white border border-slate-300 rounded px-2.5 py-1 font-bold text-slate-900"
-                                  />
-                                  {c.bottomPriority && (
-                                    <span className="text-xs font-bold text-rose-700 shrink-0">
-                                      (Priority)
-                                    </span>
-                                  )}
-                                  <div className="flex gap-2 shrink-0">
-                                    <button type="button" onClick={() => handleMoveCategoryBox(idx, -1)}>
-                                      ↑
-                                    </button>
-                                    <button type="button" onClick={() => handleMoveCategoryBox(idx, 1)}>
-                                      ↓
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteCategoryBox(c.id)}
-                                      className="text-rose-600 font-semibold"
-                                    >
-                                      Delete
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {adminActiveTab === "roles" && (
-                          <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                              <div className="font-bold">Shift Roles</div>
-                              <form
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  const r = newRoleInput.trim();
-                                  if (r && !roleOptions.includes(r)) {
-                                    saveRoleOptions([...roleOptions, r]);
-                                  }
-                                  setNewRoleInput("");
-                                }}
-                                className="flex gap-1"
-                              >
-                                <input
-                                  type="text"
-                                  value={newRoleInput}
-                                  onChange={(e) => setNewRoleInput(e.target.value)}
-                                  placeholder="New role..."
-                                  className="flex-1 bg-slate-50 border border-slate-300 rounded px-2 py-1"
-                                />
-                                <button
-                                  type="submit"
-                                  className="px-2.5 py-1 rounded bg-slate-900 text-white font-bold"
-                                >
-                                  Add
-                                </button>
-                              </form>
-                              <div className="space-y-1">
-                                {roleOptions.map((r) => (
-                                  <div
-                                    key={r}
-                                    className="flex justify-between bg-slate-50 px-2.5 py-1 rounded border border-slate-200"
-                                  >
-                                    <span>{r}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        saveRoleOptions(roleOptions.filter((item) => item !== r))
-                                      }
-                                      className="text-rose-600"
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-
-                            <div className="space-y-2">
-                              <div className="font-bold">Shift Presets</div>
-                              <form
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  const st = normalize4DigitTime(newPresetStart);
-                                  const fn = normalize4DigitTime(newPresetFinish);
-                                  const off = newPresetOffLabel.trim();
-                                  if (off) {
-                                    saveShiftPresets([
-                                      ...shiftPresets,
-                                      { label: off, start: "", finish: "", isOff: true, offLabel: off }
-                                    ]);
-                                  } else if (st && fn) {
-                                    saveShiftPresets([
-                                      ...shiftPresets,
-                                      { label: `${st}-${fn}`, start: st, finish: fn, isOff: false }
-                                    ]);
-                                  }
-                                  setNewPresetStart("");
-                                  setNewPresetFinish("");
-                                  setNewPresetOffLabel("");
-                                }}
-                                className="space-y-1"
-                              >
-                                <div className="flex gap-1">
-                                  <input
-                                    type="text"
-                                    value={newPresetStart}
-                                    onChange={(e) => setNewPresetStart(e.target.value)}
-                                    placeholder="Start (0600)"
-                                    className="w-1/2 bg-slate-50 border border-slate-300 rounded px-2 py-1 font-mono"
-                                  />
-                                  <input
-                                    type="text"
-                                    value={newPresetFinish}
-                                    onChange={(e) => setNewPresetFinish(e.target.value)}
-                                    placeholder="Finish (1400)"
-                                    className="w-1/2 bg-slate-50 border border-slate-300 rounded px-2 py-1 font-mono"
-                                  />
-                                </div>
-                                <div className="flex gap-1">
-                                  <input
-                                    type="text"
-                                    value={newPresetOffLabel}
-                                    onChange={(e) => setNewPresetOffLabel(e.target.value)}
-                                    placeholder="Or Off Label (e.g. Leave)"
-                                    className="flex-1 bg-slate-50 border border-slate-300 rounded px-2 py-1"
-                                  />
                                   <button
-                                    type="submit"
-                                    className="px-2.5 py-1 rounded bg-slate-900 text-white font-bold"
+                                    type="button"
+                                    onClick={() =>
+                                      setAdminVesselPresetTarget("vesselGateViewColumns")
+                                    }
+                                    className={`flex-1 py-1 rounded font-extrabold text-[11px] ${
+                                      adminVesselPresetTarget === "vesselGateViewColumns"
+                                        ? "bg-emerald-700 text-white"
+                                        : "text-slate-700"
+                                    }`}
                                   >
-                                    Add
+                                    Gate View (Metro)
                                   </button>
                                 </div>
-                              </form>
-                              <div className="space-y-1 max-h-48 overflow-y-auto">
-                                {shiftPresets.map((p) => (
-                                  <div
-                                    key={p.label}
-                                    className="flex justify-between bg-slate-50 px-2.5 py-1 rounded border border-slate-200 font-mono"
-                                  >
-                                    <span>{p.label}</span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        saveShiftPresets(
-                                          shiftPresets.filter((item) => item.label !== p.label)
-                                        )
+                                <div className="space-y-1.5">
+                                  {(layoutDraft[adminVesselPresetTarget] || []).map((item, idx) => (
+                                    <div
+                                      key={item.id}
+                                      draggable
+                                      onDragStart={() =>
+                                        handleBuilderDragStart(adminVesselPresetTarget, idx)
                                       }
-                                      className="text-rose-600"
+                                      onDragOver={(e) => e.preventDefault()}
+                                      onDrop={() =>
+                                        handleBuilderDrop(adminVesselPresetTarget, idx)
+                                      }
+                                      className="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between cursor-move"
                                     >
-                                      ×
-                                    </button>
-                                  </div>
-                                ))}
+                                      <span className="font-semibold">
+                                        ⋮⋮ {item.label}
+                                      </span>
+                                      <input
+                                        type="checkbox"
+                                        checked={item.visible !== false}
+                                        onChange={() =>
+                                          handleToggleBuilderVisibility(
+                                            adminVesselPresetTarget,
+                                            item.id
+                                          )
+                                        }
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
                               </div>
                             </div>
                           </div>
