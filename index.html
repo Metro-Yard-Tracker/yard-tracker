@@ -3554,11 +3554,33 @@
       // =========================================================================
       const mergedDailyRows = useMemo(() => {
         const dayMap = dailyRosterByDate[handoverDate] || {};
+        const prevDateIso = addDaysISO(handoverDate, -1);
+        const prevDayMap = dailyRosterByDate[prevDateIso] || {};
         return staffPool.map((member) => {
           const entry = dayMap[member.id];
           const hasShift = Boolean(
             entry && (entry.isOff || entry.start || entry.finish || entry.notes)
           );
+          const offLabelUpper = String(entry?.offLabel || "").toUpperCase();
+          const isSickMember = Boolean(entry?.isSick) || offLabelUpper.includes("SICK");
+          const isRdoMember =
+            Boolean(entry?.isOff) &&
+            !isSickMember &&
+            (offLabelUpper === "RDO" || offLabelUpper.startsWith("RDO "));
+
+          const prevEntry = prevDayMap[member.id];
+          let prevDaySummary = "Unassigned";
+          if (prevEntry) {
+            const prevOffUpper = String(prevEntry.offLabel || "").toUpperCase();
+            if (prevEntry.isSick || prevOffUpper.includes("SICK")) {
+              prevDaySummary = "Sick Leave";
+            } else if (prevEntry.isOff) {
+              prevDaySummary = prevEntry.offLabel || "RDO";
+            } else if (prevEntry.start || prevEntry.finish) {
+              prevDaySummary = `${prevEntry.start || "?"}-${prevEntry.finish || "?"}`;
+            }
+          }
+
           return {
             ...member,
             hasShift,
@@ -3568,7 +3590,9 @@
             finish: entry?.finish || "",
             isOff: Boolean(entry?.isOff),
             offLabel: entry?.offLabel || "",
-            isSick: Boolean(entry?.isSick),
+            isSick: isSickMember,
+            isRdo: isRdoMember,
+            prevDaySummary,
             coveredBy: entry?.coveredBy || "",
             notes: entry?.notes || ""
           };
@@ -3591,8 +3615,8 @@
             mergedDailyRows.filter(
               (r) =>
                 r.section === "TL" &&
-                (r.hasShift || showOffDuty) &&
-                (!r.isOff || showOffDuty)
+                (r.isSick ||
+                  ((r.hasShift || showOffDuty) && (!r.isOff || showOffDuty)))
             )
           ),
         [mergedDailyRows, showOffDuty]
@@ -3604,8 +3628,8 @@
             mergedDailyRows.filter(
               (r) =>
                 r.section !== "TL" &&
-                (r.hasShift || showOffDuty) &&
-                (!r.isOff || showOffDuty)
+                (r.isSick ||
+                  ((r.hasShift || showOffDuty) && (!r.isOff || showOffDuty)))
             )
           ),
         [mergedDailyRows, showOffDuty]
@@ -7350,6 +7374,14 @@
                                               </div>
 
                                               <div className="flex items-center gap-1.5">
+                                                {showOffDuty && member.isRdo && (
+                                                  <span
+                                                    className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-950 font-mono tabular-nums text-[11px] font-semibold"
+                                                    title="Previous day shift / status"
+                                                  >
+                                                    Prev: {member.prevDaySummary}
+                                                  </span>
+                                                )}
                                                 <span
                                                   className={`px-2.5 py-0.5 rounded-md border font-mono tabular-nums text-xs ${shiftColor}`}
                                                 >
