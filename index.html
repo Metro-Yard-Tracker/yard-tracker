@@ -138,7 +138,7 @@
       vesselGateViewColumns: [
         { id: "vessel", label: "Vessel", visible: true },
         { id: "voyage", label: "Voyage", visible: true },
-        { id: "service", label: "Service", visible: true },
+        { id: "service", label: "Service", visible: false },
         { id: "receiving", label: "TCT Recv (G / H / R)", visible: false },
         { id: "tctCutoff", label: "TCT Cut-Off", visible: false },
         { id: "metroReceiving", label: "Metroport Recv (G / H / R)", visible: true },
@@ -1948,7 +1948,7 @@
       let detectedType = forcedType;
       if (detectedType === "AUTO") {
         if (
-          /METROPORT\s+VESSEL\s+SCHEDULE|Metroport\s+Cut-?Off|Metroport\s+Receiving/i.test(
+          /METROPORT|Metroport\s+Cut-?Off|Metroport\s+Receiving|Southdown\s+Cut-?Off/i.test(
             text
           )
         ) {
@@ -2037,6 +2037,10 @@
           recvHaz = tsMatches[2] || "";
           recvReefer = tsMatches[2] || "";
           cutoff = tsMatches[3] || "";
+        } else if (tsMatches.length === 3 && detectedType === "METROPORT") {
+          arriveDate = tsMatches[0] || "";
+          sailDate = tsMatches[1] || "";
+          cutoff = tsMatches[2] || "";
         } else if (tsMatches.length > 0) {
           if (hasStatusWord) {
             arriveDate = hasStatusWord[1].toUpperCase();
@@ -3807,13 +3811,18 @@
 
         const changes = [];
         const merged = [...existing];
+        const stripVesselCode = (name) =>
+          normKey(String(name || "").replace(/\([A-Z0-9]{2,6}\)/gi, ""));
 
         records.forEach((rec) => {
-          const idx = merged.findIndex(
-            (v) =>
-              normKey(v.vessel) === normKey(rec.vessel) &&
-              normKey(v.voyage) === normKey(rec.voyage)
-          );
+          const idx = merged.findIndex((v) => {
+            if (normKey(v.voyage) !== normKey(rec.voyage)) return false;
+            return (
+              normKey(v.vessel) === normKey(rec.vessel) ||
+              (stripVesselCode(v.vessel) &&
+                stripVesselCode(v.vessel) === stripVesselCode(rec.vessel))
+            );
+          });
           if (idx !== -1) {
             const prevRec = merged[idx];
             if (rec.tctCutoff && prevRec.tctCutoff && rec.tctCutoff !== prevRec.tctCutoff) {
@@ -3822,7 +3831,13 @@
             if (rec.metroportCutoff && prevRec.metroportCutoff && rec.metroportCutoff !== prevRec.metroportCutoff) {
               changes.push(`${rec.vessel} (${rec.voyage}) Metroport Cut-Off: ${prevRec.metroportCutoff} → ${rec.metroportCutoff}`);
             }
-            merged[idx] = { ...prevRec, ...rec };
+            const cleanPatch = {};
+            Object.entries(rec).forEach(([k, val]) => {
+              if (val !== undefined && val !== "") {
+                cleanPatch[k] = val;
+              }
+            });
+            merged[idx] = { ...prevRec, ...cleanPatch };
           } else {
             merged.push({
               id: `v-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
